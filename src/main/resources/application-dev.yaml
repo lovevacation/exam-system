@@ -1,0 +1,3 @@
+jwt:
+  secret: ${JWT_KEY:dev-secret-key-change-me}
+  expiration-hours: ${JWT_EXPIRATION_HOURS:24}

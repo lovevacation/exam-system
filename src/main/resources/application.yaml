@@ -1,0 +1,5 @@
+spring:
+  application:
+    name: exam-system
+  mybatis-plus:
+    type-enums-package: com.lazy.examsystem.pojo.enums
