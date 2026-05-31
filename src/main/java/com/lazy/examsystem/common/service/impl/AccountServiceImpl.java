@@ -13,13 +13,10 @@ import org.springframework.stereotype.Service;
 @Service
 public class AccountServiceImpl extends ServiceImpl<AccountMapper,Account> implements AccountService {
     @Override
-    public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
+    public UserDetails loadUserByUsername(String username){
         Account account=this.lambdaQuery().eq(Account::getUsername, username).one();
         if(account==null){
             throw new UsernameNotFoundException("用户不存在");
-        }
-        if(Boolean.FALSE.equals(account.getEnabled())){
-            throw new AccountBannedException("用户被禁用");
         }
         return User.withUsername(account.getUsername())
                 .password(account.getPassword())

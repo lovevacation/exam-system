@@ -10,11 +10,11 @@ public record RestBean<T>(int code, String message, T data) {
         return new RestBean<>(200, "success", null);
     }
 
-    public static <T> RestBean<T> error(int code, String message) {
-        return new RestBean<>(code, message, null);
+    public static <T> RestBean<Integer> error(int code, String message,Integer data) {
+        return new RestBean<>(code, message, data);
     }
 
-    public static <T> RestBean<T> error(String message) {
-        return new RestBean<>(500, message, null);
+    public static <T> RestBean<Integer> error(String message,Integer data) {
+        return new RestBean<>(500, message, data);
     }
 }

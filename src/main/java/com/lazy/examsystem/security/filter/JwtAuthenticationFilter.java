@@ -1,7 +1,7 @@
-package com.lazy.examsystem.security.jwt;
+package com.lazy.examsystem.security.filter;
 
 import com.auth0.jwt.interfaces.DecodedJWT;
-import com.lazy.examsystem.common.util.JwtUtils;
+import com.lazy.examsystem.common.util.JWTUtils;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,7 +19,7 @@ import java.io.IOException;
 @Component
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
-    private final JwtUtils jwtUtils;
+    private final JWTUtils jwtUtils;
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
         String headerToken=request.getHeader("Authorization");
