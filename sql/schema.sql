@@ -23,6 +23,7 @@ CREATE TABLE account (
     password    VARCHAR(255)    NOT NULL                    COMMENT 'BCrypt 编码密码',
     role        ENUM('TEACHER','STUDENT','ADMIN') NOT NULL  COMMENT '角色',
     enabled     TINYINT(1)      NOT NULL DEFAULT 1          COMMENT '启用状态 1-启用 0-禁用',
+    jwt_version BIGINT          NOT NULL DEFAULT 0          COMMENT 'JWT版本号，用于强制下线（角色变更/封禁时+1）',
     created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP           COMMENT '创建时间',
     updated_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     INDEX idx_account_role (role)

@@ -19,6 +19,7 @@ public class Account {
     private String password;
     private Role role;
     private Boolean enabled;
+    private Long jwtVersion;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

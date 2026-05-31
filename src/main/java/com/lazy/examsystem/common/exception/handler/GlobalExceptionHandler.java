@@ -26,4 +26,10 @@ public class GlobalExceptionHandler {
     public RestBean<Integer> accountBannedException(AccountBannedException e){
         return RestBean.error(403, "用户被封禁", 1002);
     }
+    public RestBean<Integer> accessDeniedException(Exception e){
+        return RestBean.error(403,"你无权访问", 1003);
+    }
+    public RestBean<Integer> loginException(Exception e){
+        return RestBean.error(500,"服务器错误", 1004);
+    }
 }

@@ -3,19 +3,15 @@ package com.lazy.examsystem.common.util;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTVerifier;
 import com.auth0.jwt.algorithms.Algorithm;
-import com.auth0.jwt.interfaces.Claim;
 import com.auth0.jwt.interfaces.DecodedJWT;
-import com.lazy.examsystem.common.constparams.Const;
+import com.lazy.examsystem.mapper.AccountMapper;
+import com.lazy.examsystem.pojo.dto.AccountStatusRedis;
+import com.lazy.examsystem.pojo.entity.Account;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
 import java.util.Date;
-import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 @Component
@@ -24,11 +20,14 @@ public class JWTUtils {
     private final StringRedisTemplate stringRedisTemplate;
     private final JWTVerifier jwtVerifier;
     private final Algorithm algorithm;
-    public JWTUtils(@Value("${jwt.expiration-hours}") int expirationHours, @Value("${jwt.secret}") String secret, StringRedisTemplate stringRedisTemplate) {
+    private final AccountMapper accountMapper;
+
+    public JWTUtils(@Value("${jwt.expiration-hours}") int expirationHours, @Value("${jwt.secret}") String secret, StringRedisTemplate stringRedisTemplate, AccountMapper accountMapper) {
         this.expirationHours = expirationHours;
         this.stringRedisTemplate = stringRedisTemplate;
         this.algorithm = Algorithm.HMAC256(secret);
         this.jwtVerifier = JWT.require(algorithm).build();
+        this.accountMapper = accountMapper;
     }
     private String convertToken(String headerToken) {
         if(headerToken == null||!headerToken.startsWith("Bearer ")) {
@@ -39,89 +38,65 @@ public class JWTUtils {
     private Date generateExpirationDate() {
         return new Date(System.currentTimeMillis() + (long) expirationHours * 60 * 60 * 1000);
     }
-    public String generateToken(Long accountId, UserDetails userDetails) {
+    public String generateToken(Long accountId,String username,String role,Long jwtVersion) {
         return JWT.create()
-                .withJWTId(UUID.randomUUID().toString())
-                .withClaim("username", userDetails.getUsername())
                 .withClaim("accountId", accountId)
-                .withClaim("authorities", userDetails.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList())
+                .withClaim("username", username)
+                .withClaim("role", role)
+                .withClaim("jwtVersion", jwtVersion)
                 .withExpiresAt(generateExpirationDate())
                 .sign(algorithm);
     }
-    public String generateHeaderToken(UserDetails userDetails, Long accountId) {
-        String token = generateToken( accountId, userDetails);
-        return addHeader(token);
-    }
-    public String addHeader(String token) {
-        return "Bearer " + token;
-    }
-    public Boolean forbiddenJWT(DecodedJWT jwt) {
-        if (jwt == null) {
-            return false;
-        }
-        String jid = jwt.getId();
-        Date expiration = jwt.getExpiresAt();
-        return forbiddenJWTByRedis(jid,expiration);
-    }
-    private Boolean forbiddenJWTByRedis(String jid,Date expiration) {
-        if (jid == null) {
-            return false;
-        }
-        String key = Const.JWT_INVALID_HEADER + jid;
-        if (stringRedisTemplate.hasKey(key)) {
-            return true;
-        }
-        try {
-            long duration = Math.max(0,expiration.getTime() - System.currentTimeMillis());
-            stringRedisTemplate.opsForValue().set(key, "", duration, TimeUnit.MILLISECONDS);
-            return true;
-        }
-        catch (Exception e) {
-            return false;
-        }
-    }
-    private Boolean isTokenForbidden(DecodedJWT jwt) {
-        if (jwt == null) {
-            return false;
-        }
-        String jid = jwt.getId();
-        if (jid == null) {
-            return false;
-        }
-        return stringRedisTemplate.hasKey(Const.JWT_INVALID_HEADER + jid);
-    }
     public DecodedJWT verifyHeaderToken(String headerToken) {
-        String token=convertToken(headerToken);
-        return this.verifyToken(token);
-    }
-    public DecodedJWT verifyToken(String token) {
-        if (token == null) {
+        String token = convertToken(headerToken);
+        if(token==null||!token.startsWith("Bearer ")) {
             return null;
         }
         try {
-            DecodedJWT jwt = jwtVerifier.verify(token);
-            if(isTokenForbidden(jwt)) {
-                return null;
-            }
-            return jwt;
+            return jwtVerifier.verify(token);
         } catch (Exception e) {
             return null;
         }
     }
-    public UserDetails getUserDetails(DecodedJWT jwt)  {
-        if (jwt == null) {
-            return null;
-        }
-        Map<String, Claim> claims = jwt.getClaims();
-        return User.withUsername(claims.get("username").asString())
-                .password("")
-                .authorities(claims.get("authorities").asArray(String.class))
+    public void recordAccountStatus(Account account) {
+        AccountStatusRedis accountStatusRedis=AccountStatusRedis.builder()
+                .jwtVersion(account.getJwtVersion())
+                .role(account.getRole())
+                .isEnabled(account.getEnabled())
                 .build();
+        stringRedisTemplate.opsForHash().put(account.getId().toString(),"accountStatus", accountStatusRedis);
+        stringRedisTemplate.expire(account.getId().toString(), expirationHours, TimeUnit.HOURS);
     }
-    public Long getAccountId(DecodedJWT jwt) {
-        if (jwt == null) {
-            return null;
+    public Boolean checkJWT(DecodedJWT decodedJWT) {
+        String username = decodedJWT.getClaim("username").asString();
+        String role = decodedJWT.getClaim("role").asString();
+        String jwtVersion = decodedJWT.getClaim("jwtVersion").asString();
+        String accountId = decodedJWT.getClaim("accountId").asString();
+        AccountStatusRedis accountStatusRedis= (AccountStatusRedis) stringRedisTemplate.opsForHash().get(accountId,"accountStatus");
+        if(accountStatusRedis==null) {
+            Account account=accountMapper.selectById(Long.parseLong(accountId));
+            if(account==null) {
+                return false;
+            }
+            recordAccountStatus(account);
+            return account.getJwtVersion().toString().equals(jwtVersion)&&account.getRole().name().equals(role)&&account.getEnabled();
+        } else {
+            return accountStatusRedis.getJwtVersion().toString().equals(jwtVersion)&&accountStatusRedis.getRole().name().equals(role)&&accountStatusRedis.getIsEnabled();
         }
-        return jwt.getClaim("accountId").asLong();
+    }
+    public Boolean increaseJWT(Long accountId) {
+        Account account=accountMapper.selectById(accountId);
+        if(account==null) {
+            return false;
+        }
+        account.setJwtVersion(account.getJwtVersion()+1);
+        int rows=accountMapper.updateById(account);
+        if(rows>0) {
+            recordAccountStatus(account);
+            return true;
+        } else {
+            return false;
+        }
+
     }
 }
