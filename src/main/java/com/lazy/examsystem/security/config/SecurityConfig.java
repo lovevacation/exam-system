@@ -1,7 +1,10 @@
 package com.lazy.examsystem.security.config;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.lazy.examsystem.common.util.JwtUtils;
+import com.lazy.examsystem.mapper.AccountMapper;
+import com.lazy.examsystem.pojo.entity.Account;
 import com.lazy.examsystem.security.jwt.JwtAuthenticationFilter;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
@@ -15,6 +18,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -27,9 +31,12 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
-
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
+    private final JwtUtils jwtUtils;
+    private final AccountMapper accountMapper ;
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter, JwtUtils jwtUtils, AccountMapper accountMapper) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.jwtUtils = jwtUtils;
+        this.accountMapper=accountMapper;
     }
 
     @Bean
@@ -74,5 +81,14 @@ public class SecurityConfig {
         UserDetails userDetails = (UserDetails) authentication.getPrincipal();
         String username = userDetails.getUsername();
         String authority = userDetails.getAuthorities().iterator().next().getAuthority();
+
+        Account account = accountMapper.selectOne(
+                new LambdaQueryWrapper<Account>().eq(Account::getUsername, username)
+        );
+        String token = jwtUtils.generateToken(account.getId(), userDetails);
+
+    }
+    private void onAuthenticationFailure(HttpServletRequest request, HttpServletResponse response, AuthenticationException exception) {
+
     }
 }

@@ -18,7 +18,7 @@
 - **TrueFalseQuestionKP** — 判断题-知识点关联表（tf_question_id + kp_id）
 - **FillBlankQuestionKP** — 填空题-知识点关联表（fb_question_id + kp_id）
 - **ShortAnswerQuestionKP** — 简答题-知识点关联表（sa_question_id + kp_id）
-- **ChoiceQuestion** — 选择题（题干、选项 JSON、选项数、正确答案、难度、分值、解析）
+- **ChoiceQuestion** — 选择题（题干、选项 JSON（id+text）、选项数、正确答案（存 option_id）、难度、分值、解析）
 - **TrueFalseQuestion** — 判断题（题干、正确答案 true/false、难度、分值、解析）
 - **FillBlankQuestion** — 填空题（题干、空位数、空位答案 JSON、难度、分值、解析）
 - **ShortAnswerQuestion** — 简答题（题干、子问题数、参考关键词 JSON、评分标准、难度、分值、解析）
@@ -157,8 +157,8 @@ Exam "期末数学考试"
 ```
 Student "张三"
   └── Submission (exam_id=1, paper_id=10, status=已交卷)
-        ├── ChoiceAnswer      (question_id=101, content="A",   score=2, 时间戳=...)
-        ├── ChoiceAnswer      (question_id=102, content="B",   score=2, 时间戳=...)
+        ├── ChoiceAnswer      (question_id=101, content="1",   score=2, 时间戳=...)
+        ├── ChoiceAnswer      (question_id=102, content="2",   score=2, 时间戳=...)
         ├── TrueFalseAnswer   (question_id=201, content=true,  score=1, 时间戳=...)
         ├── FillBlankAnswer   (question_id=301, content='["x²","2x"]', score=3, 时间戳=...)
         └── ShortAnswerAnswer (question_id=401, content="因为导数定义...", score=null, 时间戳=...)
@@ -333,9 +333,9 @@ Student "张三"
 |------|------|------|------|
 | id | BIGINT | AUTO_INCREMENT PK | |
 | stem | TEXT | NOT NULL | 题干 |
-| options | JSON | NOT NULL | `[{"label":"A","text":"选项A"},...]` |
+| options | JSON | NOT NULL | `[{"id":1,"text":"选项A"},...]`，id 题内唯一从 1 递增，label 由前端按序生成 |
 | option_count | TINYINT | NOT NULL | 选项数目（冗余，方便前端渲染和校验） |
-| answer | VARCHAR(10) | NOT NULL | 正确答案，存 label 如 `"A"` |
+| answer | VARCHAR(10) | NOT NULL | 正确答案，存 option_id 如 `"1"` |
 | difficulty | TINYINT | DEFAULT 1 | 1-简单 2-中等 3-困难 |
 | score | INT | DEFAULT 0 | 建议分值 |
 | analysis | TEXT | | 题目解析 |
@@ -445,9 +445,9 @@ Student "张三"
 | section_id | BIGINT | FK→ExamPaperSection NOT NULL | 所属题型框架 |
 | source_question_id | BIGINT | 可空，无 FK 约束 | 原题库题目 ID（追溯/错题本/同类题推荐；原题删除后置 NULL，快照数据不受影响） |
 | stem | TEXT | NOT NULL | 题干快照 |
-| options | JSON | NOT NULL | 选项快照 `[{"label":"A","text":"..."},...]` |
+| options | JSON | NOT NULL | 选项快照 `[{"id":1,"text":"..."},...]`，id 题内唯一从 1 递增 |
 | option_count | TINYINT | NOT NULL | 选项数目快照 |
-| answer | VARCHAR(10) | NOT NULL | 正确答案快照 |
+| answer | VARCHAR(10) | NOT NULL | 正确答案快照（存 option_id） |
 | analysis | TEXT | | 解析快照 |
 | score | INT | NOT NULL | 实际分值 |
 | knowledge_point_ids | JSON | | 知识点 ID 数组快照 `[1, 2]`（成绩分析按知识点统计用） |
@@ -528,7 +528,7 @@ Student "张三"
 | id | BIGINT | AUTO_INCREMENT PK | |
 | submission_id | BIGINT | FK→Submission NOT NULL | 所属答卷 |
 | question_id | BIGINT | FK→ExamPaperChoiceQuestion NOT NULL | 对应快照题目 |
-| content | VARCHAR(10) | NOT NULL | 所选选项，如 `"A"` |
+| content | VARCHAR(10) | NOT NULL | 所选选项 id，如 `"1"` |
 | score | INT | | 得分（自动评分填入） |
 | scored_by | BIGINT | FK→Teacher | 始终 NULL（选择由系统自动评分） |
 | answered_at | DATETIME | | 作答时间戳 |

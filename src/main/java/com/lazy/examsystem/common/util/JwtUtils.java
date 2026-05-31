@@ -43,16 +43,20 @@ public class JwtUtils {
     private Date generateExpirationDate() {
         return new Date(System.currentTimeMillis() + (long) expirationHours * 60 * 60 * 1000);
     }
-    public String generateToken(String username, Long accountId, UserDetails userDetails) {
+    public String generateToken(Long accountId, UserDetails userDetails) {
         return JWT.create()
                 .withJWTId(UUID.randomUUID().toString())
-                .withClaim("username", username)
+                .withClaim("username", userDetails.getUsername())
                 .withClaim("accountId", accountId)
                 .withClaim("authorities", userDetails.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList())
                 .withExpiresAt(generateExpirationDate())
                 .sign(algorithm);
     }
-    public String generateHeaderToken(String token) {
+    public String generateHeaderToken(UserDetails userDetails, Long accountId) {
+        String token = generateToken( accountId, userDetails);
+        return addHeader(token);
+    }
+    public String addHeader(String token) {
         return "Bearer " + token;
     }
     public Boolean forbiddenJWT(DecodedJWT jwt) {
