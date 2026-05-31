@@ -18,7 +18,7 @@ public class WrongBook {
     private QuestionType questionType;
     private String wrongContent;
     private Integer wrongCount;
-    private Boolean reviewed;
+    private Boolean isReviewed;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

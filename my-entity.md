@@ -7,17 +7,17 @@
 - **Admin** — 管理员 profile（管理员号、姓名、邮箱、手机号、account_id，Phase 2 再细化）
 
 ### 课程与班级
-- **Course** — 课程（名称。教师和课程是 M:N，通过 `course_teacher` 关联）
+- **Course** — 课程（名称。教师和课程是 M:N，通过 `course_teacher_rel` 关联）
 - **CourseTeacher** — 课程-教师关联表（course_id + teacher_id）
 - **Clazz** — 班级（名称，学生归属）
 
 ### 题库（按题型分表）
-- **KnowledgePoint** — 知识点（与 Course 是 M:N，通过 `course_knowledge_point` 关联；与四种题型也是 M:N，通过各自的关联表）
+- **KnowledgePoint** — 知识点（与 Course 是 M:N，通过 `course_knowledge_point_rel` 关联；与四种题型也是 M:N，通过各自的关联表）
 - **CourseKnowledgePoint** — 课程-知识点关联表（course_id + kp_id）
 - **ChoiceQuestionKP** — 选择题-知识点关联表（choice_question_id + kp_id）
-- **TrueFalseQuestionKP** — 判断题-知识点关联表（tf_question_id + kp_id）
-- **FillBlankQuestionKP** — 填空题-知识点关联表（fb_question_id + kp_id）
-- **ShortAnswerQuestionKP** — 简答题-知识点关联表（sa_question_id + kp_id）
+- **TrueFalseQuestionKP** — 判断题-知识点关联表（true_false_question_id + kp_id）
+- **FillBlankQuestionKP** — 填空题-知识点关联表（fill_blank_question_id + kp_id）
+- **ShortAnswerQuestionKP** — 简答题-知识点关联表（short_answer_question_id + kp_id）
 - **ChoiceQuestion** — 选择题（题干、选项 JSON（id+text）、选项数、正确答案（存 option_id）、难度、分值、解析）
 - **TrueFalseQuestion** — 判断题（题干、正确答案 true/false、难度、分值、解析）
 - **FillBlankQuestion** — 填空题（题干、空位数、空位答案 JSON、难度、分值、解析）
@@ -39,7 +39,7 @@
 > **多试卷池模式**  
 > Exam 1:N ExamPaper。教师可为一场考试创建多张等效试卷（难度、知识点覆盖一致），学生开始考试时系统随机分配一张。邻座学生拿到不同试卷，从源头防止抄袭。  
 > **Phase 1 实现单卷**：教师只创建一张试卷，所有学生共用（退化为统一试卷模式，适合小测/作业）。  
-> **Phase 2 实现多卷**：支持批量生成等效试卷 + 随机分配策略。Submission 通过 `paper_id` 记录每个学生拿到的试卷。
+> **Phase 2 实现多卷**：支持批量生成等效试卷 + 随机分配策略。Submission 通过 `exam_paper_id` 记录每个学生拿到的试卷。
 
 ### 作答与评分（按题型分表）
 - **Submission** — 答卷（关联 Exam + ExamPaper + Student，记录学生被分配到的试卷，状态：作答中/已交卷/已评分，交卷时间，总分）
@@ -75,9 +75,9 @@
 |------|------|---------|
 | Course → KnowledgePoint | M:N | CourseKnowledgePoint (course_id + kp_id) |
 | KnowledgePoint → ChoiceQuestion | M:N | ChoiceQuestionKP (choice_question_id + kp_id) |
-| KnowledgePoint → TrueFalseQuestion | M:N | TrueFalseQuestionKP (tf_question_id + kp_id) |
-| KnowledgePoint → FillBlankQuestion | M:N | FillBlankQuestionKP (fb_question_id + kp_id) |
-| KnowledgePoint → ShortAnswerQuestion | M:N | ShortAnswerQuestionKP (sa_question_id + kp_id) |
+| KnowledgePoint → TrueFalseQuestion | M:N | TrueFalseQuestionKP (true_false_question_id + kp_id) |
+| KnowledgePoint → FillBlankQuestion | M:N | FillBlankQuestionKP (fill_blank_question_id + kp_id) |
+| KnowledgePoint → ShortAnswerQuestion | M:N | ShortAnswerQuestionKP (short_answer_question_id + kp_id) |
 
 ### 考试
 
@@ -87,7 +87,7 @@
 | Exam → Clazz | N:1 | Exam.clazz_id | |
 | Exam → Teacher | N:1 | Exam.teacher_id | 创建者 |
 | Exam → ExamPaper | 1:N | ExamPaper.exam_id | 多试卷池，学生随机分配 |
-| ExamPaper → ExamPaperSection | 1:N | ExamPaperSection.paper_id | 弱实体，ON DELETE CASCADE |
+| ExamPaper → ExamPaperSection | 1:N | ExamPaperSection.exam_paper_id | 弱实体，ON DELETE CASCADE |
 | ExamPaperSection → ExamPaperChoiceQuestion | 1:N | ExamPaperChoiceQuestion.section_id | type=CHOICE 时 |
 | ExamPaperSection → ExamPaperTrueFalseQuestion | 1:N | ExamPaperTrueFalseQuestion.section_id | type=TRUE_FALSE 时 |
 | ExamPaperSection → ExamPaperFillBlankQuestion | 1:N | ExamPaperFillBlankQuestion.section_id | type=FILL_BLANK 时 |
@@ -98,7 +98,7 @@
 | 关系 | 基数 | 外键落在 |
 |------|------|---------|
 | Submission → Exam | N:1 | Submission.exam_id |
-| Submission → ExamPaper | N:1 | Submission.paper_id |
+| Submission → ExamPaper | N:1 | Submission.exam_paper_id |
 | Submission → Student | N:1 | Submission.student_id |
 | ChoiceAnswer → Submission | N:1 | ChoiceAnswer.submission_id |
 | ChoiceAnswer → ExamPaperChoiceQuestion | N:1 | ChoiceAnswer.question_id |
@@ -156,7 +156,7 @@ Exam "期末数学考试"
 
 ```
 Student "张三"
-  └── Submission (exam_id=1, paper_id=10, status=已交卷)
+  └── Submission (exam_id=1, exam_paper_id=10, status=已交卷)
         ├── ChoiceAnswer      (question_id=101, content="1",   score=2, 时间戳=...)
         ├── ChoiceAnswer      (question_id=102, content="2",   score=2, 时间戳=...)
         ├── TrueFalseAnswer   (question_id=201, content=true,  score=1, 时间戳=...)
@@ -302,9 +302,9 @@ Student "张三"
 | 字段 | 类型 | 约束 | 说明 |
 |------|------|------|------|
 | id | BIGINT | AUTO_INCREMENT PK | |
-| tf_question_id | BIGINT | FK→TrueFalseQuestion NOT NULL | |
+| true_false_question_id | BIGINT | FK→TrueFalseQuestion NOT NULL | |
 | knowledge_point_id | BIGINT | FK→KnowledgePoint NOT NULL | |
-| | | UNIQUE(tf_question_id, kp_id) | 联合唯一 |
+| | | UNIQUE(true_false_question_id, kp_id) | 联合唯一 |
 | created_at | DATETIME | DEFAULT CURRENT_TIMESTAMP | |
 
 **FillBlankQuestionKP** — 填空题-知识点关联（M:N）
@@ -312,9 +312,9 @@ Student "张三"
 | 字段 | 类型 | 约束 | 说明 |
 |------|------|------|------|
 | id | BIGINT | AUTO_INCREMENT PK | |
-| fb_question_id | BIGINT | FK→FillBlankQuestion NOT NULL | |
+| fill_blank_question_id | BIGINT | FK→FillBlankQuestion NOT NULL | |
 | knowledge_point_id | BIGINT | FK→KnowledgePoint NOT NULL | |
-| | | UNIQUE(fb_question_id, kp_id) | 联合唯一 |
+| | | UNIQUE(fill_blank_question_id, kp_id) | 联合唯一 |
 | created_at | DATETIME | DEFAULT CURRENT_TIMESTAMP | |
 
 **ShortAnswerQuestionKP** — 简答题-知识点关联（M:N）
@@ -322,9 +322,9 @@ Student "张三"
 | 字段 | 类型 | 约束 | 说明 |
 |------|------|------|------|
 | id | BIGINT | AUTO_INCREMENT PK | |
-| sa_question_id | BIGINT | FK→ShortAnswerQuestion NOT NULL | |
+| short_answer_question_id | BIGINT | FK→ShortAnswerQuestion NOT NULL | |
 | knowledge_point_id | BIGINT | FK→KnowledgePoint NOT NULL | |
-| | | UNIQUE(sa_question_id, kp_id) | 联合唯一 |
+| | | UNIQUE(short_answer_question_id, kp_id) | 联合唯一 |
 | created_at | DATETIME | DEFAULT CURRENT_TIMESTAMP | |
 
 **ChoiceQuestion** — 选择题
@@ -340,7 +340,7 @@ Student "张三"
 | score | INT | DEFAULT 0 | 建议分值 |
 | analysis | TEXT | | 题目解析 |
 | teacher_id | BIGINT | FK→Teacher NOT NULL | 创建者 |
-| deleted | BOOLEAN | DEFAULT 0 | 软删除 |
+| is_deleted | BOOLEAN | DEFAULT 0 | 软删除 |
 | created_at | DATETIME | DEFAULT CURRENT_TIMESTAMP | |
 | updated_at | DATETIME | DEFAULT CURRENT_TIMESTAMP ON UPDATE | |
 
@@ -355,7 +355,7 @@ Student "张三"
 | score | INT | DEFAULT 0 | |
 | analysis | TEXT | | |
 | teacher_id | BIGINT | FK→Teacher NOT NULL | |
-| deleted | BOOLEAN | DEFAULT 0 | |
+| is_deleted | BOOLEAN | DEFAULT 0 | |
 | created_at | DATETIME | DEFAULT CURRENT_TIMESTAMP | |
 | updated_at | DATETIME | DEFAULT CURRENT_TIMESTAMP ON UPDATE | |
 
@@ -371,7 +371,7 @@ Student "张三"
 | score | INT | DEFAULT 0 | |
 | analysis | TEXT | | |
 | teacher_id | BIGINT | FK→Teacher NOT NULL | |
-| deleted | BOOLEAN | DEFAULT 0 | |
+| is_deleted | BOOLEAN | DEFAULT 0 | |
 | created_at | DATETIME | DEFAULT CURRENT_TIMESTAMP | |
 | updated_at | DATETIME | DEFAULT CURRENT_TIMESTAMP ON UPDATE | |
 
@@ -388,7 +388,7 @@ Student "张三"
 | score | INT | DEFAULT 0 | |
 | analysis | TEXT | | |
 | teacher_id | BIGINT | FK→Teacher NOT NULL | |
-| deleted | BOOLEAN | DEFAULT 0 | |
+| is_deleted | BOOLEAN | DEFAULT 0 | |
 | created_at | DATETIME | DEFAULT CURRENT_TIMESTAMP | |
 | updated_at | DATETIME | DEFAULT CURRENT_TIMESTAMP ON UPDATE | |
 
@@ -429,7 +429,7 @@ Student "张三"
 | 字段 | 类型 | 约束 | 说明 |
 |------|------|------|------|
 | id | BIGINT | AUTO_INCREMENT PK | |
-| paper_id | BIGINT | FK→ExamPaper NOT NULL | 所属试卷 |
+| exam_paper_id | BIGINT | FK→ExamPaper NOT NULL | 所属试卷 |
 | type | ENUM('CHOICE','TRUE_FALSE','FILL_BLANK','SHORT_ANSWER') | NOT NULL | 题型 |
 | title | VARCHAR(100) | NOT NULL | 如 "一、选择题（每题2分，共20题）" |
 | count | INT | NOT NULL | 该题型题目数量 |
@@ -512,7 +512,7 @@ Student "张三"
 |------|------|------|------|
 | id | BIGINT | AUTO_INCREMENT PK | |
 | exam_id | BIGINT | FK→Exam NOT NULL | 所属考试 |
-| paper_id | BIGINT | FK→ExamPaper NOT NULL | 学生被分配到的试卷 |
+| exam_paper_id | BIGINT | FK→ExamPaper NOT NULL | 学生被分配到的试卷 |
 | student_id | BIGINT | FK→Student NOT NULL | 作答学生 |
 | status | ENUM('ANSWERING','SUBMITTED','GRADED') | DEFAULT 'ANSWERING' | 作答中 / 已交卷 / 已评分 |
 | total_score | INT | | 总分（交卷时算客观题，阅卷后更新） |
@@ -602,7 +602,7 @@ Student "张三"
 | question_type | ENUM('CHOICE','TRUE_FALSE','FILL_BLANK','SHORT_ANSWER') | NOT NULL | 区分查哪张题库表 |
 | wrong_content | TEXT | | 学生当时的错误答案 |
 | wrong_count | INT | DEFAULT 1 | 累计做错次数 |
-| reviewed | BOOLEAN | DEFAULT 0 | 是否已复习 |
+| is_reviewed | BOOLEAN | DEFAULT 0 | 是否已复习 |
 | | | UNIQUE(student_id, source_question_id, question_type) | 同一题不重复收录 |
 | created_at | DATETIME | DEFAULT CURRENT_TIMESTAMP | |
 | updated_at | DATETIME | DEFAULT CURRENT_TIMESTAMP ON UPDATE | |

@@ -8,11 +8,11 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("true_false_question_kp")
+@TableName("true_false_question_kp_rel")
 public class TrueFalseQuestionKp {
     @TableId(type = IdType.AUTO)
     private Long id;
-    private Long tfQuestionId;
+    private Long trueFalseQuestionId;
     private Long knowledgePointId;
     private LocalDateTime createdAt;
 }

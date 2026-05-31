@@ -14,7 +14,7 @@ public class Submission {
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long examId;
-    private Long paperId;
+    private Long examPaperId;
     private Long studentId;
     private SubmissionStatus status;
     private Integer totalScore;

@@ -23,7 +23,7 @@ public class FillBlankQuestion {
     private Integer score;
     private String analysis;
     private Long teacherId;
-    private Boolean deleted;
+    private Boolean isDeleted;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

@@ -8,7 +8,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("course_teacher")
+@TableName("course_teacher_rel")
 public class CourseTeacher {
     @TableId(type = IdType.AUTO)
     private Long id;

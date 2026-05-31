@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 public class ExamPaperSection {
     @TableId(type = IdType.AUTO)
     private Long id;
-    private Long paperId;
+    private Long examPaperId;
     private QuestionType type;
     private String title;
     private Integer count;

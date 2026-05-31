@@ -83,14 +83,14 @@ CREATE TABLE course (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='课程表';
 
 -- 课程-教师关联（M:N）
-CREATE TABLE course_teacher (
+CREATE TABLE course_teacher_rel (
     id          BIGINT          AUTO_INCREMENT PRIMARY KEY  COMMENT '关联ID',
     course_id   BIGINT          NOT NULL                    COMMENT '课程ID',
     teacher_id  BIGINT          NOT NULL                    COMMENT '教师ID',
     created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP           COMMENT '创建时间',
-    UNIQUE KEY uk_course_teacher (course_id, teacher_id),
-    CONSTRAINT fk_ct_course  FOREIGN KEY (course_id)  REFERENCES course(id),
-    CONSTRAINT fk_ct_teacher FOREIGN KEY (teacher_id) REFERENCES teacher(id)
+    UNIQUE KEY uk_course_teacher_rel (course_id, teacher_id),
+    CONSTRAINT fk_ctr_course  FOREIGN KEY (course_id)  REFERENCES course(id),
+    CONSTRAINT fk_ctr_teacher FOREIGN KEY (teacher_id) REFERENCES teacher(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='课程-教师关联表（M:N）';
 
 -- 班级
@@ -120,14 +120,14 @@ CREATE TABLE knowledge_point (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='知识点表';
 
 -- 课程-知识点关联（M:N）
-CREATE TABLE course_knowledge_point (
+CREATE TABLE course_knowledge_point_rel (
     id                  BIGINT    AUTO_INCREMENT PRIMARY KEY  COMMENT '关联ID',
     course_id           BIGINT    NOT NULL                    COMMENT '课程ID',
     knowledge_point_id  BIGINT    NOT NULL                    COMMENT '知识点ID',
     created_at          DATETIME  NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    UNIQUE KEY uk_course_kp (course_id, knowledge_point_id),
-    CONSTRAINT fk_ckp_course FOREIGN KEY (course_id) REFERENCES course(id),
-    CONSTRAINT fk_ckp_kp     FOREIGN KEY (knowledge_point_id) REFERENCES knowledge_point(id)
+    UNIQUE KEY uk_course_kp_rel (course_id, knowledge_point_id),
+    CONSTRAINT fk_ckpr_course FOREIGN KEY (course_id) REFERENCES course(id),
+    CONSTRAINT fk_ckpr_kp     FOREIGN KEY (knowledge_point_id) REFERENCES knowledge_point(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='课程-知识点关联表（M:N）';
 
 -- 选择题
@@ -141,23 +141,23 @@ CREATE TABLE choice_question (
     score               INT           NOT NULL DEFAULT 0          COMMENT '建议分值',
     analysis            TEXT                                      COMMENT '题目解析',
     teacher_id          BIGINT        NOT NULL                    COMMENT '创建教师ID',
-    deleted             TINYINT(1)    NOT NULL DEFAULT 0          COMMENT '软删除 1-已删除 0-正常',
+    is_deleted          TINYINT(1)    NOT NULL DEFAULT 0          COMMENT '软删除 1-已删除 0-正常',
     created_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP           COMMENT '创建时间',
     updated_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     INDEX idx_cq_kp (teacher_id),
-    INDEX idx_cq_deleted (deleted),
+    INDEX idx_cq_deleted (is_deleted),
     CONSTRAINT fk_cq_teacher FOREIGN KEY (teacher_id) REFERENCES teacher(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='选择题表';
 
 -- 选择题-知识点关联（M:N）
-CREATE TABLE choice_question_kp (
+CREATE TABLE choice_question_kp_rel (
     id                  BIGINT    AUTO_INCREMENT PRIMARY KEY  COMMENT '关联ID',
     choice_question_id  BIGINT    NOT NULL                    COMMENT '选择题ID',
     knowledge_point_id  BIGINT    NOT NULL                    COMMENT '知识点ID',
     created_at          DATETIME  NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    UNIQUE KEY uk_cq_kp (choice_question_id, knowledge_point_id),
-    CONSTRAINT fk_cqkp_question FOREIGN KEY (choice_question_id) REFERENCES choice_question(id),
-    CONSTRAINT fk_cqkp_kp       FOREIGN KEY (knowledge_point_id) REFERENCES knowledge_point(id)
+    UNIQUE KEY uk_cq_kp_rel (choice_question_id, knowledge_point_id),
+    CONSTRAINT fk_cqkpr_question FOREIGN KEY (choice_question_id) REFERENCES choice_question(id),
+    CONSTRAINT fk_cqkpr_kp       FOREIGN KEY (knowledge_point_id) REFERENCES knowledge_point(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='选择题-知识点关联表（M:N）';
 
 -- 判断题
@@ -169,22 +169,22 @@ CREATE TABLE true_false_question (
     score               INT           NOT NULL DEFAULT 0          COMMENT '建议分值',
     analysis            TEXT                                      COMMENT '题目解析',
     teacher_id          BIGINT        NOT NULL                    COMMENT '创建教师ID',
-    deleted             TINYINT(1)    NOT NULL DEFAULT 0          COMMENT '软删除 1-已删除 0-正常',
+    is_deleted          TINYINT(1)    NOT NULL DEFAULT 0          COMMENT '软删除 1-已删除 0-正常',
     created_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP           COMMENT '创建时间',
     updated_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    INDEX idx_tfq_deleted (deleted),
+    INDEX idx_tfq_deleted (is_deleted),
     CONSTRAINT fk_tfq_teacher FOREIGN KEY (teacher_id) REFERENCES teacher(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='判断题表';
 
 -- 判断题-知识点关联（M:N）
-CREATE TABLE true_false_question_kp (
+CREATE TABLE true_false_question_kp_rel (
     id                      BIGINT    AUTO_INCREMENT PRIMARY KEY  COMMENT '关联ID',
-    tf_question_id          BIGINT    NOT NULL                    COMMENT '判断题ID',
+    true_false_question_id          BIGINT    NOT NULL                    COMMENT '判断题ID',
     knowledge_point_id      BIGINT    NOT NULL                    COMMENT '知识点ID',
     created_at              DATETIME  NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    UNIQUE KEY uk_tfq_kp (tf_question_id, knowledge_point_id),
-    CONSTRAINT fk_tfqkp_question FOREIGN KEY (tf_question_id) REFERENCES true_false_question(id),
-    CONSTRAINT fk_tfqkp_kp       FOREIGN KEY (knowledge_point_id) REFERENCES knowledge_point(id)
+    UNIQUE KEY uk_tfq_kp_rel (true_false_question_id, knowledge_point_id),
+    CONSTRAINT fk_tfqkpr_question FOREIGN KEY (true_false_question_id) REFERENCES true_false_question(id),
+    CONSTRAINT fk_tfqkpr_kp       FOREIGN KEY (knowledge_point_id) REFERENCES knowledge_point(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='判断题-知识点关联表（M:N）';
 
 -- 填空题
@@ -197,22 +197,22 @@ CREATE TABLE fill_blank_question (
     score               INT           NOT NULL DEFAULT 0          COMMENT '建议分值',
     analysis            TEXT                                      COMMENT '题目解析',
     teacher_id          BIGINT        NOT NULL                    COMMENT '创建教师ID',
-    deleted             TINYINT(1)    NOT NULL DEFAULT 0          COMMENT '软删除 1-已删除 0-正常',
+    is_deleted          TINYINT(1)    NOT NULL DEFAULT 0          COMMENT '软删除 1-已删除 0-正常',
     created_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP           COMMENT '创建时间',
     updated_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    INDEX idx_fbq_deleted (deleted),
+    INDEX idx_fbq_deleted (is_deleted),
     CONSTRAINT fk_fbq_teacher FOREIGN KEY (teacher_id) REFERENCES teacher(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='填空题表';
 
 -- 填空题-知识点关联（M:N）
-CREATE TABLE fill_blank_question_kp (
+CREATE TABLE fill_blank_question_kp_rel (
     id                  BIGINT    AUTO_INCREMENT PRIMARY KEY  COMMENT '关联ID',
-    fb_question_id      BIGINT    NOT NULL                    COMMENT '填空题ID',
+    fill_blank_question_id      BIGINT    NOT NULL                    COMMENT '填空题ID',
     knowledge_point_id  BIGINT    NOT NULL                    COMMENT '知识点ID',
     created_at          DATETIME  NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    UNIQUE KEY uk_fbq_kp (fb_question_id, knowledge_point_id),
-    CONSTRAINT fk_fbqkp_question FOREIGN KEY (fb_question_id) REFERENCES fill_blank_question(id),
-    CONSTRAINT fk_fbqkp_kp       FOREIGN KEY (knowledge_point_id) REFERENCES knowledge_point(id)
+    UNIQUE KEY uk_fbq_kp_rel (fill_blank_question_id, knowledge_point_id),
+    CONSTRAINT fk_fbqkpr_question FOREIGN KEY (fill_blank_question_id) REFERENCES fill_blank_question(id),
+    CONSTRAINT fk_fbqkpr_kp       FOREIGN KEY (knowledge_point_id) REFERENCES knowledge_point(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='填空题-知识点关联表（M:N）';
 
 -- 简答题
@@ -226,22 +226,22 @@ CREATE TABLE short_answer_question (
     score               INT           NOT NULL DEFAULT 0          COMMENT '建议分值',
     analysis            TEXT                                      COMMENT '题目解析',
     teacher_id          BIGINT        NOT NULL                    COMMENT '创建教师ID',
-    deleted             TINYINT(1)    NOT NULL DEFAULT 0          COMMENT '软删除 1-已删除 0-正常',
+    is_deleted          TINYINT(1)    NOT NULL DEFAULT 0          COMMENT '软删除 1-已删除 0-正常',
     created_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP           COMMENT '创建时间',
     updated_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    INDEX idx_saq_deleted (deleted),
+    INDEX idx_saq_deleted (is_deleted),
     CONSTRAINT fk_saq_teacher FOREIGN KEY (teacher_id) REFERENCES teacher(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='简答题表';
 
 -- 简答题-知识点关联（M:N）
-CREATE TABLE short_answer_question_kp (
+CREATE TABLE short_answer_question_kp_rel (
     id                  BIGINT    AUTO_INCREMENT PRIMARY KEY  COMMENT '关联ID',
-    sa_question_id      BIGINT    NOT NULL                    COMMENT '简答题ID',
+    short_answer_question_id      BIGINT    NOT NULL                    COMMENT '简答题ID',
     knowledge_point_id  BIGINT    NOT NULL                    COMMENT '知识点ID',
     created_at          DATETIME  NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    UNIQUE KEY uk_saq_kp (sa_question_id, knowledge_point_id),
-    CONSTRAINT fk_saqkp_question FOREIGN KEY (sa_question_id) REFERENCES short_answer_question(id),
-    CONSTRAINT fk_saqkp_kp       FOREIGN KEY (knowledge_point_id) REFERENCES knowledge_point(id)
+    UNIQUE KEY uk_saq_kp_rel (short_answer_question_id, knowledge_point_id),
+    CONSTRAINT fk_saqkpr_question FOREIGN KEY (short_answer_question_id) REFERENCES short_answer_question(id),
+    CONSTRAINT fk_saqkpr_kp       FOREIGN KEY (knowledge_point_id) REFERENCES knowledge_point(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='简答题-知识点关联表（M:N）';
 
 -- =============================================================================
@@ -286,7 +286,7 @@ CREATE TABLE exam_paper (
 -- 题型框架（弱实体，属于 ExamPaper）
 CREATE TABLE exam_paper_section (
     id                  BIGINT        AUTO_INCREMENT PRIMARY KEY  COMMENT '题型框架ID',
-    paper_id            BIGINT        NOT NULL                    COMMENT '所属试卷ID',
+    exam_paper_id            BIGINT        NOT NULL                    COMMENT '所属试卷ID',
     type                ENUM('CHOICE','TRUE_FALSE','FILL_BLANK','SHORT_ANSWER')
                                       NOT NULL                    COMMENT '题型',
     title               VARCHAR(100)  NOT NULL                    COMMENT '题型标题（如 "一、选择题（每题2分，共20题）"）',
@@ -294,8 +294,8 @@ CREATE TABLE exam_paper_section (
     score_per_question  INT           NOT NULL                    COMMENT '该题型每题分值',
     sort_order          INT           NOT NULL DEFAULT 0          COMMENT '排序（题型在试卷中的出现顺序）',
     created_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    INDEX idx_eps_paper (paper_id),
-    CONSTRAINT fk_eps_paper FOREIGN KEY (paper_id) REFERENCES exam_paper(id) ON DELETE CASCADE
+    INDEX idx_eps_paper (exam_paper_id),
+    CONSTRAINT fk_eps_paper FOREIGN KEY (exam_paper_id) REFERENCES exam_paper(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='题型框架表（弱实体，属于 ExamPaper）';
 
 -- 选择题快照（发布考试时从 choice_question 复制，与题库解耦）
@@ -379,7 +379,7 @@ CREATE TABLE exam_paper_short_answer_question (
 CREATE TABLE submission (
     id          BIGINT        AUTO_INCREMENT PRIMARY KEY  COMMENT '答卷ID',
     exam_id     BIGINT        NOT NULL                    COMMENT '所属考试ID',
-    paper_id    BIGINT        NOT NULL                    COMMENT '被分配到的试卷ID',
+    exam_paper_id    BIGINT        NOT NULL                    COMMENT '被分配到的试卷ID',
     student_id  BIGINT        NOT NULL                    COMMENT '作答学生ID',
     status      ENUM('ANSWERING','SUBMITTED','GRADED')
                               NOT NULL DEFAULT 'ANSWERING' COMMENT '状态：作答中/已交卷/已评分',
@@ -388,10 +388,10 @@ CREATE TABLE submission (
     created_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP           COMMENT '创建时间',
     updated_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     UNIQUE KEY uk_submission_exam_student (exam_id, student_id),
-    INDEX idx_submission_paper (paper_id),
+    INDEX idx_submission_paper (exam_paper_id),
     INDEX idx_submission_status (status),
     CONSTRAINT fk_sub_exam    FOREIGN KEY (exam_id)    REFERENCES exam(id),
-    CONSTRAINT fk_sub_paper   FOREIGN KEY (paper_id)   REFERENCES exam_paper(id),
+    CONSTRAINT fk_sub_paper   FOREIGN KEY (exam_paper_id)   REFERENCES exam_paper(id),
     CONSTRAINT fk_sub_student FOREIGN KEY (student_id) REFERENCES student(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='答卷表';
 
@@ -495,11 +495,11 @@ CREATE TABLE wrong_book (
                                       NOT NULL                    COMMENT '题型（区分查哪张题库表）',
     wrong_content       TEXT                                      COMMENT '学生当时的错误答案',
     wrong_count         INT           NOT NULL DEFAULT 1          COMMENT '累计做错次数',
-    reviewed            TINYINT(1)    NOT NULL DEFAULT 0          COMMENT '是否已复习 1-已复习 0-未复习',
+    is_reviewed         TINYINT(1)    NOT NULL DEFAULT 0          COMMENT '是否已复习 1-已复习 0-未复习',
     created_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP           COMMENT '创建时间（首次收录时间）',
     updated_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     UNIQUE KEY uk_wb_student_q (student_id, source_question_id, question_type),
-    INDEX idx_wb_reviewed (student_id, reviewed),
+    INDEX idx_wb_reviewed (student_id, is_reviewed),
     CONSTRAINT fk_wb_student FOREIGN KEY (student_id) REFERENCES student(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='错题本表（Phase 2）';
 

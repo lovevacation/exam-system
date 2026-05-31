@@ -8,7 +8,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("course_knowledge_point")
+@TableName("course_knowledge_point_rel")
 public class CourseKnowledgePoint {
     @TableId(type = IdType.AUTO)
     private Long id;

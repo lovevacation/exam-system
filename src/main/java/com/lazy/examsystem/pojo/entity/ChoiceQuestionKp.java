@@ -8,7 +8,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("choice_question_kp")
+@TableName("choice_question_kp_rel")
 public class ChoiceQuestionKp {
     @TableId(type = IdType.AUTO)
     private Long id;
