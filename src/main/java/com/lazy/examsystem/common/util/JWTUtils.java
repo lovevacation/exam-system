@@ -9,7 +9,6 @@ import com.lazy.examsystem.pojo.dto.AccountStatusRedis;
 import com.lazy.examsystem.pojo.entity.Account;
 import com.lazy.examsystem.pojo.enums.TokenStatus;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -76,7 +75,7 @@ public class JWTUtils {
     }
     public TokenStatus checkJWT(DecodedJWT decodedJWT) {
         // 1. JWT 声明 → jwt* 变量
-        String jwtAccountId = decodedJWT.getClaim("accountId").asString();
+        Long jwtAccountId = decodedJWT.getClaim("accountId").asLong();
         String jwtUsername  = decodedJWT.getClaim("username").asString();
         String jwtRole      = decodedJWT.getClaim("role").asString();
         Long   jwtVersion   = decodedJWT.getClaim("jwtVersion").asLong();
@@ -87,7 +86,7 @@ public class JWTUtils {
         Long    curVersion;
         Boolean curEnabled;
 
-        String json = (String) redisTemplate.opsForHash().get(jwtAccountId, "accountStatus");
+        String json = (String) redisTemplate.opsForHash().get(jwtAccountId.toString(), "accountStatus");
         AccountStatusRedis cache = json != null ? fromJson(json, AccountStatusRedis.class) : null;
 
         if (cache != null) {
@@ -96,7 +95,7 @@ public class JWTUtils {
             curVersion  = cache.getJwtVersion();
             curEnabled  = cache.getIsEnabled();
         } else {
-            Account account = accountMapper.selectById(Long.parseLong(jwtAccountId));
+            Account account = accountMapper.selectById(jwtAccountId);
             if (account == null) {
                 return TokenStatus.ACCOUNT_NOT_FOUND;
             }
@@ -139,6 +138,7 @@ public class JWTUtils {
     public UserDetails getUserDetails(DecodedJWT jwt) {
         return User.withUsername(jwt.getClaim("username").asString())
                 .roles(jwt.getClaim("role").asString())
+                .password("")
                 .build();
     }
 }

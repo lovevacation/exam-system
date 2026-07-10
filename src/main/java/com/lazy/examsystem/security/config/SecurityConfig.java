@@ -1,9 +1,7 @@
 package com.lazy.examsystem.security.config;
 
 import com.lazy.examsystem.common.result.RestBean;
-import com.lazy.examsystem.common.util.JWTUtils;
 import com.lazy.examsystem.common.util.JsonUtils;
-import com.lazy.examsystem.mapper.AccountMapper;
 import com.lazy.examsystem.security.filter.JwtAuthenticationFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -18,7 +16,6 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -34,7 +31,7 @@ import java.io.PrintWriter;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter, JWTUtils jwtUtils, AccountMapper accountMapper) {
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
 
     }
@@ -49,8 +46,8 @@ public class SecurityConfig {
                         .requestMatchers("/auth/login", "/auth/register").permitAll()
                         .requestMatchers("/doc.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
 
-                        // 管理员专属
-                        .requestMatchers("/admin/**").hasRole("ADMIN")
+                        // 管理员专属 — 管理用户资源
+                        .requestMatchers("/api/users/**").hasRole("ADMIN")
 
                         // 教师专属
                         .requestMatchers(HttpMethod.POST, "/exams/**").hasAnyRole("ADMIN", "TEACHER")

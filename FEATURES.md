@@ -4,7 +4,7 @@
 
 ### 1.1 注册
 - 用户填写 username + password + role，可选 name/phone/email
-- 系统校验用户名唯一性，BCrypt 编码密码后写入 account 表
+- 系统校验用户名唯一性，BCryptw 编码密码后写入 account 表
 - 根据 role 自动创建对应的 teacher / student / admin profile
 
 ### 1.2 登录

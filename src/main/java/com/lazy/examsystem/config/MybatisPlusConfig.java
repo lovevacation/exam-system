@@ -12,7 +12,8 @@ import org.springframework.context.annotation.Configuration;
  * 确保 JSON 字段读写时使用统一的序列化配置（JavaTimeModule、日期格式等）。
  */
 @Configuration
-public class MybatisPlusConfig {
+public class
+MybatisPlusConfig {
 
     private final ObjectMapper objectMapper;
 
