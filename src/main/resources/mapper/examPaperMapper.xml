@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.lazy.examsystem.mapper.ExamPaperMapper">
+    <select id="pageFiltered" resultType="com.lazy.examsystem.pojo.vo.ExamPaperSummary">
+        SELECT ep.id,ep.name,ep.year,ep.term from exam_paper as ep join exam as e on ep.exam_id = e.id join course c on
+        e.course_id = c.id
+        <where>
+            <if test="filter.name != null and filter.name != ''">
+                AND ep.name like concat('%',#{filter.name},'%')
+            </if>
+            <if test="filter.startYear != '' and filter.startYear != null">
+                AND ep.year &gt;= #{filter.startYear}
+            </if>
+            <if test="filter.endYear != '' and filter.endYear != null">
+                AND ep.year &lt;= #{filter.endYear}
+            </if>
+            <if test="filter.term != null and filter.term != ''">
+                AND ep.term = #{filter.term}
+            </if>
+            <if test="filter.courseName != null and filter.courseName != ''">
+                AND c.name like concat('%',#{filter.courseName},'%')
+            </if>
+            <choose>
+                <when test="currentUser.role.name() == 'SYSTEM_ADMIN'">
+                </when>
+                <when test="currentUser.role.name() == 'INSTITUTION_ADMIN'">
+                    AND (ep.institution_id=#{currentUser.institutionId}
+                    OR ep.visibility='PUBLIC')
+                </when>
+                <when test="currentUser.role.name() == 'TUTOR'">
+                    AND ((ep.visibility IN ('INSTITUTION','TEACHER_ONLY')
+                    AND ep.institution_id=#{currentUser.institutionId})
+                    OR ep.visibility='PUBLIC'
+                    OR (ep.visibility='PRIVATE'
+                    AND ep.creator_id=#{currentUser.accountId}))
+                </when>
+                <when test="currentUser.role.name() == 'LEARNER'">
+                    AND ((ep.visibility IN ('INSTITUTION')
+                    AND ep.institution_id=#{currentUser.institutionId})
+                    OR ep.visibility='PUBLIC')
+                </when>
+            </choose>
+        </where>
+
+    </select>
+
+</mapper>

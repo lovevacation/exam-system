@@ -20,8 +20,14 @@ public class Exam {
     private Integer duration;
     private ExamStatus status;
     private Long courseId;
-    private Long clazzId;
-    private Long teacherId;
+    /**
+     * 创建者，指向 account.id
+     */
+    private Long creatorId;
+    /**
+     * 冗余，创建者所属机构
+     */
+    private Long institutionId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

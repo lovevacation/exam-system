@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
-import com.lazy.examsystem.pojo.vo.Option;
+import com.lazy.examsystem.pojo.enums.Visibility;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -20,11 +20,21 @@ public class ChoiceQuestion {
     @TableField(typeHandler = JacksonTypeHandler.class)
     private List<Option> options;
     private Integer optionCount;
-    private String answer;
+    private String questionType;
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private List<String> answer;
     private Integer difficulty;
     private Integer score;
     private String analysis;
-    private Long teacherId;
+    /**
+     * 创建者，指向 account.id
+     */
+    private Long creatorId;
+    /**
+     * 冗余，创建者所属机构
+     */
+    private Long institutionId;
+    private Visibility visibility;
     private Boolean isDeleted;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

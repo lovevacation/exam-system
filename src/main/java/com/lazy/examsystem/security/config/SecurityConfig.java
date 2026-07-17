@@ -7,7 +7,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -31,6 +30,7 @@ import java.io.PrintWriter;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+
     public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
 
@@ -45,24 +45,12 @@ public class SecurityConfig {
                         // 公开接口
                         .requestMatchers("/auth/login", "/auth/register").permitAll()
                         .requestMatchers("/doc.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
-
-                        // 管理员专属 — 管理用户资源
-                        .requestMatchers("/api/users/**").hasRole("ADMIN")
-
-                        // 教师专属
-                        .requestMatchers(HttpMethod.POST, "/exams/**").hasAnyRole("ADMIN", "TEACHER")
-                        .requestMatchers(HttpMethod.PUT, "/exams/**").hasAnyRole("ADMIN", "TEACHER")
-                        .requestMatchers(HttpMethod.DELETE, "/exams/**").hasAnyRole("ADMIN", "TEACHER")
-                        .requestMatchers("/questions/**").hasAnyRole("ADMIN", "TEACHER")
-                        .requestMatchers("/analysis/**").hasAnyRole("ADMIN", "TEACHER")
-
-                        // 其余请求需要认证
                         .anyRequest().authenticated()
                 )
-                .exceptionHandling(ex->ex
-                                .accessDeniedHandler(this::accessDeniedHandler)
-                                .authenticationEntryPoint(this::authenticationEntryPoint)
-                        )
+                .exceptionHandling(ex -> ex
+                        .accessDeniedHandler(this::accessDeniedHandler)
+                        .authenticationEntryPoint(this::authenticationEntryPoint)
+                )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
@@ -77,19 +65,21 @@ public class SecurityConfig {
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
+
     private void accessDeniedHandler(HttpServletRequest request, HttpServletResponse response, AccessDeniedException accessDeniedException) throws IOException {
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         response.setContentType("application/json;charset=UTF-8");
         PrintWriter out = response.getWriter();
-        out.write(JsonUtils.toJson(RestBean.error(403,"你无权访问", 1003)));
+        out.write(JsonUtils.toJson(RestBean.error(403, "你无权访问", 1003)));
         out.flush();
         out.close();
     }
-     private void authenticationEntryPoint(HttpServletRequest request, HttpServletResponse response, AuthenticationException authException) throws IOException {
+
+    private void authenticationEntryPoint(HttpServletRequest request, HttpServletResponse response, AuthenticationException authException) throws IOException {
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType("application/json;charset=UTF-8");
         PrintWriter out = response.getWriter();
-        out.write(JsonUtils.toJson(RestBean.error(401,"请先登录", 1004)));
+        out.write(JsonUtils.toJson(RestBean.error(401, "请先登录", 1004)));
         out.flush();
         out.close();
     }

@@ -14,6 +14,8 @@ public class Clazz {
     private Long id;
     private String name;
     private String grade;
+    private Long creatorId;
+    private Long institutionId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

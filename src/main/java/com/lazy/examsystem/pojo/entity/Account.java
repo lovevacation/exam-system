@@ -14,9 +14,15 @@ public class Account {
     @TableId(type = IdType.AUTO)
     private Long id;
     private String username;
+    private String nickname;
+    private String avatar;
     private String phone;
     private String email;
     private String password;
+    /**
+     * 所属机构，指向 institution.id。系统管理员为 null
+     */
+    private Long institutionId;
     private Role role;
     private Boolean enabled;
     private Long jwtVersion;

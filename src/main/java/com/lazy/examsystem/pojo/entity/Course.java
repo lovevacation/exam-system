@@ -14,6 +14,8 @@ public class Course {
     private Long id;
     private String name;
     private String description;
+    private Long creatorId;
+    private Long institutionId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }
