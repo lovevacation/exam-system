@@ -1,6 +1,7 @@
 package com.lazy.examsystem.controller;
 
 import com.lazy.examsystem.common.result.RestBean;
+import com.lazy.examsystem.common.util.CurrentUserUtils;
 import com.lazy.examsystem.pojo.entity.Institution;
 import com.lazy.examsystem.service.InstitutionService;
 import lombok.RequiredArgsConstructor;
@@ -12,7 +13,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/institutions")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('SYSTEM_ADMIN','INSTITUTION_ADMIN')")
 public class InstitutionController {
 
     private final InstitutionService institutionService;
@@ -28,14 +28,16 @@ public class InstitutionController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('SYSTEM_ADMIN')")
-    public RestBean<String> create(@RequestBody Institution institution) {
-        institutionService.save(institution);
+    @PreAuthorize("hasAuthority('data:write_all')")
+    public RestBean<String> create(@RequestBody Institution institution,
+                                   @RequestParam String teacherNo) {
+        Long accountId = CurrentUserUtils.getCurrentUser().getAccountId();
+        institutionService.createWithAdmin(institution, accountId, teacherNo);
         return RestBean.success();
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('SYSTEM_ADMIN')")
+    @PreAuthorize("hasAuthority('data:write_all')")
     public RestBean<String> update(@PathVariable Long id, @RequestBody Institution institution) {
         institution.setId(id);
         institutionService.updateById(institution);
@@ -43,7 +45,7 @@ public class InstitutionController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('SYSTEM_ADMIN')")
+    @PreAuthorize("hasAuthority('data:write_all')")
     public RestBean<String> delete(@PathVariable Long id) {
         institutionService.removeById(id);
         return RestBean.success();

@@ -2,7 +2,7 @@
 
 ### 用户与权限
 
-- **Account** — 账号（用户名、手机号、邮箱、密码、role 枚举：SYSTEM_ADMIN / INSTITUTION_ADMIN / TUTOR / LEARNER。只负责登录认证，身份靠
+- **Account** — 账号（用户名、手机号、邮箱、密码、role 枚举：TUTOR / LEARNER。只负责登录认证，身份靠
   role 区分）
 - **Institution** — 机构/组织（名称、描述。教师和学生都归属于一个机构）
 - **TutorProfile** — 导师/教师的个人档案（工号、姓名、职称、履历、擅长领域、account_id、institution_id）

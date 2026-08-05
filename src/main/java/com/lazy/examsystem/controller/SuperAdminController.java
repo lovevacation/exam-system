@@ -25,14 +25,11 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/admin")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('SYSTEM_ADMIN','INSTITUTION_ADMIN')")
-public class AdminController {
-
+@PreAuthorize("hasAnyAuthority('data:write_all','data:write_institution')")
+public class SuperAdminController {
     private final SuperAdminService superAdminService;
     private final AccountService accountService;
-
     // ── 查询 ──
-
     @GetMapping
     public RestBean<List<AccountVo>> list() {
         List<AccountVo> accountVos = new ArrayList<>();

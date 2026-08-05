@@ -103,6 +103,43 @@ CREATE TABLE admin (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='管理员表';
 
 -- =============================================================================
+-- 1.2 权限体系
+-- =============================================================================
+
+-- 角色
+CREATE TABLE role (
+    id    BIGINT       AUTO_INCREMENT PRIMARY KEY COMMENT '角色ID',
+    name  VARCHAR(50)  NOT NULL UNIQUE             COMMENT '角色标识',
+    label VARCHAR(50)                              COMMENT '显示名称（如"课程创建者"）'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='角色表';
+
+-- 权限字
+CREATE TABLE permission (
+    id   BIGINT        AUTO_INCREMENT PRIMARY KEY COMMENT '权限ID',
+    code VARCHAR(100)  NOT NULL UNIQUE             COMMENT '权限码（如 exam:create）'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='权限字表';
+
+-- Profile 与角色关联（M:N，适用三种 Profile 类型）
+CREATE TABLE profile_role_rel (
+    id           BIGINT      AUTO_INCREMENT PRIMARY KEY COMMENT '关联ID',
+    profile_id   BIGINT      NOT NULL                   COMMENT 'Profile ID',
+    profile_type VARCHAR(20) NOT NULL                   COMMENT 'Profile 类型 STUDENT/TEACHER/ADMIN',
+    role_id      BIGINT      NOT NULL                   COMMENT '角色ID',
+    UNIQUE KEY uk_pr (profile_id, profile_type, role_id),
+    CONSTRAINT fk_pr_role FOREIGN KEY (role_id) REFERENCES role(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Profile-角色关联表（M:N）';
+
+-- 角色与权限关联（M:N）
+CREATE TABLE role_permission_rel (
+    id            BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '关联ID',
+    role_id       BIGINT NOT NULL                   COMMENT '角色ID',
+    permission_id BIGINT NOT NULL                   COMMENT '权限ID',
+    UNIQUE KEY uk_rp (role_id, permission_id),
+    CONSTRAINT fk_rp_role       FOREIGN KEY (role_id)       REFERENCES role(id)       ON DELETE CASCADE,
+    CONSTRAINT fk_rp_permission FOREIGN KEY (permission_id) REFERENCES permission(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='角色-权限关联表（M:N）';
+
+-- =============================================================================
 -- 2. 课程与班级
 -- =============================================================================
 

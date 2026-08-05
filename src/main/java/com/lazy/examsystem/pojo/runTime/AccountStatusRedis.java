@@ -1,6 +1,5 @@
 package com.lazy.examsystem.pojo.runTime;
 
-import com.lazy.examsystem.pojo.enums.Role;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -13,7 +12,7 @@ import lombok.NoArgsConstructor;
 public class AccountStatusRedis {
     String username;
     Long jwtVersion;
-    Role role;
+    Long profileId;
     Boolean enabled;
     Long institutionId;
 }

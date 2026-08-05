@@ -2,6 +2,7 @@ package com.lazy.examsystem.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.lazy.examsystem.common.util.ActionPermissionUtils;
 import com.lazy.examsystem.common.util.DataPermissionUtils;
 import com.lazy.examsystem.mapper.ChoiceQuestionKpMapper;
 import com.lazy.examsystem.mapper.ChoiceQuestionMapper;
@@ -39,7 +40,7 @@ public class ChoiceQuestionServiceImpl extends ServiceImpl<ChoiceQuestionMapper,
     @Transactional
     public void updateQuestion(Long id, ChoiceQuestionDto dto, CurrentUser user) {
         ChoiceQuestion existing = this.getById(id);
-        DataPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
+        ActionPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
         ChoiceQuestion q = new ChoiceQuestion();
         q.setId(id);
         BeanUtils.copyProperties(dto, q);
@@ -52,7 +53,7 @@ public class ChoiceQuestionServiceImpl extends ServiceImpl<ChoiceQuestionMapper,
     @Override
     public void deleteQuestion(Long id, CurrentUser user) {
         ChoiceQuestion existing = this.getById(id);
-        DataPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
+        ActionPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
         ChoiceQuestion q = new ChoiceQuestion();
         q.setId(id);
         q.setIsDeleted(true);

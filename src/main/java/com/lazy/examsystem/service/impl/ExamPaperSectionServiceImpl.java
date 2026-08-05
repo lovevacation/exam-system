@@ -3,6 +3,7 @@ package com.lazy.examsystem.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.lazy.examsystem.common.exception.IllegalArgsException;
+import com.lazy.examsystem.common.util.ActionPermissionUtils;
 import com.lazy.examsystem.common.util.DataPermissionUtils;
 import com.lazy.examsystem.mapper.ExamPaperMapper;
 import com.lazy.examsystem.mapper.ExamPaperSectionMapper;
@@ -33,7 +34,7 @@ public class ExamPaperSectionServiceImpl extends ServiceImpl<ExamPaperSectionMap
     @Override
     public void insertExamPaperSection(ExamPaperSectionDto dto, Long examPaperId, CurrentUser user) {
         ExamPaper paper = findPaper(examPaperId);
-        DataPermissionUtils.checkWritePermission(user, paper.getCreatorId(), paper.getInstitutionId());
+        ActionPermissionUtils.checkWritePermission(user, paper.getCreatorId(), paper.getInstitutionId());
         ExamPaperSection section = new ExamPaperSection();
         BeanUtils.copyProperties(dto, section);
         section.setExamPaperId(examPaperId);
@@ -43,14 +44,14 @@ public class ExamPaperSectionServiceImpl extends ServiceImpl<ExamPaperSectionMap
     @Override
     public void deleteExamPaperSection(Long sectionId, Long examPaperId, CurrentUser user) {
         ExamPaper paper = findPaper(examPaperId);
-        DataPermissionUtils.checkWritePermission(user, paper.getCreatorId(), paper.getInstitutionId());
+        ActionPermissionUtils.checkWritePermission(user, paper.getCreatorId(), paper.getInstitutionId());
         this.removeById(sectionId);
     }
 
     @Override
     public void updateExamPaperSection(ExamPaperSectionDto dto, Long sectionId, Long examPaperId, CurrentUser user) {
         ExamPaper paper = findPaper(examPaperId);
-        DataPermissionUtils.checkWritePermission(user, paper.getCreatorId(), paper.getInstitutionId());
+        ActionPermissionUtils.checkWritePermission(user, paper.getCreatorId(), paper.getInstitutionId());
         ExamPaperSection section = new ExamPaperSection();
         section.setId(sectionId);
         BeanUtils.copyProperties(dto, section);

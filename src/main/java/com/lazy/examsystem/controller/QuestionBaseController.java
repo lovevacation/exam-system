@@ -1,13 +1,16 @@
 package com.lazy.examsystem.controller;
 
 import com.lazy.examsystem.common.result.RestBean;
+import com.lazy.examsystem.common.util.CurrentUserUtils;
 import com.lazy.examsystem.pojo.dto.filter.QuestionFilter;
 import com.lazy.examsystem.pojo.runTime.CurrentUser;
 import com.lazy.examsystem.pojo.vo.QuestionSummary;
-import com.lazy.examsystem.service.AccountService;
 import com.lazy.examsystem.service.QuestionBaseService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
@@ -16,11 +19,10 @@ import java.util.List;
 @RequiredArgsConstructor
 public class QuestionBaseController {
     private final QuestionBaseService questionBaseService;
-    private final AccountService accountService;
 
     @GetMapping
-    public RestBean<List<QuestionSummary>> getQuestionPagesWithFilter(@RequestAttribute("accountId") Long accountId, @RequestBody QuestionFilter questionFilter) {
-        CurrentUser user = accountService.buildCurrentUser(accountId);
+    public RestBean<List<QuestionSummary>> getQuestionPagesWithFilter(@RequestBody QuestionFilter questionFilter) {
+        CurrentUser user = CurrentUserUtils.getCurrentUser();
         return RestBean.success(questionBaseService.selectVisiblePagesWithFilter(user, questionFilter));
     }
 }

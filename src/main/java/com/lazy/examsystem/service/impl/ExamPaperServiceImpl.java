@@ -3,6 +3,7 @@ package com.lazy.examsystem.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.lazy.examsystem.common.util.ActionPermissionUtils;
 import com.lazy.examsystem.common.util.DataPermissionUtils;
 import com.lazy.examsystem.mapper.ExamPaperMapper;
 import com.lazy.examsystem.pojo.dto.filter.ExamPaperFilter;
@@ -30,14 +31,14 @@ public class ExamPaperServiceImpl extends ServiceImpl<ExamPaperMapper, ExamPaper
     @Override
     public void updateExamPaper(ExamPaper examPaper, CurrentUser user) {
         ExamPaper existing = this.getById(examPaper.getId());
-        DataPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
+        ActionPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
         this.updateById(examPaper);
     }
 
     @Override
     public void deleteExamPaper(Long examPaperId, CurrentUser user) {
         ExamPaper existing = this.getById(examPaperId);
-        DataPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
+        ActionPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
         this.removeById(examPaperId);
     }
 

@@ -2,6 +2,7 @@ package com.lazy.examsystem.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.lazy.examsystem.common.util.ActionPermissionUtils;
 import com.lazy.examsystem.common.util.DataPermissionUtils;
 import com.lazy.examsystem.mapper.ShortAnswerQuestionKpMapper;
 import com.lazy.examsystem.mapper.ShortAnswerQuestionMapper;
@@ -39,7 +40,7 @@ public class ShortAnswerQuestionServiceImpl extends ServiceImpl<ShortAnswerQuest
     @Transactional
     public void updateQuestion(Long id, ShortAnswerQuestionDto dto, CurrentUser user) {
         ShortAnswerQuestion existing = this.getById(id);
-        DataPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
+        ActionPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
         ShortAnswerQuestion q = new ShortAnswerQuestion();
         q.setId(id);
         BeanUtils.copyProperties(dto, q);
@@ -52,7 +53,7 @@ public class ShortAnswerQuestionServiceImpl extends ServiceImpl<ShortAnswerQuest
     @Override
     public void deleteQuestion(Long id, CurrentUser user) {
         ShortAnswerQuestion existing = this.getById(id);
-        DataPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
+        ActionPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
         ShortAnswerQuestion q = new ShortAnswerQuestion();
         q.setId(id);
         q.setIsDeleted(true);

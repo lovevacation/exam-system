@@ -1,7 +1,7 @@
 package com.lazy.examsystem.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.lazy.examsystem.common.util.DataPermissionUtils;
+import com.lazy.examsystem.common.util.ActionPermissionUtils;
 import com.lazy.examsystem.mapper.ClazzMapper;
 import com.lazy.examsystem.pojo.entity.Clazz;
 import com.lazy.examsystem.pojo.runTime.CurrentUser;
@@ -15,7 +15,7 @@ public class ClazzServiceImpl extends ServiceImpl<ClazzMapper, Clazz>
     @Override
     public void deleteClazz(Long id, CurrentUser user) {
         Clazz existing = getById(id);
-        DataPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
+        ActionPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
         removeById(id);
     }
 }

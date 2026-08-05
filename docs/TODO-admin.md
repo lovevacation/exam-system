@@ -22,12 +22,12 @@
 
 需要的端点（Phase 1 最小集）：
 
-| 端点 | 方法 | 说明 |
-|------|:--:|------|
-| `/admin/ban/{accountId}` | POST | 封禁用户：`enabled = false` + `increaseJWT` |
-| `/admin/unban/{accountId}` | POST | 解封用户：`enabled = true` |
-| `/admin/change-role/{accountId}` | POST | 改角色：`role = newRole` + `increaseJWT` |
-| `/admin/users` | GET | 查看所有用户（验证用） |
+| 端点                               |  方法  | 说明                                     |
+|----------------------------------|:----:|----------------------------------------|
+| `/admin/ban/{accountId}`         | POST | 封禁用户：`enabled = false` + `increaseJWT` |
+| `/admin/unban/{accountId}`       | POST | 解封用户：`enabled = true`                  |
+| `/admin/change-role/{accountId}` | POST | 改角色：`role = newRole` + `increaseJWT`   |
+| `/admin/users`                   | GET  | 查看所有用户（验证用）                            |
 
 ### 2. AdminController 依赖
 

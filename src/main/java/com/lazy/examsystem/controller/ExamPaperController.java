@@ -1,12 +1,12 @@
 package com.lazy.examsystem.controller;
 
 import com.lazy.examsystem.common.result.RestBean;
+import com.lazy.examsystem.common.util.CurrentUserUtils;
 import com.lazy.examsystem.pojo.dto.ExamPaperDto;
 import com.lazy.examsystem.pojo.dto.filter.ExamPaperFilter;
 import com.lazy.examsystem.pojo.entity.ExamPaper;
 import com.lazy.examsystem.pojo.runTime.CurrentUser;
 import com.lazy.examsystem.pojo.vo.ExamPaperSummary;
-import com.lazy.examsystem.service.AccountService;
 import com.lazy.examsystem.service.ExamPaperService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
@@ -19,23 +19,22 @@ import java.util.List;
 @RequestMapping("/api/exam-papers")
 public class ExamPaperController {
     private final ExamPaperService examPaperService;
-    private final AccountService accountService;
 
     @PostMapping
-    public RestBean<String> createExamPaper(@RequestAttribute("accountId") Long accountId,
+    public RestBean<String> createExamPaper(
                                             @RequestBody ExamPaperDto dto) {
         ExamPaper examPaper = new ExamPaper();
         BeanUtils.copyProperties(dto, examPaper);
-        examPaper.setCreatorId(accountId);
+        examPaper.setCreatorId(CurrentUserUtils.getCurrentUser().getAccountId());
         examPaperService.insertExamPaper(examPaper);
         return RestBean.success();
     }
 
     @PutMapping("/{examPaperId}")
-    public RestBean<String> updateExamPaper(@RequestAttribute("accountId") Long accountId,
+    public RestBean<String> updateExamPaper(
                                             @PathVariable Long examPaperId,
                                             @RequestBody ExamPaperDto dto) {
-        CurrentUser user = accountService.buildCurrentUser(accountId);
+        CurrentUser user = CurrentUserUtils.getCurrentUser();
         ExamPaper examPaper = new ExamPaper();
         examPaper.setId(examPaperId);
         BeanUtils.copyProperties(dto, examPaper);
@@ -44,15 +43,15 @@ public class ExamPaperController {
     }
 
     @DeleteMapping("/{examPaperId}")
-    public RestBean<String> deleteExamPaper(@RequestAttribute("accountId") Long accountId, @PathVariable Long examPaperId) {
-        CurrentUser user = accountService.buildCurrentUser(accountId);
+    public RestBean<String> deleteExamPaper(@PathVariable Long examPaperId) {
+        CurrentUser user = CurrentUserUtils.getCurrentUser();
         examPaperService.deleteExamPaper(examPaperId, user);
         return RestBean.success();
     }
 
     @GetMapping("/summary-filter")
-    public RestBean<List<ExamPaperSummary>> getExamPaperSummary(@RequestAttribute("accountId") Long accountId, ExamPaperFilter examPaperFilter) {
-        CurrentUser user = accountService.buildCurrentUser(accountId);
+    public RestBean<List<ExamPaperSummary>> getExamPaperSummary(ExamPaperFilter examPaperFilter) {
+        CurrentUser user = CurrentUserUtils.getCurrentUser();
         List<ExamPaperSummary> examPaperSummaries = examPaperService.selectVisiblePagesWithFilter(user, examPaperFilter);
         return RestBean.success(examPaperSummaries);
     }

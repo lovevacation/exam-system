@@ -1,10 +1,10 @@
 package com.lazy.examsystem.controller;
 
 import com.lazy.examsystem.common.result.RestBean;
+import com.lazy.examsystem.common.util.CurrentUserUtils;
 import com.lazy.examsystem.pojo.dto.ClazzDto;
 import com.lazy.examsystem.pojo.entity.Clazz;
 import com.lazy.examsystem.pojo.runTime.CurrentUser;
-import com.lazy.examsystem.service.AccountService;
 import com.lazy.examsystem.service.ClazzService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
@@ -19,7 +19,6 @@ import java.util.List;
 public class ClazzController {
 
     private final ClazzService clazzService;
-    private final AccountService accountService;
 
     @GetMapping
     public RestBean<List<Clazz>> list() {
@@ -32,7 +31,7 @@ public class ClazzController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('SYSTEM_ADMIN','INSTITUTION_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('data:write_all','data:write_institution')")
     public RestBean<String> create(@RequestBody ClazzDto dto) {
         Clazz clazz = new Clazz();
         BeanUtils.copyProperties(dto, clazz);
@@ -41,7 +40,7 @@ public class ClazzController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('SYSTEM_ADMIN','INSTITUTION_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('data:write_all','data:write_institution')")
     public RestBean<String> update(@PathVariable Long id, @RequestBody ClazzDto dto) {
         Clazz clazz = new Clazz();
         clazz.setId(id);
@@ -51,10 +50,9 @@ public class ClazzController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('SYSTEM_ADMIN','INSTITUTION_ADMIN')")
-    public RestBean<String> delete(@PathVariable Long id,
-                                   @RequestAttribute("accountId") Long accountId) {
-        CurrentUser user = accountService.buildCurrentUser(accountId);
+    @PreAuthorize("hasAnyAuthority('data:write_all','data:write_institution')")
+    public RestBean<String> delete(@PathVariable Long id) {
+        CurrentUser user = CurrentUserUtils.getCurrentUser();
         clazzService.deleteClazz(id, user);
         return RestBean.success();
     }

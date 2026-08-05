@@ -58,18 +58,13 @@ public class AccountServiceImpl extends ServiceImpl<AccountMapper, Account> impl
         if (cache != null) {
             return CurrentUser.builder()
                     .accountId(accountId)
-                    .role(cache.getRole())
+                    .profileId(cache.getProfileId())
                     .institutionId(cache.getInstitutionId())
                     .build();
         }
-        cache = new AccountStatusRedis();
-        // Redis 未命中 → 回源 DB
         Account account = getById(accountId);
-        BeanUtils.copyProperties(account, cache);
-        redisTemplate.opsForHash().put(accountId.toString(), "accountStatus", cache);
         return CurrentUser.builder()
                 .accountId(accountId)
-                .role(account.getRole())
                 .institutionId(account.getInstitutionId())
                 .build();
     }

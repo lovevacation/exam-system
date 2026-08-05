@@ -2,6 +2,7 @@ package com.lazy.examsystem.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.lazy.examsystem.common.util.ActionPermissionUtils;
 import com.lazy.examsystem.common.util.DataPermissionUtils;
 import com.lazy.examsystem.mapper.TrueFalseQuestionKpMapper;
 import com.lazy.examsystem.mapper.TrueFalseQuestionMapper;
@@ -39,7 +40,7 @@ public class TrueFalseQuestionServiceImpl extends ServiceImpl<TrueFalseQuestionM
     @Transactional
     public void updateQuestion(Long id, TrueFalseQuestionDto dto, CurrentUser user) {
         TrueFalseQuestion existing = this.getById(id);
-        DataPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
+        ActionPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
         TrueFalseQuestion q = new TrueFalseQuestion();
         q.setId(id);
         BeanUtils.copyProperties(dto, q);
@@ -52,7 +53,7 @@ public class TrueFalseQuestionServiceImpl extends ServiceImpl<TrueFalseQuestionM
     @Override
     public void deleteQuestion(Long id, CurrentUser user) {
         TrueFalseQuestion existing = this.getById(id);
-        DataPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
+        ActionPermissionUtils.checkWritePermission(user, existing.getCreatorId(), existing.getInstitutionId());
         TrueFalseQuestion q = new TrueFalseQuestion();
         q.setId(id);
         q.setIsDeleted(true);

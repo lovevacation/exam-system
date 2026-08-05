@@ -4,26 +4,31 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTVerifier;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.interfaces.DecodedJWT;
+import com.lazy.examsystem.common.constparams.Const;
 import com.lazy.examsystem.common.exception.JWTIncreaseException;
 import com.lazy.examsystem.mapper.AccountMapper;
 import com.lazy.examsystem.pojo.entity.Account;
 import com.lazy.examsystem.pojo.enums.TokenStatus;
-import com.lazy.examsystem.pojo.runTime.AccountStatusRedis;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
 import java.util.Date;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+@Slf4j
 @Component
 public class JWTUtils {
     private final int expirationHours;
     private final RedisTemplate<String, Object> redisTemplate;
     private final JWTVerifier jwtVerifier;
     private final Algorithm algorithm;
+
     private final AccountMapper accountMapper;
 
     public JWTUtils(@Value("${jwt.expiration-hours}") int expirationHours, @Value("${jwt.secret}") String secret, RedisTemplate<String, Object> RedisTemplate, AccountMapper accountMapper) {
@@ -45,12 +50,15 @@ public class JWTUtils {
         return new Date(System.currentTimeMillis() + (long) expirationHours * 60 * 60 * 1000);
     }
 
-    public String generateToken(Long accountId, String username, String role, Long jwtVersion) {
+    public String generateToken(Long accountId, String username, Long jwtVersion,
+            Long profileId, Long institutionId, List<Long> roleIds) {
         return JWT.create()
                 .withClaim("accountId", accountId)
                 .withClaim("username", username)
-                .withClaim("role", role)
                 .withClaim("jwtVersion", jwtVersion)
+                .withClaim("profileId", profileId)
+                .withClaim("institutionId", institutionId)
+                .withClaim("roleIds", roleIds)
                 .withExpiresAt(generateExpirationDate())
                 .sign(algorithm);
     }
@@ -67,60 +75,33 @@ public class JWTUtils {
         }
     }
 
-    public void recordAccountStatus(Account account) {
-        AccountStatusRedis accountStatusRedis = AccountStatusRedis.builder()
-                .username(account.getUsername())
-                .jwtVersion(account.getJwtVersion())
-                .role(account.getRole())
-                .enabled(account.getEnabled())
-                .institutionId(account.getInstitutionId())
-                .build();
-        redisTemplate.opsForHash().put(account.getId().toString(), "accountStatus", accountStatusRedis);
-        redisTemplate.expire(account.getId().toString(), expirationHours, TimeUnit.HOURS);
+    public void recordVersion(Long accountId, Long version) {
+        redisTemplate.opsForValue().set(Const.JWT_VERSION_KEY_PREFIX + accountId, String.valueOf(version),
+                expirationHours, TimeUnit.HOURS);
     }
 
     public TokenStatus checkJWT(DecodedJWT decodedJWT) {
-        // 1. JWT 声明 → jwt* 变量
         Long jwtAccountId = decodedJWT.getClaim("accountId").asLong();
-        String jwtUsername = decodedJWT.getClaim("username").asString();
-        String jwtRole = decodedJWT.getClaim("role").asString();
         Long jwtVersion = decodedJWT.getClaim("jwtVersion").asLong();
 
-        // 2. 当前状态 → cur* 变量（优先 Redis，未命中则回源 DB）
-        String curUsername;
-        String curRole;
-        Long curVersion;
-        Boolean curEnabled;
-
-        AccountStatusRedis cache = (AccountStatusRedis) redisTemplate.opsForHash().get(jwtAccountId.toString(), "accountStatus");
-
-        if (cache != null) {
-            curUsername = cache.getUsername();
-            curRole = cache.getRole().name();
-            curVersion = cache.getJwtVersion();
-            curEnabled = cache.getEnabled();
-        } else {
-            Account account = accountMapper.selectById(jwtAccountId);
-            if (account == null) {
-                return TokenStatus.ACCOUNT_NOT_FOUND;
-            }
-            curUsername = account.getUsername();
-            curRole = account.getRole().name();
-            curVersion = account.getJwtVersion();
-            curEnabled = account.getEnabled();
-            this.recordAccountStatus(account);
+        String cached = (String) redisTemplate.opsForValue().get(Const.JWT_VERSION_KEY_PREFIX + jwtAccountId);
+        if (cached != null) {
+            if (!jwtVersion.equals(Long.parseLong(cached))) return TokenStatus.VERSION_MISMATCH;
+            return TokenStatus.VALID;
         }
-        // 3. 统一比对
-        if (!jwtUsername.equals(curUsername)) return TokenStatus.ACCOUNT_NOT_FOUND;
-        if (!jwtVersion.equals(curVersion)) return TokenStatus.VERSION_MISMATCH;
-        if (!jwtRole.equals(curRole)) return TokenStatus.VERSION_MISMATCH;
-        if (Boolean.FALSE.equals(curEnabled)) return TokenStatus.ACCOUNT_BANNED;
 
+        Account account = accountMapper.selectById(jwtAccountId);
+        if (account == null) return TokenStatus.ACCOUNT_NOT_FOUND;
+        if (Boolean.FALSE.equals(account.getEnabled())) return TokenStatus.ACCOUNT_BANNED;
+        if (!jwtVersion.equals(account.getJwtVersion())) return TokenStatus.VERSION_MISMATCH;
+
+        recordVersion(jwtAccountId, account.getJwtVersion());
         return TokenStatus.VALID;
     }
 
+    // TODO: 改为消息队列通知权限变更
     public void increaseJWT(Long accountId) {
-        redisTemplate.opsForHash().delete(accountId.toString(), "accountStatus");
+        redisTemplate.delete(Const.JWT_VERSION_KEY_PREFIX + accountId);
         int rows = accountMapper.increaseJWTVersionByAccountId(accountId);
         if (rows < 1) {
             throw new JWTIncreaseException("JWT版本递增失败, accountId=" + accountId);
@@ -130,7 +111,7 @@ public class JWTUtils {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {
-            redisTemplate.opsForHash().delete(accountId.toString(), "accountStatus");
+            redisTemplate.delete(Const.JWT_VERSION_KEY_PREFIX + accountId);
         }
     }
 
@@ -139,9 +120,35 @@ public class JWTUtils {
     }
 
     public UserDetails getUserDetails(DecodedJWT jwt) {
+        List<Long> roleIds = jwt.getClaim("roleIds").asList(Long.class);
         return User.withUsername(jwt.getClaim("username").asString())
-                .roles(jwt.getClaim("role").asString())
                 .password("")
+                .authorities(resolvePermissions(roleIds).stream()
+                        .map(SimpleGrantedAuthority::new).toList())
                 .build();
+    }
+
+    public List<String> resolvePermissions(List<Long> roleIds) {
+        if (roleIds == null || roleIds.isEmpty()) return List.of();
+        try {
+            java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
+            for (Long roleId : roleIds) {
+                java.util.Set<Object> perms = redisTemplate.opsForSet().members(Const.ROLE_PERMS_KEY_PREFIX + roleId);
+                if (perms != null) perms.forEach(p -> all.add((String) p));
+            }
+            return List.copyOf(all);
+        } catch (Exception e) {
+            log.warn("Redis 不可用，权限降级为空", e);
+            return List.of();
+        }
+    }
+
+    public void cacheRolePermissions(Long roleId, List<String> permissions) {
+        redisTemplate.delete(Const.ROLE_PERMS_KEY_PREFIX + roleId);
+        permissions.forEach(p -> redisTemplate.opsForSet().add(Const.ROLE_PERMS_KEY_PREFIX + roleId, p));
+    }
+
+    public void evictRolePermissions(Long roleId) {
+        redisTemplate.delete(Const.ROLE_PERMS_KEY_PREFIX + roleId);
     }
 }

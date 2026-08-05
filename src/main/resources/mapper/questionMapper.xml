@@ -18,24 +18,24 @@
 
     <sql id="permissionFilter">
         <choose>
-            <when test="currentUser.role.name() == 'SYSTEM_ADMIN'">
+            <when test="currentUser.permissions.contains('data:view_all')">
             </when>
-            <when test="currentUser.role.name() == 'INSTITUTION_ADMIN'">
+            <when test="currentUser.permissions.contains('data:view_institution')">
                 AND (institution_id = #{currentUser.institutionId}
                 OR visibility = 'PUBLIC')
             </when>
-            <when test="currentUser.role.name() == 'TUTOR'">
+            <when test="currentUser.permissions.contains('identity:tutor')">
                 AND ((visibility IN ('INSTITUTION','TEACHER_ONLY')
                 AND institution_id = #{currentUser.institutionId})
                 OR visibility = 'PUBLIC'
                 OR (visibility = 'PRIVATE'
                 AND creator_id = #{currentUser.accountId}))
             </when>
-            <when test="currentUser.role.name() == 'LEARNER'">
+            <otherwise>
                 AND ((visibility = 'INSTITUTION'
                 AND institution_id = #{currentUser.institutionId})
                 OR visibility = 'PUBLIC')
-            </when>
+            </otherwise>
         </choose>
     </sql>
 

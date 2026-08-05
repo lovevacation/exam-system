@@ -1,10 +1,10 @@
 package com.lazy.examsystem.controller;
 
 import com.lazy.examsystem.common.result.RestBean;
+import com.lazy.examsystem.common.util.CurrentUserUtils;
 import com.lazy.examsystem.pojo.dto.CourseDto;
 import com.lazy.examsystem.pojo.entity.Course;
 import com.lazy.examsystem.pojo.runTime.CurrentUser;
-import com.lazy.examsystem.service.AccountService;
 import com.lazy.examsystem.service.CourseService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
@@ -19,7 +19,6 @@ import java.util.List;
 public class CourseController {
 
     private final CourseService courseService;
-    private final AccountService accountService;
 
     @GetMapping
     public RestBean<List<Course>> list() {
@@ -32,7 +31,7 @@ public class CourseController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('SYSTEM_ADMIN','INSTITUTION_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('data:write_all','data:write_institution')")
     public RestBean<String> create(@RequestBody CourseDto dto) {
         Course course = new Course();
         BeanUtils.copyProperties(dto, course);
@@ -41,7 +40,7 @@ public class CourseController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('SYSTEM_ADMIN','INSTITUTION_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('data:write_all','data:write_institution')")
     public RestBean<String> update(@PathVariable Long id, @RequestBody CourseDto dto) {
         Course course = new Course();
         course.setId(id);
@@ -51,10 +50,10 @@ public class CourseController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('SYSTEM_ADMIN','INSTITUTION_ADMIN')")
-    public RestBean<String> delete(@PathVariable Long id,
-                                   @RequestAttribute("accountId") Long accountId) {
-        CurrentUser user = accountService.buildCurrentUser(accountId);
+    @PreAuthorize("hasAnyAuthority('data:write_all','data:write_institution')")
+    public RestBean<String> delete(@PathVariable Long id
+                                   ) {
+        CurrentUser user = CurrentUserUtils.getCurrentUser();
         courseService.deleteCourse(id, user);
         return RestBean.success();
     }

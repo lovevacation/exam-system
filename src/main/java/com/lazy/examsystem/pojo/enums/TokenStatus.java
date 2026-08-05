@@ -8,6 +8,7 @@ public enum TokenStatus {
     ACCOUNT_BANNED,
     ACCOUNT_NOT_FOUND,
     ERROR;
+
     public RestBean<Integer> toRestBean() {
         switch (this) {
             case VERSION_MISMATCH:
