@@ -131,7 +131,7 @@ public class JWTUtils {
     public List<String> resolvePermissions(List<Long> roleIds) {
         if (roleIds == null || roleIds.isEmpty()) return List.of();
         try {
-            java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
+            java.util.LinkedList<String> all = new java.util.LinkedList<>();
             for (Long roleId : roleIds) {
                 java.util.Set<Object> perms = redisTemplate.opsForSet().members(Const.ROLE_PERMS_KEY_PREFIX + roleId);
                 if (perms != null) perms.forEach(p -> all.add((String) p));

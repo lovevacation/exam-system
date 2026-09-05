@@ -110,7 +110,9 @@ CREATE TABLE admin (
 CREATE TABLE role (
     id    BIGINT       AUTO_INCREMENT PRIMARY KEY COMMENT '角色ID',
     name  VARCHAR(50)  NOT NULL UNIQUE             COMMENT '角色标识',
-    label VARCHAR(50)                              COMMENT '显示名称（如"课程创建者"）'
+    label VARCHAR(50)                              COMMENT '显示名称（如"课程创建者"）',
+    institution_id BIGINT                              COMMENT '机构ID',
+    CONSTRAINT fk_role_inst FOREIGN KEY (institution_id) REFERENCES institution(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='角色表';
 
 -- 权限字
