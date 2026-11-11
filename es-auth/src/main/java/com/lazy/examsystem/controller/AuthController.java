@@ -25,7 +25,10 @@ public class AuthController {
     public RestBean<String> login(@RequestParam String username,
                                   @RequestParam String password, HttpServletRequest request) throws ServletException {
         request.login(username, password);
-        String token=authService.
+        String token = authService.switchProfile(CurrentUserUtils.getCurrentUser().getAccountId(),)
+                CurrentUserUtils.getCurrentUser().getJwtVersion(),
+                CurrentUserUtils.getCurrentUser().getProfileId(),
+                CurrentUserUtils.getCurrentUser().getInstitutionId());  
         return RestBean.success(token);
     }
 

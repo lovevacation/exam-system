@@ -1,0 +1,751 @@
+{
+  "version": "0.4",
+  "state": {
+    "groups": {
+      "G": {
+        "org": "O",
+        "parent": null
+      },
+      "C1": {
+        "org": "O",
+        "parent": "G"
+      },
+      "K": {
+        "org": "O",
+        "parent": "C1"
+      },
+      "C2": {
+        "org": "O",
+        "parent": "G"
+      },
+      "T": {
+        "org": "O",
+        "parent": null
+      },
+      "X": {
+        "org": "O2",
+        "parent": null
+      },
+      "L": {
+        "org": "O",
+        "parent": "C1"
+      },
+      "U": {
+        "org": "O",
+        "parent": "K"
+      },
+      "V": {
+        "org": "O",
+        "parent": "K"
+      },
+      "Q": {
+        "org": "O",
+        "parent": null
+      }
+    },
+    "identities": {
+      "dean": [
+        "O"
+      ],
+      "teacher": [
+        "O"
+      ],
+      "peer": [
+        "O"
+      ],
+      "assistant": [
+        "O"
+      ],
+      "person": [
+        "O"
+      ],
+      "split": [
+        "O"
+      ],
+      "noadmin": [
+        "O"
+      ],
+      "stranger": [
+        "O"
+      ],
+      "outsider": [
+        "O"
+      ]
+    },
+    "memberships": {
+      "person": [
+        "G",
+        "C1",
+        "K",
+        "U",
+        "C2",
+        "T"
+      ],
+      "stranger": [
+        "G",
+        "C2"
+      ],
+      "outsider": [
+        "T"
+      ]
+    },
+    "appointments": [
+      {
+        "id": "aG",
+        "holder": "dean",
+        "group": "G",
+        "org": "O",
+        "operations": [
+          "CREATE_CHILD_GROUP",
+          "ALLOCATE_CHILD_MEMBER",
+          "MANAGE_GROUP_ADMIN",
+          "RESTRUCTURE_CHILD_GROUP",
+          "DISSOLVE_CHILD_GROUP",
+          "CONFIGURE_RESOURCE_ACCESS"
+        ],
+        "root": true,
+        "active": true
+      },
+      {
+        "id": "aC1",
+        "holder": "teacher",
+        "group": "C1",
+        "org": "O",
+        "operations": [
+          "CREATE_CHILD_GROUP",
+          "ALLOCATE_CHILD_MEMBER",
+          "MANAGE_GROUP_ADMIN"
+        ],
+        "root": true,
+        "active": true
+      },
+      {
+        "id": "aPeer",
+        "holder": "peer",
+        "group": "C1",
+        "org": "O",
+        "operations": [
+          "CREATE_CHILD_GROUP",
+          "MANAGE_GROUP_ADMIN"
+        ],
+        "root": true,
+        "active": true
+      },
+      {
+        "id": "aTA",
+        "holder": "assistant",
+        "group": "C1",
+        "org": "O",
+        "operations": [
+          "CREATE_CHILD_GROUP"
+        ],
+        "root": false,
+        "active": true
+      },
+      {
+        "id": "aChildTA",
+        "holder": "assistant",
+        "group": "K",
+        "org": "O",
+        "operations": [
+          "CREATE_CHILD_GROUP"
+        ],
+        "root": false,
+        "active": true
+      },
+      {
+        "id": "pL",
+        "holder": "person",
+        "group": "L",
+        "org": "O",
+        "operations": [
+          "CREATE_CHILD_GROUP"
+        ],
+        "root": false,
+        "active": true
+      },
+      {
+        "id": "pV",
+        "holder": "person",
+        "group": "V",
+        "org": "O",
+        "operations": [
+          "CREATE_CHILD_GROUP"
+        ],
+        "root": true,
+        "active": true
+      },
+      {
+        "id": "pQ",
+        "holder": "person",
+        "group": "Q",
+        "org": "O",
+        "operations": [
+          "CREATE_CHILD_GROUP"
+        ],
+        "root": false,
+        "active": true
+      },
+      {
+        "id": "sC1",
+        "holder": "split",
+        "group": "C1",
+        "org": "O",
+        "operations": [
+          "CREATE_CHILD_GROUP"
+        ],
+        "root": false,
+        "active": true
+      },
+      {
+        "id": "sC2",
+        "holder": "split",
+        "group": "C2",
+        "org": "O",
+        "operations": [
+          "ALLOCATE_CHILD_MEMBER"
+        ],
+        "root": false,
+        "active": true
+      },
+      {
+        "id": "aNoAdmin",
+        "holder": "noadmin",
+        "group": "C1",
+        "org": "O",
+        "operations": [
+          "CREATE_CHILD_GROUP"
+        ],
+        "root": false,
+        "active": true
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "GOV-01",
+      "name": "外部管理员不先入组也可在范围内创建",
+      "command": {
+        "actor": "dean",
+        "org": "O",
+        "operation": "CREATE_CHILD_GROUP",
+        "group": "C1"
+      },
+      "expected": true
+    },
+    {
+      "id": "GOV-02",
+      "name": "普通成员的资源允许或管理bool不产生人员组权限",
+      "command": {
+        "actor": "stranger",
+        "org": "O",
+        "operation": "CREATE_CHILD_GROUP",
+        "group": "C2"
+      },
+      "expected": false
+    },
+    {
+      "id": "GOV-03",
+      "name": "只具有创建动作的助教可创建子组",
+      "command": {
+        "actor": "assistant",
+        "org": "O",
+        "operation": "CREATE_CHILD_GROUP",
+        "group": "C1"
+      },
+      "expected": true
+    },
+    {
+      "id": "GOV-04",
+      "name": "创建动作不产生人员划分动作",
+      "command": {
+        "actor": "assistant",
+        "org": "O",
+        "operation": "ALLOCATE_CHILD_MEMBER",
+        "group": "K",
+        "member": "person",
+        "mode": "ADD"
+      },
+      "expected": false
+    },
+    {
+      "id": "GOV-05",
+      "name": "祖先任命原有动作自然覆盖新下级范围",
+      "command": {
+        "actor": "teacher",
+        "org": "O",
+        "operation": "CREATE_CHILD_GROUP",
+        "group": "K"
+      },
+      "expected": true
+    },
+    {
+      "id": "GOV-06",
+      "name": "本组管理员不能自行从父组给本组取人",
+      "command": {
+        "actor": "teacher",
+        "org": "O",
+        "operation": "ALLOCATE_CHILD_MEMBER",
+        "group": "C1",
+        "member": "person",
+        "mode": "ADD"
+      },
+      "expected": false
+    },
+    {
+      "id": "GOV-07",
+      "name": "本组管理员可把本组成员分给自己的子组",
+      "command": {
+        "actor": "teacher",
+        "org": "O",
+        "operation": "ALLOCATE_CHILD_MEMBER",
+        "group": "K",
+        "member": "person",
+        "mode": "ADD"
+      },
+      "expected": true
+    },
+    {
+      "id": "GOV-08",
+      "name": "分配到子组的人员必须在父成员范围",
+      "command": {
+        "actor": "teacher",
+        "org": "O",
+        "operation": "ALLOCATE_CHILD_MEMBER",
+        "group": "K",
+        "member": "outsider",
+        "mode": "ADD"
+      },
+      "expected": false
+    },
+    {
+      "id": "GOV-09",
+      "name": "有权上级清出全子树成员与任命并保留外部身份",
+      "command": {
+        "actor": "dean",
+        "org": "O",
+        "operation": "ALLOCATE_CHILD_MEMBER",
+        "group": "C1",
+        "member": "person",
+        "mode": "REMOVE"
+      },
+      "expected": true,
+      "after": {
+        "memberships": [
+          "G",
+          "C2",
+          "T"
+        ],
+        "appointments": {
+          "pL": false,
+          "pV": false,
+          "pQ": true
+        }
+      }
+    },
+    {
+      "id": "GOV-10",
+      "name": "直接父范围能结束下级根任命后清出下级",
+      "command": {
+        "actor": "teacher",
+        "org": "O",
+        "operation": "ALLOCATE_CHILD_MEMBER",
+        "group": "K",
+        "member": "person",
+        "mode": "REMOVE"
+      },
+      "expected": true,
+      "after": {
+        "memberships": [
+          "G",
+          "C1",
+          "C2",
+          "T"
+        ],
+        "appointments": {
+          "pL": true,
+          "pV": false,
+          "pQ": true
+        }
+      }
+    },
+    {
+      "id": "GOV-11",
+      "name": "没有划分与任免资格不能清出带任命人员",
+      "command": {
+        "actor": "assistant",
+        "org": "O",
+        "operation": "ALLOCATE_CHILD_MEMBER",
+        "group": "K",
+        "member": "person",
+        "mode": "REMOVE"
+      },
+      "expected": false
+    },
+    {
+      "id": "GOV-12",
+      "name": "同组根管理员不能结束另一根任命",
+      "command": {
+        "actor": "teacher",
+        "org": "O",
+        "operation": "MANAGE_GROUP_ADMIN",
+        "group": "C1",
+        "appointment": "aPeer",
+        "mode": "END"
+      },
+      "expected": false
+    },
+    {
+      "id": "GOV-13",
+      "name": "普通管理员不能操作本组根",
+      "command": {
+        "actor": "noadmin",
+        "org": "O",
+        "operation": "MANAGE_GROUP_ADMIN",
+        "group": "C1",
+        "appointment": "aC1",
+        "mode": "END"
+      },
+      "expected": false
+    },
+    {
+      "id": "GOV-14",
+      "name": "具备任免动作的严格上级可结束下级根",
+      "command": {
+        "actor": "dean",
+        "org": "O",
+        "operation": "MANAGE_GROUP_ADMIN",
+        "group": "C1",
+        "appointment": "aC1",
+        "mode": "END"
+      },
+      "expected": true
+    },
+    {
+      "id": "GOV-15",
+      "name": "有任免资格的组根可以裁剪普通管理员",
+      "command": {
+        "actor": "teacher",
+        "org": "O",
+        "operation": "MANAGE_GROUP_ADMIN",
+        "group": "C1",
+        "appointment": "aTA",
+        "new_operations": []
+      },
+      "expected": true
+    },
+    {
+      "id": "GOV-16",
+      "name": "不能给出来源没有的结构动作",
+      "command": {
+        "actor": "teacher",
+        "org": "O",
+        "operation": "MANAGE_GROUP_ADMIN",
+        "group": "C1",
+        "appointment": "aTA",
+        "new_operations": [
+          "CREATE_CHILD_GROUP",
+          "RESTRUCTURE_CHILD_GROUP"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "id": "GOV-17",
+      "name": "授出任免动作本身也须来源已有",
+      "command": {
+        "actor": "teacher",
+        "org": "O",
+        "operation": "MANAGE_GROUP_ADMIN",
+        "group": "C1",
+        "appointment": "aTA",
+        "new_operations": [
+          "CREATE_CHILD_GROUP",
+          "MANAGE_GROUP_ADMIN"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "id": "GOV-18",
+      "name": "不能拼一班创建动作和二班范围",
+      "command": {
+        "actor": "split",
+        "org": "O",
+        "operation": "CREATE_CHILD_GROUP",
+        "group": "C2"
+      },
+      "expected": false
+    },
+    {
+      "id": "GOV-19",
+      "name": "不能拼二班划分动作和一班范围",
+      "command": {
+        "actor": "split",
+        "org": "O",
+        "operation": "ALLOCATE_CHILD_MEMBER",
+        "group": "K",
+        "member": "person",
+        "mode": "ADD"
+      },
+      "expected": false
+    },
+    {
+      "id": "GOV-20",
+      "name": "有权父范围可决定撤销子组",
+      "command": {
+        "actor": "dean",
+        "org": "O",
+        "operation": "DISSOLVE_CHILD_GROUP",
+        "group": "C1"
+      },
+      "expected": true
+    },
+    {
+      "id": "GOV-21",
+      "name": "待撤销组自身任命不能决定撤销自身",
+      "command": {
+        "actor": "teacher",
+        "org": "O",
+        "operation": "DISSOLVE_CHILD_GROUP",
+        "group": "C1"
+      },
+      "expected": false,
+      "appointment_changes": {
+        "aC1": {
+          "operations": [
+            "CREATE_CHILD_GROUP",
+            "ALLOCATE_CHILD_MEMBER",
+            "MANAGE_GROUP_ADMIN",
+            "RESTRUCTURE_CHILD_GROUP",
+            "DISSOLVE_CHILD_GROUP"
+          ]
+        }
+      }
+    },
+    {
+      "id": "GOV-22",
+      "name": "共同祖先完整结构资格覆盖迁出与接收",
+      "command": {
+        "actor": "dean",
+        "org": "O",
+        "operation": "RESTRUCTURE_CHILD_GROUP",
+        "group": "C1",
+        "destinations": [
+          "C2"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "id": "GOV-23",
+      "name": "只覆盖源分支不能迁到兄弟分支",
+      "command": {
+        "actor": "teacher",
+        "org": "O",
+        "operation": "RESTRUCTURE_CHILD_GROUP",
+        "group": "K",
+        "destinations": [
+          "C2"
+        ]
+      },
+      "expected": false,
+      "appointment_changes": {
+        "aC1": {
+          "operations": [
+            "CREATE_CHILD_GROUP",
+            "ALLOCATE_CHILD_MEMBER",
+            "MANAGE_GROUP_ADMIN",
+            "RESTRUCTURE_CHILD_GROUP",
+            "DISSOLVE_CHILD_GROUP"
+          ]
+        }
+      }
+    },
+    {
+      "id": "GOV-24",
+      "name": "不可跨组织挂接",
+      "command": {
+        "actor": "dean",
+        "org": "O",
+        "operation": "RESTRUCTURE_CHILD_GROUP",
+        "group": "C1",
+        "destinations": [
+          "X"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "id": "GOV-25",
+      "name": "结束任命不再提供该来源能力",
+      "command": {
+        "actor": "dean",
+        "org": "O",
+        "operation": "CREATE_CHILD_GROUP",
+        "group": "C1"
+      },
+      "expected": false,
+      "appointment_changes": {
+        "aG": {
+          "active": false
+        }
+      }
+    },
+    {
+      "id": "GOV-26",
+      "name": "根标志不能替代缺失的结构动作",
+      "command": {
+        "actor": "teacher",
+        "org": "O",
+        "operation": "RESTRUCTURE_CHILD_GROUP",
+        "group": "K",
+        "destinations": [
+          "C1"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "id": "GOV-27",
+      "name": "结束上级任命不按授予链结束下级独立任命",
+      "command": {
+        "actor": "teacher",
+        "org": "O",
+        "operation": "MANAGE_GROUP_ADMIN",
+        "group": "C1",
+        "appointment": "aTA",
+        "mode": "END"
+      },
+      "expected": true,
+      "after": {
+        "appointments": {
+          "aTA": false,
+          "aChildTA": true,
+          "aC1": true
+        }
+      }
+    },
+    {
+      "id": "GOV-28",
+      "name": "不能只有创建动作就任免普通管理员",
+      "command": {
+        "actor": "noadmin",
+        "org": "O",
+        "operation": "MANAGE_GROUP_ADMIN",
+        "group": "C1",
+        "appointment": "aTA",
+        "mode": "END"
+      },
+      "expected": false
+    },
+    {
+      "id": "GOV-29",
+      "name": "移出涉及任命时不能只完成成员部分",
+      "command": {
+        "actor": "dean",
+        "org": "O",
+        "operation": "ALLOCATE_CHILD_MEMBER",
+        "group": "C1",
+        "member": "person",
+        "mode": "REMOVE"
+      },
+      "expected": false,
+      "appointment_changes": {
+        "aG": {
+          "operations": [
+            "CREATE_CHILD_GROUP",
+            "ALLOCATE_CHILD_MEMBER",
+            "RESTRUCTURE_CHILD_GROUP",
+            "DISSOLVE_CHILD_GROUP"
+          ]
+        }
+      }
+    },
+    {
+      "id": "GOV-30",
+      "name": "不能通过先把本组普通管理员升根绕过同组保护",
+      "command": {
+        "actor": "teacher",
+        "org": "O",
+        "operation": "MANAGE_GROUP_ADMIN",
+        "group": "C1",
+        "appointment": "aTA",
+        "new_root": true
+      },
+      "expected": false
+    },
+    {
+      "id": "GOV-31",
+      "name": "跨班调动由共同父范围执行",
+      "command": {
+        "actor": "dean",
+        "org": "O",
+        "operation": "ALLOCATE_CHILD_MEMBER",
+        "group": "C1",
+        "member": "person",
+        "mode": "TRANSFER",
+        "destination": "C2"
+      },
+      "expected": true
+    },
+    {
+      "id": "GOV-32",
+      "name": "两份兄弟任命不组成共同父划分资格",
+      "command": {
+        "actor": "split",
+        "org": "O",
+        "operation": "ALLOCATE_CHILD_MEMBER",
+        "group": "C1",
+        "member": "person",
+        "mode": "TRANSFER",
+        "destination": "C2"
+      },
+      "expected": false
+    },
+    {
+      "id": "GOV-33",
+      "name": "任免管理员资格不能授出来源没有的资源管理职责",
+      "command": {
+        "actor": "teacher",
+        "org": "O",
+        "operation": "MANAGE_GROUP_ADMIN",
+        "group": "C1",
+        "appointment": "aTA",
+        "new_operations": [
+          "CREATE_CHILD_GROUP",
+          "CONFIGURE_RESOURCE_ACCESS"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "id": "GOV-34",
+      "name": "有任免及资源管理职责的上级可授出该职责",
+      "command": {
+        "actor": "dean",
+        "org": "O",
+        "operation": "MANAGE_GROUP_ADMIN",
+        "group": "C1",
+        "appointment": "aTA",
+        "new_operations": [
+          "CREATE_CHILD_GROUP",
+          "CONFIGURE_RESOURCE_ACCESS"
+        ]
+      },
+      "expected": true
+    }
+  ],
+  "invariant_cases": [
+    {
+      "id": "INV-ADMIN-01",
+      "name": "已有L任命的人员不能再成为L成员",
+      "membership_additions": {
+        "person": [
+          "L"
+        ]
+      },
+      "expected_error": "管理员不能属于受管组或后代"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "version": "0.6",
+  "source": "./权限读取用例.json",
+  "scope": "现行多分类及跨空间映射案例索引；旧12例在v0.5快照",
+  "case_ids": [
+    "SPACE-10",
+    "SPACE-11",
+    "SPACE-12",
+    "SPACE-13",
+    "SPACE-14",
+    "SPACE-15",
+    "SPACE-25",
+    "SPACE-29"
+  ]
+}

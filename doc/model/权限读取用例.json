@@ -1,0 +1,981 @@
+{
+  "version": "0.6",
+  "group_parents": {
+    "G": null,
+    "C1": "G",
+    "K": "C1",
+    "C2": "G",
+    "T": null,
+    "X": null
+  },
+  "group_orgs": {
+    "G": "O",
+    "C1": "O",
+    "K": "O",
+    "C2": "O",
+    "T": "O",
+    "X": "O2"
+  },
+  "spaces": {
+    "S1": {
+      "org": "O",
+      "active": true,
+      "public_read": false
+    },
+    "S2": {
+      "org": "O",
+      "active": true,
+      "public_read": false
+    },
+    "S3": {
+      "org": "O",
+      "active": true,
+      "public_read": true
+    },
+    "SX": {
+      "org": "O2",
+      "active": true,
+      "public_read": false
+    }
+  },
+  "nodes": {
+    "D1": {
+      "space": "S1",
+      "parent": null,
+      "kind": "DIRECTORY",
+      "source": "D1",
+      "active": true,
+      "source_active": true,
+      "actions": [
+        "READ",
+        "EDIT"
+      ]
+    },
+    "D2": {
+      "space": "S1",
+      "parent": null,
+      "kind": "DIRECTORY",
+      "source": "D2",
+      "active": true,
+      "source_active": true,
+      "actions": [
+        "READ",
+        "EDIT"
+      ]
+    },
+    "F1": {
+      "space": "S1",
+      "parent": "D1",
+      "kind": "RESOURCE",
+      "source": "Q",
+      "active": true,
+      "source_active": true,
+      "actions": [
+        "READ",
+        "EDIT"
+      ]
+    },
+    "F2": {
+      "space": "S1",
+      "parent": "D2",
+      "kind": "RESOURCE",
+      "source": "Q",
+      "active": true,
+      "source_active": true,
+      "actions": [
+        "READ",
+        "EDIT"
+      ]
+    },
+    "R2": {
+      "space": "S2",
+      "parent": null,
+      "kind": "RESOURCE",
+      "source": "Q",
+      "active": true,
+      "source_active": true,
+      "actions": [
+        "READ",
+        "EDIT"
+      ]
+    },
+    "PUB": {
+      "space": "S3",
+      "parent": null,
+      "kind": "RESOURCE",
+      "source": "Q",
+      "active": true,
+      "source_active": true,
+      "actions": [
+        "READ",
+        "EDIT"
+      ]
+    },
+    "FOREIGN": {
+      "space": "SX",
+      "parent": null,
+      "kind": "RESOURCE",
+      "source": "Z",
+      "active": true,
+      "source_active": true,
+      "actions": [
+        "READ",
+        "EDIT"
+      ]
+    }
+  },
+  "capability_entries": [
+    {
+      "group": "G",
+      "action": "PRACTICE",
+      "effect": "ALLOW",
+      "admin_manage": true
+    },
+    {
+      "group": "C1",
+      "action": "PRACTICE",
+      "effect": "NONE",
+      "admin_manage": false
+    },
+    {
+      "group": "T",
+      "action": "PRACTICE",
+      "effect": "ALLOW",
+      "admin_manage": false
+    },
+    {
+      "group": "G",
+      "action": "ASSEMBLE",
+      "effect": "NONE",
+      "admin_manage": true
+    },
+    {
+      "group": "C1",
+      "action": "ASSEMBLE",
+      "effect": "INHERIT_GROUP",
+      "admin_manage": true
+    }
+  ],
+  "space_entries": [
+    {
+      "group": "G",
+      "space": "S1",
+      "action": "READ",
+      "effect": "ALLOW",
+      "admin_manage": true
+    },
+    {
+      "group": "C1",
+      "space": "S1",
+      "action": "READ",
+      "effect": "NONE",
+      "admin_manage": false
+    },
+    {
+      "group": "T",
+      "space": "S1",
+      "action": "READ",
+      "effect": "ALLOW",
+      "admin_manage": false
+    },
+    {
+      "group": "G",
+      "space": "S2",
+      "action": "READ",
+      "effect": "NONE",
+      "admin_manage": true
+    },
+    {
+      "group": "C2",
+      "space": "S2",
+      "action": "READ",
+      "effect": "ALLOW",
+      "admin_manage": false
+    },
+    {
+      "group": "G",
+      "space": "S1",
+      "action": "EDIT",
+      "effect": "NONE",
+      "admin_manage": true
+    },
+    {
+      "group": "C1",
+      "space": "S1",
+      "action": "EDIT",
+      "effect": "INHERIT_GROUP",
+      "admin_manage": true
+    },
+    {
+      "group": "G",
+      "space": "S3",
+      "action": "READ",
+      "effect": "NONE",
+      "admin_manage": true
+    }
+  ],
+  "cases": [
+    {
+      "id": "CAP-01",
+      "name": "缺行默认继承父允许",
+      "kind": "CAPABILITY",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C2"
+      ],
+      "frontier": [
+        "C2"
+      ],
+      "action": "PRACTICE",
+      "expected": true,
+      "trace": {
+        "C2": [
+          [
+            "C2",
+            "ABSENT"
+          ],
+          [
+            "G",
+            "ALLOW"
+          ]
+        ]
+      },
+      "local_manage": {
+        "C2": false
+      }
+    },
+    {
+      "id": "CAP-02",
+      "name": "本地禁止不被祖先成员引用补回",
+      "kind": "CAPABILITY",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C1"
+      ],
+      "frontier": [
+        "C1"
+      ],
+      "action": "PRACTICE",
+      "expected": false
+    },
+    {
+      "id": "CAP-03",
+      "name": "多层缺行遇到禁止终止",
+      "kind": "CAPABILITY",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C1",
+        "K"
+      ],
+      "frontier": [
+        "K"
+      ],
+      "action": "PRACTICE",
+      "expected": false
+    },
+    {
+      "id": "CAP-04",
+      "name": "独立分支允许可取或",
+      "kind": "CAPABILITY",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C1",
+        "T"
+      ],
+      "frontier": [
+        "C1",
+        "T"
+      ],
+      "action": "PRACTICE",
+      "expected": true
+    },
+    {
+      "id": "CAP-05",
+      "name": "删除禁止恢复继承",
+      "kind": "CAPABILITY",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C1"
+      ],
+      "frontier": [
+        "C1"
+      ],
+      "action": "PRACTICE",
+      "expected": true,
+      "remove_capability": [
+        [
+          "C1",
+          "PRACTICE"
+        ]
+      ],
+      "local_manage": {
+        "C1": false
+      }
+    },
+    {
+      "id": "CAP-06",
+      "name": "显式继承且不可管理等价于缺行",
+      "kind": "CAPABILITY",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C2"
+      ],
+      "frontier": [
+        "C2"
+      ],
+      "action": "PRACTICE",
+      "expected": true,
+      "put_capability": [
+        [
+          "C2",
+          "PRACTICE",
+          "INHERIT_GROUP",
+          false
+        ]
+      ],
+      "local_manage": {
+        "C2": false
+      }
+    },
+    {
+      "id": "CAP-07",
+      "name": "显式继承保留本地管理资格",
+      "kind": "CAPABILITY",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C2"
+      ],
+      "frontier": [
+        "C2"
+      ],
+      "action": "PRACTICE",
+      "expected": true,
+      "put_capability": [
+        [
+          "C2",
+          "PRACTICE",
+          "INHERIT_GROUP",
+          true
+        ]
+      ],
+      "local_manage": {
+        "C2": true
+      }
+    },
+    {
+      "id": "CAP-08",
+      "name": "一路查不到默认无",
+      "kind": "CAPABILITY",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C2"
+      ],
+      "frontier": [
+        "C2"
+      ],
+      "action": "OTHER",
+      "expected": false
+    },
+    {
+      "id": "CAP-09",
+      "name": "撤销父允许会影响缺行继承",
+      "kind": "CAPABILITY",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C2"
+      ],
+      "frontier": [
+        "C2"
+      ],
+      "action": "PRACTICE",
+      "expected": false,
+      "remove_capability": [
+        [
+          "G",
+          "PRACTICE"
+        ]
+      ]
+    },
+    {
+      "id": "CAP-10",
+      "name": "继承禁止但管理值仍真",
+      "kind": "CAPABILITY",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C1"
+      ],
+      "frontier": [
+        "C1"
+      ],
+      "action": "ASSEMBLE",
+      "expected": false,
+      "local_manage": {
+        "C1": true
+      }
+    },
+    {
+      "id": "CAP-11",
+      "name": "继承动态随父值变化",
+      "kind": "CAPABILITY",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C1"
+      ],
+      "frontier": [
+        "C1"
+      ],
+      "action": "ASSEMBLE",
+      "expected": true,
+      "put_capability": [
+        [
+          "G",
+          "ASSEMBLE",
+          "ALLOW",
+          true
+        ]
+      ],
+      "local_manage": {
+        "C1": true
+      }
+    },
+    {
+      "id": "CAP-12",
+      "name": "换人员父组按新结构统一求值",
+      "kind": "CAPABILITY",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C2",
+        "K"
+      ],
+      "frontier": [
+        "K"
+      ],
+      "action": "PRACTICE",
+      "expected": true,
+      "group_parent_changes": {
+        "K": "C2"
+      }
+    },
+    {
+      "id": "CAP-13",
+      "name": "无成员不因管理身份获得业务资格",
+      "kind": "CAPABILITY",
+      "org": "O",
+      "memberships": [],
+      "frontier": [],
+      "action": "PRACTICE",
+      "expected": false
+    },
+    {
+      "id": "SPACE-01",
+      "name": "缺行默认继承空间允许",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C2"
+      ],
+      "frontier": [
+        "C2"
+      ],
+      "action": "READ",
+      "expected": true,
+      "ref": "F1",
+      "local_manage": {
+        "C2": false
+      }
+    },
+    {
+      "id": "SPACE-02",
+      "name": "本地禁止不由祖先引用补回",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C1"
+      ],
+      "frontier": [
+        "C1"
+      ],
+      "action": "READ",
+      "expected": false,
+      "ref": "F1"
+    },
+    {
+      "id": "SPACE-03",
+      "name": "多层缺行遇到禁止停止",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C1",
+        "K"
+      ],
+      "frontier": [
+        "K"
+      ],
+      "action": "READ",
+      "expected": false,
+      "ref": "F1"
+    },
+    {
+      "id": "SPACE-04",
+      "name": "不同成员分支允许取或",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C1",
+        "T"
+      ],
+      "frontier": [
+        "C1",
+        "T"
+      ],
+      "action": "READ",
+      "expected": true,
+      "ref": "F1"
+    },
+    {
+      "id": "SPACE-05",
+      "name": "删除禁止恢复父允许",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C1"
+      ],
+      "frontier": [
+        "C1"
+      ],
+      "action": "READ",
+      "expected": true,
+      "ref": "F1",
+      "remove_space": [
+        [
+          "C1",
+          "S1",
+          "READ"
+        ]
+      ]
+    },
+    {
+      "id": "SPACE-06",
+      "name": "显式继承可持有本地管理值",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C2"
+      ],
+      "frontier": [
+        "C2"
+      ],
+      "action": "READ",
+      "expected": true,
+      "ref": "F1",
+      "put_space": [
+        [
+          "C2",
+          "S1",
+          "READ",
+          "INHERIT_GROUP",
+          true
+        ]
+      ],
+      "local_manage": {
+        "C2": true
+      }
+    },
+    {
+      "id": "SPACE-07",
+      "name": "继承无不取消本地管理值",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C1"
+      ],
+      "frontier": [
+        "C1"
+      ],
+      "action": "EDIT",
+      "expected": false,
+      "ref": "F1",
+      "local_manage": {
+        "C1": true
+      }
+    },
+    {
+      "id": "SPACE-08",
+      "name": "父编辑值变化继承动态变化",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C1"
+      ],
+      "frontier": [
+        "C1"
+      ],
+      "action": "EDIT",
+      "expected": true,
+      "ref": "F1",
+      "put_space": [
+        [
+          "G",
+          "S1",
+          "EDIT",
+          "ALLOW",
+          true
+        ]
+      ]
+    },
+    {
+      "id": "SPACE-09",
+      "name": "未知类型动作不放行",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G"
+      ],
+      "frontier": [
+        "G"
+      ],
+      "action": "OTHER",
+      "expected": false,
+      "ref": "F1"
+    },
+    {
+      "id": "SPACE-10",
+      "name": "同空间不同分类入口同资格",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C2"
+      ],
+      "frontier": [
+        "C2"
+      ],
+      "action": "READ",
+      "expected": true,
+      "ref": "F2"
+    },
+    {
+      "id": "SPACE-11",
+      "name": "同空间移动不改资格",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C2"
+      ],
+      "frontier": [
+        "C2"
+      ],
+      "action": "READ",
+      "expected": true,
+      "ref": "F1",
+      "node_changes": {
+        "F1": {
+          "parent": "D2"
+        }
+      }
+    },
+    {
+      "id": "SPACE-12",
+      "name": "跨空间移动按目标空间求值",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G"
+      ],
+      "frontier": [
+        "G"
+      ],
+      "action": "READ",
+      "expected": false,
+      "ref": "F1",
+      "node_changes": {
+        "F1": {
+          "space": "S2",
+          "parent": null
+        }
+      }
+    },
+    {
+      "id": "SPACE-13",
+      "name": "同源另一空间独立明确允许",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C2"
+      ],
+      "frontier": [
+        "C2"
+      ],
+      "action": "READ",
+      "expected": true,
+      "ref": "R2"
+    },
+    {
+      "id": "SPACE-14",
+      "name": "同源其他入口不补当前空间许可",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G"
+      ],
+      "frontier": [
+        "G"
+      ],
+      "action": "READ",
+      "expected": false,
+      "ref": "R2"
+    },
+    {
+      "id": "SPACE-15",
+      "name": "客户端不能替换映射真实空间",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C2"
+      ],
+      "frontier": [
+        "C2"
+      ],
+      "action": "READ",
+      "expected": false,
+      "ref": "F1",
+      "claimed_space": "S2"
+    },
+    {
+      "id": "SPACE-16",
+      "name": "普通空间跨组织拒绝",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G"
+      ],
+      "frontier": [
+        "G"
+      ],
+      "action": "READ",
+      "expected": false,
+      "ref": "FOREIGN"
+    },
+    {
+      "id": "SPACE-17",
+      "name": "无效来源不因空间允许恢复",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G"
+      ],
+      "frontier": [
+        "G"
+      ],
+      "action": "READ",
+      "expected": false,
+      "ref": "F1",
+      "node_changes": {
+        "F1": {
+          "source_active": false
+        }
+      }
+    },
+    {
+      "id": "SPACE-18",
+      "name": "游客读取公开空间内容",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [],
+      "frontier": [],
+      "action": "READ",
+      "expected": true,
+      "ref": "PUB"
+    },
+    {
+      "id": "SPACE-19",
+      "name": "公开高于普通组禁止",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C1"
+      ],
+      "frontier": [
+        "C1"
+      ],
+      "action": "READ",
+      "expected": true,
+      "ref": "PUB"
+    },
+    {
+      "id": "SPACE-20",
+      "name": "公开不授予编辑",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [],
+      "frontier": [],
+      "action": "EDIT",
+      "expected": false,
+      "ref": "PUB"
+    },
+    {
+      "id": "SPACE-21",
+      "name": "公开不恢复无效映射",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [],
+      "frontier": [],
+      "action": "READ",
+      "expected": false,
+      "ref": "PUB",
+      "node_changes": {
+        "PUB": {
+          "active": false
+        }
+      }
+    },
+    {
+      "id": "SPACE-22",
+      "name": "取消公开后回到普通组禁止",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G"
+      ],
+      "frontier": [
+        "G"
+      ],
+      "action": "READ",
+      "expected": false,
+      "ref": "PUB",
+      "space_changes": {
+        "S3": {
+          "public_read": false
+        }
+      }
+    },
+    {
+      "id": "SPACE-23",
+      "name": "不存在目标拒绝",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G"
+      ],
+      "frontier": [
+        "G"
+      ],
+      "action": "READ",
+      "expected": false,
+      "ref": "MISSING"
+    },
+    {
+      "id": "SPACE-24",
+      "name": "人员树回挂按新父组继承",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C2",
+        "K"
+      ],
+      "frontier": [
+        "K"
+      ],
+      "action": "READ",
+      "expected": true,
+      "ref": "F1",
+      "group_parent_changes": {
+        "K": "C2"
+      }
+    },
+    {
+      "id": "SPACE-25",
+      "name": "公开同源入口不改变其他空间状态",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G",
+        "C1"
+      ],
+      "frontier": [
+        "C1"
+      ],
+      "action": "READ",
+      "expected": false,
+      "ref": "F1"
+    },
+    {
+      "id": "SPACE-26",
+      "name": "同空间不同动作不互相补齐",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [
+        "G"
+      ],
+      "frontier": [
+        "G"
+      ],
+      "action": "EDIT",
+      "expected": false,
+      "ref": "F1"
+    },
+    {
+      "id": "SPACE-27",
+      "name": "无成员不自动使用非公开空间",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [],
+      "frontier": [],
+      "action": "READ",
+      "expected": false,
+      "ref": "F1"
+    },
+    {
+      "id": "SPACE-28",
+      "name": "公开读不要求加入所属组织",
+      "kind": "SPACE",
+      "org": "O2",
+      "memberships": [],
+      "frontier": [],
+      "action": "READ",
+      "expected": true,
+      "ref": "PUB"
+    },
+    {
+      "id": "SPACE-29",
+      "name": "公开空间的目录同样可读",
+      "kind": "SPACE",
+      "org": "O",
+      "memberships": [],
+      "frontier": [],
+      "action": "READ",
+      "expected": true,
+      "ref": "D1",
+      "space_changes": {
+        "S1": {
+          "public_read": true
+        }
+      }
+    }
+  ]
+}

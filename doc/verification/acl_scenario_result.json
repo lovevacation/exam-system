@@ -1,0 +1,456 @@
+{
+  "assumption": "完整明确配置；祖先候选被任一匹配后代明确候选覆盖；剩余独立候选允许并集",
+  "group_count": 15,
+  "people_count": 10,
+  "checks_passed": 42,
+  "people": {
+    "小陈": {
+      "B": {
+        "allowed": [
+          "practice",
+          "read"
+        ],
+        "basis": [
+          "C1"
+        ]
+      },
+      "W": {
+        "allowed": [
+          "download",
+          "read"
+        ],
+        "basis": [
+          "CS"
+        ]
+      },
+      "F": {
+        "allowed": [],
+        "basis": []
+      }
+    },
+    "小林": {
+      "B": {
+        "allowed": [
+          "download",
+          "practice",
+          "read"
+        ],
+        "basis": [
+          "C1",
+          "P"
+        ]
+      },
+      "W": {
+        "allowed": [
+          "download",
+          "edit",
+          "read"
+        ],
+        "basis": [
+          "P"
+        ]
+      },
+      "F": {
+        "allowed": [],
+        "basis": []
+      }
+    },
+    "小吴": {
+      "B": {
+        "allowed": [
+          "download",
+          "practice",
+          "read"
+        ],
+        "basis": [
+          "CS"
+        ]
+      },
+      "W": {
+        "allowed": [
+          "download",
+          "read"
+        ],
+        "basis": [
+          "CS"
+        ]
+      },
+      "F": {
+        "allowed": [],
+        "basis": []
+      }
+    },
+    "小赵": {
+      "B": {
+        "allowed": [
+          "practice",
+          "read"
+        ],
+        "basis": [
+          "C1"
+        ]
+      },
+      "W": {
+        "allowed": [
+          "download",
+          "read"
+        ],
+        "basis": [
+          "CS"
+        ]
+      },
+      "F": {
+        "allowed": [],
+        "basis": []
+      }
+    },
+    "小杜": {
+      "B": {
+        "allowed": [
+          "download",
+          "edit",
+          "practice",
+          "read"
+        ],
+        "basis": [
+          "C1",
+          "FULL"
+        ]
+      },
+      "W": {
+        "allowed": [
+          "download",
+          "read"
+        ],
+        "basis": [
+          "CS"
+        ]
+      },
+      "F": {
+        "allowed": [
+          "download",
+          "edit",
+          "read"
+        ],
+        "basis": [
+          "FULL"
+        ]
+      }
+    },
+    "小孟": {
+      "B": {
+        "allowed": [
+          "practice",
+          "read"
+        ],
+        "basis": [
+          "ASSIST",
+          "C1"
+        ]
+      },
+      "W": {
+        "allowed": [
+          "download",
+          "read"
+        ],
+        "basis": [
+          "CS"
+        ]
+      },
+      "F": {
+        "allowed": [
+          "read"
+        ],
+        "basis": [
+          "ASSIST"
+        ]
+      }
+    },
+    "小安": {
+      "B": {
+        "allowed": [
+          "practice",
+          "read"
+        ],
+        "basis": [
+          "S"
+        ]
+      },
+      "W": {
+        "allowed": [],
+        "basis": []
+      },
+      "F": {
+        "allowed": [],
+        "basis": []
+      }
+    },
+    "李老师": {
+      "B": {
+        "allowed": [
+          "download",
+          "edit",
+          "practice",
+          "read"
+        ],
+        "basis": [
+          "FULL"
+        ]
+      },
+      "W": {
+        "allowed": [],
+        "basis": []
+      },
+      "F": {
+        "allowed": [
+          "download",
+          "edit",
+          "read"
+        ],
+        "basis": [
+          "FULL"
+        ]
+      }
+    },
+    "王助教": {
+      "B": {
+        "allowed": [
+          "practice",
+          "read"
+        ],
+        "basis": [
+          "ASSIST"
+        ]
+      },
+      "W": {
+        "allowed": [],
+        "basis": []
+      },
+      "F": {
+        "allowed": [
+          "read"
+        ],
+        "basis": [
+          "ASSIST"
+        ]
+      }
+    },
+    "陈教务": {
+      "B": {
+        "allowed": [],
+        "basis": []
+      },
+      "W": {
+        "allowed": [],
+        "basis": []
+      },
+      "F": {
+        "allowed": [],
+        "basis": []
+      }
+    }
+  },
+  "checks": [
+    {
+      "case": "小陈：题库B使用结果",
+      "result": [
+        "practice",
+        "read"
+      ]
+    },
+    {
+      "case": "小林：题库B使用结果",
+      "result": [
+        "download",
+        "practice",
+        "read"
+      ]
+    },
+    {
+      "case": "小吴：题库B使用结果",
+      "result": [
+        "download",
+        "practice",
+        "read"
+      ]
+    },
+    {
+      "case": "小赵：题库B使用结果",
+      "result": [
+        "practice",
+        "read"
+      ]
+    },
+    {
+      "case": "小杜：题库B使用结果",
+      "result": [
+        "download",
+        "edit",
+        "practice",
+        "read"
+      ]
+    },
+    {
+      "case": "小孟：题库B使用结果",
+      "result": [
+        "practice",
+        "read"
+      ]
+    },
+    {
+      "case": "小安：题库B使用结果",
+      "result": [
+        "practice",
+        "read"
+      ]
+    },
+    {
+      "case": "李老师：题库B使用结果",
+      "result": [
+        "download",
+        "edit",
+        "practice",
+        "read"
+      ]
+    },
+    {
+      "case": "王助教：题库B使用结果",
+      "result": [
+        "practice",
+        "read"
+      ]
+    },
+    {
+      "case": "陈教务：题库B使用结果",
+      "result": []
+    },
+    {
+      "case": "项目成员可编辑知识库",
+      "result": true
+    },
+    {
+      "case": "普通班成员不能编辑知识库",
+      "result": false
+    },
+    {
+      "case": "普通学生不能读备课资料",
+      "result": false
+    },
+    {
+      "case": "兼教师身份可读备课资料",
+      "result": true
+    },
+    {
+      "case": "助教普通使用不自动取得下载",
+      "result": false
+    },
+    {
+      "case": "资源授权者不自动取得正文读取",
+      "result": false
+    },
+    {
+      "case": "班主任不能改本班被保护的下载项",
+      "result": false
+    },
+    {
+      "case": "班主任在被授条件下可改子组下载项",
+      "result": true
+    },
+    {
+      "case": "班主任不能跨到二班授权",
+      "result": false
+    },
+    {
+      "case": "班主任不能管理学院直属项目组",
+      "result": false
+    },
+    {
+      "case": "个人编辑能力不等于可向班级授出编辑",
+      "result": false
+    },
+    {
+      "case": "竞赛助教不能授出未获管理的下载",
+      "result": false
+    },
+    {
+      "case": "竞赛助教可管理下级读取",
+      "result": true
+    },
+    {
+      "case": "年级管理员不能处理年级之外的项目组",
+      "result": false
+    },
+    {
+      "case": "学院管理员可处理学院直属项目组",
+      "result": true
+    },
+    {
+      "case": "个人不能下载仍可依据项目管理资格分配下载",
+      "result": true
+    },
+    {
+      "case": "竞赛与项目两项管理任命不能拼接成整理组下载管理",
+      "result": false
+    },
+    {
+      "case": "本组不可改但可给子组下载时：子组恢复下载",
+      "result": true
+    },
+    {
+      "case": "学院关闭下载：无明确例外的二班失去下载",
+      "result": false
+    },
+    {
+      "case": "学院关闭下载：项目组明确允许仍保留",
+      "result": true
+    },
+    {
+      "case": "一班明确全部关闭：单一班级身份无访问",
+      "result": []
+    },
+    {
+      "case": "一班明确全部关闭：独立项目允许仍可用",
+      "result": true
+    },
+    {
+      "case": "一班明确全部关闭：独立教师允许仍可用",
+      "result": true
+    },
+    {
+      "case": "删除一班覆盖恢复学院下载",
+      "result": true
+    },
+    {
+      "case": "另属无独立配置项目组不补回被覆盖祖先允许",
+      "result": false
+    },
+    {
+      "case": "二班明确独立允许后双班成员可下载",
+      "result": true
+    },
+    {
+      "case": "二班兼无明确配置项目组：原本可下载",
+      "result": true
+    },
+    {
+      "case": "新增项目明确只读下载配置可压住共同祖先来源",
+      "result": false
+    },
+    {
+      "case": "部分配置按整份覆盖解释：读取也失去",
+      "result": false
+    },
+    {
+      "case": "部分配置按逐权限继承解释：读取保留",
+      "result": true
+    },
+    {
+      "case": "先按每组取最近资源配置再组覆盖：下载关闭",
+      "result": false
+    },
+    {
+      "case": "先取最近资源层再组覆盖：下载允许",
+      "result": true
+    }
+  ]
+}
