@@ -85,7 +85,30 @@ class Model:
             return False
         return any(self.ids[k].enabled and self.ids[k].node == entry
                    and self.ids[k].context.get(key, False)
-                   and all(within(t, entry) for t in targets) for k in memberships)
+                   and all(within(t, entry) and (key != 'LEVEL_MANAGE' or t != entry)
+                           for t in targets) for k in memberships)
+
+    def management_scope_allowed(self, memberships, entry, operation, target, destination=None):
+        """Only context/target boundary, NOT complete permission to mutate configuration.
+
+        CREATE_CHILD target is its parent; other operations target an existing group.
+        Candidate/grant/resource authority and transactional checks remain separate.
+        """
+        if not self.context_allowed(memberships, 'LEVEL_MANAGE', entry):
+            return False
+        if target not in TREE:
+            return False
+        if operation == 'CREATE_CHILD':
+            return destination is None and within(target, entry)
+        if operation not in {'DELETE_GROUP', 'SET_GROUP_PERMISSION', 'SET_IDENTITY',
+                             'SET_APPOINTMENT', 'MOVE_GROUP'}:
+            return False
+        if target == entry or not within(target, entry):
+            return False
+        if operation == 'MOVE_GROUP':
+            return (destination in TREE and within(destination, entry)
+                    and not within(destination, target))
+        return destination is None
 
 
 def fixture():
@@ -227,6 +250,58 @@ class IdentityV08Tests(unittest.TestCase):
                 m = Model(ids)
                 self.assertEqual(m.level({'g', 'a'}, 'shared'), a)
                 self.assertEqual(m.level({'a', 'b'}, 'shared'), max(a, b))
+
+    def test_group_delete_targets_descendant_not_context_root(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        m = self.model()
+        self.assertFalse(m.management_scope_allowed({'g'}, 'grade', 'DELETE_GROUP', 'grade'))
+        self.assertTrue(m.management_scope_allowed({'g'}, 'grade', 'DELETE_GROUP', 'a'))
+
+    def test_configuration_and_appointment_cannot_change_own_group(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        m = self.model()
+        for action in ('SET_GROUP_PERMISSION', 'SET_IDENTITY', 'SET_APPOINTMENT'):
+            with self.subTest(action=action):
+                self.assertFalse(m.management_scope_allowed({'g'}, 'grade', action, 'grade'))
+                self.assertTrue(m.management_scope_allowed({'g'}, 'grade', action, 'b'))
+
+    def test_group_management_cannot_reach_ancestor_or_sibling(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        for target in ('school', 'other', 'c'):
+            self.assertFalse(self.model().management_scope_allowed({'g'}, 'grade', 'DELETE_GROUP', target))
+
+    def test_create_child_uses_parent_context_without_authorizing_root_change(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        m = self.model()
+        self.assertTrue(m.management_scope_allowed({'g'}, 'grade', 'CREATE_CHILD', 'grade'))
+        self.assertTrue(m.management_scope_allowed({'g'}, 'grade', 'CREATE_CHILD', 'a'))
+        self.assertFalse(m.management_scope_allowed({'g'}, 'grade', 'CREATE_CHILD', 'school'))
+        self.assertFalse(m.management_scope_allowed({'g'}, 'grade', 'UNRECOGNIZED', 'a'))
+
+    def test_move_checks_both_ends_and_protects_root(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        m = self.model()
+        self.assertTrue(m.management_scope_allowed({'g'}, 'grade', 'MOVE_GROUP', 'a', 'b'))
+        self.assertFalse(m.management_scope_allowed({'g'}, 'grade', 'MOVE_GROUP', 'a', 'other'))
+        self.assertFalse(m.management_scope_allowed({'g'}, 'grade', 'MOVE_GROUP', 'grade', 'a'))
+        self.assertFalse(m.management_scope_allowed({'g'}, 'grade', 'MOVE_GROUP', 'a', 'a'))
+
+    def test_management_targets_do_not_bypass_root_protection_in_batch(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        m = self.model()
+        self.assertTrue(m.context_allowed({'g'}, 'LEVEL_MANAGE', 'grade', ['a', 'b']))
+        self.assertFalse(m.context_allowed({'g'}, 'LEVEL_MANAGE', 'grade', ['a', 'grade']))
+
+    def test_management_package_does_not_inherit_to_child_context(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        self.assertFalse(self.model().management_scope_allowed({'a'}, 'a', 'CREATE_CHILD', 'a'))
+
+    def test_superior_context_can_change_grade_but_grade_cannot_self_authorize(self):
+        self.ids['school_admin'] = Identity('school', context={'LEVEL_MANAGE': True})
+        self.assertTrue(self.model().management_scope_allowed(
+            {'school_admin'}, 'school', 'SET_GROUP_PERMISSION', 'grade'))
+        self.assertFalse(self.model().management_scope_allowed(
+            {'school_admin'}, 'grade', 'SET_GROUP_PERMISSION', 'grade'))
 
 
 if __name__ == '__main__':
