@@ -3,6 +3,7 @@
 Run: PYTHONDONTWRITEBYTECODE=1 python3 doc/verification/identity_v08_spec.py
 """
 from dataclasses import dataclass, field, replace
+from copy import deepcopy
 from itertools import product
 import unittest
 
@@ -91,8 +92,8 @@ class Model:
     def management_scope_allowed(self, memberships, entry, operation, target, destination=None):
         """Only context/target boundary, NOT complete permission to mutate configuration.
 
-        CREATE_CHILD target is its parent; SET_APPOINTMENT may target the context
-        group itself. Structural/permission changes require a strict descendant.
+        CREATE_CHILD target is its parent; appointments and identity permission
+        configuration may target this context. Group deletion/move may not.
         Candidate/grant/resource authority and transactional checks remain separate.
         """
         if not self.context_allowed(memberships, 'LEVEL_MANAGE', entry):
@@ -101,9 +102,9 @@ class Model:
             return False
         if operation == 'CREATE_CHILD':
             return destination is None and within(target, entry)
-        if operation == 'SET_APPOINTMENT':
+        if operation in {'SET_APPOINTMENT', 'SET_IDENTITY'}:
             return destination is None and within(target, entry)
-        if operation not in {'DELETE_GROUP', 'SET_GROUP_PERMISSION', 'SET_IDENTITY',
+        if operation not in {'DELETE_GROUP', 'SET_GROUP_STRUCTURE', 'SET_IDENTITY',
                              'MOVE_GROUP'}:
             return False
         if target == entry or not within(target, entry):
@@ -112,6 +113,46 @@ class Model:
             return (destination in TREE and within(destination, entry)
                     and not within(destination, target))
         return destination is None
+
+    def identity_entry_change_allowed(self, memberships, manager, entry, target, table, key, value):
+        """One explicit entry change, checked against the selected manager's prestate.
+
+        value=None removes an override. Does not apply writes or implement batching,
+        reference changes, candidate selection, or source revocation workflows.
+        """
+        if manager not in memberships or manager not in self.ids or target not in self.ids:
+            return False
+        source = self.ids[manager]
+        if not (source.enabled and source.node == entry and source.context.get('LEVEL_MANAGE', False)):
+            return False
+        if not within(self.ids[target].node, entry):
+            return False
+        if table == 'general':
+            if key not in GENERAL or not self.resolve(manager, 'general', key, False):
+                return False
+            if value is not None and type(value) is not bool:
+                return False
+        elif table == 'context':
+            if key not in CONTEXT or not source.context.get(key, False):
+                return False
+            if value is not None and type(value) is not bool:
+                return False
+        elif table == 'spaces':
+            available = self.resolve(manager, 'spaces', key, 0)
+            if not available or (value is not None and (type(value) is not int or value not in range(4))):
+                return False
+        else:
+            return False
+        after = deepcopy(self.ids)
+        entries = getattr(after[target], table)
+        if value is None:
+            entries.pop(key, None)
+        else:
+            entries[key] = value
+        proposed = Model(after)
+        if table == 'spaces':
+            return proposed.resolve(target, table, key, 0) <= available
+        return True
 
 
 def fixture():
@@ -260,13 +301,66 @@ class IdentityV08Tests(unittest.TestCase):
         self.assertFalse(m.management_scope_allowed({'g'}, 'grade', 'DELETE_GROUP', 'grade'))
         self.assertTrue(m.management_scope_allowed({'g'}, 'grade', 'DELETE_GROUP', 'a'))
 
-    def test_configuration_cannot_change_own_group(self):
+    def test_identity_configuration_can_be_local_but_group_structure_is_protected(self):
         self.ids['g'].context['LEVEL_MANAGE'] = True
         m = self.model()
-        for action in ('SET_GROUP_PERMISSION', 'SET_IDENTITY'):
-            with self.subTest(action=action):
-                self.assertFalse(m.management_scope_allowed({'g'}, 'grade', action, 'grade'))
-                self.assertTrue(m.management_scope_allowed({'g'}, 'grade', action, 'b'))
+        self.assertFalse(m.management_scope_allowed({'g'}, 'grade', 'SET_GROUP_STRUCTURE', 'grade'))
+        self.assertTrue(m.management_scope_allowed({'g'}, 'grade', 'SET_IDENTITY', 'grade'))
+        self.assertTrue(m.management_scope_allowed({'g'}, 'grade', 'SET_IDENTITY', 'b'))
+
+    def test_manager_can_add_owned_permission_to_local_identity(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        self.ids['local'] = Identity('grade')
+        m = self.model()
+        self.assertTrue(m.identity_entry_change_allowed({'g'}, 'g', 'grade', 'local', 'general', 'PAPER_ASSEMBLE', True))
+        self.assertEqual(self.ids['local'].general, {})
+
+    def test_manager_can_override_owned_permission(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        m = self.model()
+        self.assertTrue(m.identity_entry_change_allowed({'g'}, 'g', 'grade', 'a', 'general', 'GRADE', False))
+
+    def test_management_alone_cannot_grant_missing_permission(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        self.assertFalse(self.model().identity_entry_change_allowed({'g'}, 'g', 'grade', 'a', 'general', 'SELF_LEARN', True))
+
+    def test_owned_permission_without_management_cannot_configure(self):
+        self.assertFalse(self.model().identity_entry_change_allowed({'g'}, 'g', 'grade', 'a', 'general', 'GRADE', True))
+
+    def test_cannot_borrow_permission_from_unrelated_identity(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        self.ids['fresh'].general['SELF_LEARN'] = True
+        self.assertFalse(self.model().identity_entry_change_allowed({'g', 'fresh'}, 'g', 'grade', 'a', 'general', 'SELF_LEARN', True))
+
+    def test_resource_entry_cannot_exceed_managers_same_space_level(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        m = self.model()
+        for value in (0, 1, 2):
+            self.assertTrue(m.identity_entry_change_allowed({'g'}, 'g', 'grade', 'a', 'spaces', 'shared', value))
+        self.assertFalse(m.identity_entry_change_allowed({'g'}, 'g', 'grade', 'a', 'spaces', 'shared', 3))
+        self.assertFalse(m.identity_entry_change_allowed({'g'}, 'g', 'grade', 'a', 'spaces', 'secret', 1))
+
+    def test_restoring_inheritance_checks_resulting_resource_level(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        self.ids['g'].spaces['shared'] = 1
+        self.ids['high'] = Identity('grade', spaces={'shared': 3})
+        self.ids['b'].parent = 'high'
+        self.ids['b'].spaces['shared'] = 0
+        self.assertFalse(self.model().identity_entry_change_allowed({'g'}, 'g', 'grade', 'b', 'spaces', 'shared', None))
+
+    def test_context_grant_requires_manager_owns_that_local_package(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        m = self.model()
+        self.assertTrue(m.identity_entry_change_allowed({'g'}, 'g', 'grade', 'b', 'context', 'EXAM_ORGANIZE', True))
+        del self.ids['g'].context['EXAM_ORGANIZE']
+        self.assertFalse(self.model().identity_entry_change_allowed({'g'}, 'g', 'grade', 'b', 'context', 'EXAM_ORGANIZE', True))
+
+    def test_manager_cannot_configure_outside_context_or_without_appointment(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        self.ids['outside'] = Identity('other')
+        m = self.model()
+        self.assertFalse(m.identity_entry_change_allowed({'g'}, 'g', 'grade', 'outside', 'general', 'GRADE', True))
+        self.assertFalse(m.identity_entry_change_allowed(set(), 'g', 'grade', 'b', 'general', 'GRADE', True))
 
     def test_appointments_can_target_own_group_and_children(self):
         self.ids['g'].context['LEVEL_MANAGE'] = True
@@ -319,9 +413,9 @@ class IdentityV08Tests(unittest.TestCase):
     def test_superior_context_can_change_grade_but_grade_cannot_self_authorize(self):
         self.ids['school_admin'] = Identity('school', context={'LEVEL_MANAGE': True})
         self.assertTrue(self.model().management_scope_allowed(
-            {'school_admin'}, 'school', 'SET_GROUP_PERMISSION', 'grade'))
+            {'school_admin'}, 'school', 'SET_GROUP_STRUCTURE', 'grade'))
         self.assertFalse(self.model().management_scope_allowed(
-            {'school_admin'}, 'grade', 'SET_GROUP_PERMISSION', 'grade'))
+            {'school_admin'}, 'grade', 'SET_GROUP_STRUCTURE', 'grade'))
 
 
 if __name__ == '__main__':
