@@ -91,7 +91,8 @@ class Model:
     def management_scope_allowed(self, memberships, entry, operation, target, destination=None):
         """Only context/target boundary, NOT complete permission to mutate configuration.
 
-        CREATE_CHILD target is its parent; other operations target an existing group.
+        CREATE_CHILD target is its parent; SET_APPOINTMENT may target the context
+        group itself. Structural/permission changes require a strict descendant.
         Candidate/grant/resource authority and transactional checks remain separate.
         """
         if not self.context_allowed(memberships, 'LEVEL_MANAGE', entry):
@@ -100,8 +101,10 @@ class Model:
             return False
         if operation == 'CREATE_CHILD':
             return destination is None and within(target, entry)
+        if operation == 'SET_APPOINTMENT':
+            return destination is None and within(target, entry)
         if operation not in {'DELETE_GROUP', 'SET_GROUP_PERMISSION', 'SET_IDENTITY',
-                             'SET_APPOINTMENT', 'MOVE_GROUP'}:
+                             'MOVE_GROUP'}:
             return False
         if target == entry or not within(target, entry):
             return False
@@ -257,13 +260,30 @@ class IdentityV08Tests(unittest.TestCase):
         self.assertFalse(m.management_scope_allowed({'g'}, 'grade', 'DELETE_GROUP', 'grade'))
         self.assertTrue(m.management_scope_allowed({'g'}, 'grade', 'DELETE_GROUP', 'a'))
 
-    def test_configuration_and_appointment_cannot_change_own_group(self):
+    def test_configuration_cannot_change_own_group(self):
         self.ids['g'].context['LEVEL_MANAGE'] = True
         m = self.model()
-        for action in ('SET_GROUP_PERMISSION', 'SET_IDENTITY', 'SET_APPOINTMENT'):
+        for action in ('SET_GROUP_PERMISSION', 'SET_IDENTITY'):
             with self.subTest(action=action):
                 self.assertFalse(m.management_scope_allowed({'g'}, 'grade', action, 'grade'))
                 self.assertTrue(m.management_scope_allowed({'g'}, 'grade', action, 'b'))
+
+    def test_appointments_can_target_own_group_and_children(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        m = self.model()
+        for target in ('grade', 'a', 'b'):
+            self.assertTrue(m.management_scope_allowed({'g'}, 'grade', 'SET_APPOINTMENT', target))
+
+    def test_local_appointment_does_not_allow_ancestor_or_sibling_appointments(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        for target in ('school', 'other', 'c'):
+            self.assertFalse(self.model().management_scope_allowed({'g'}, 'grade', 'SET_APPOINTMENT', target))
+
+    def test_local_appointment_still_requires_local_management(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        self.assertFalse(self.model().management_scope_allowed({'a'}, 'a', 'SET_APPOINTMENT', 'a'))
+        self.ids['a'].context['LEVEL_MANAGE'] = True
+        self.assertTrue(self.model().management_scope_allowed({'a'}, 'a', 'SET_APPOINTMENT', 'a'))
 
     def test_group_management_cannot_reach_ancestor_or_sibling(self):
         self.ids['g'].context['LEVEL_MANAGE'] = True
