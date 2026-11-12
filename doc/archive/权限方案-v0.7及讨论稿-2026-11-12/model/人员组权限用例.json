@@ -1,5 +1,5 @@
 {
-  "version": "0.6",
+  "version": "0.7",
   "state": {
     "groups": {
       "G": {
@@ -821,13 +821,12 @@
   "invariant_cases": [
     {
       "id": "INV-ADMIN-01",
-      "name": "已有L任命的人员不能再成为L成员",
+      "name": "已有L任命的人员可以同时成为L成员，任命和使用分别判定",
       "membership_additions": {
         "person": [
           "L"
         ]
-      },
-      "expected_error": "管理员不能属于受管组或后代"
+      }
     }
   ]
 }

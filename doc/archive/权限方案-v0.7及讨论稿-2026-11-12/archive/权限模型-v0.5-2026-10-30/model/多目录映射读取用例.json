@@ -1,0 +1,365 @@
+{
+  "scope": "multi_mapping_acl_read_reference_only",
+  "group_parents": {
+    "G": null,
+    "C": "G",
+    "T": null
+  },
+  "resource_parents": {
+    "ROOT": null,
+    "DA": "ROOT",
+    "DB": "ROOT",
+    "RA": "DA",
+    "RB": "DB"
+  },
+  "mappings": {
+    "RA": {
+      "resource_id": "K42",
+      "type": "KNOWLEDGE_ITEM"
+    },
+    "RB": {
+      "resource_id": "K42",
+      "type": "KNOWLEDGE_ITEM"
+    }
+  },
+  "entries": [
+    {
+      "group": "G",
+      "resource": "ROOT",
+      "action": "read",
+      "effect": "ALLOW",
+      "admin_manage": true
+    },
+    {
+      "group": "G",
+      "resource": "ROOT",
+      "action": "edit",
+      "effect": "ALLOW",
+      "admin_manage": true
+    },
+    {
+      "group": "C",
+      "resource": "DA",
+      "action": "read",
+      "effect": "ALLOW",
+      "admin_manage": false
+    },
+    {
+      "group": "C",
+      "resource": "DA",
+      "action": "edit",
+      "effect": "NONE",
+      "admin_manage": false
+    },
+    {
+      "group": "C",
+      "resource": "DB",
+      "action": "read",
+      "effect": "ALLOW",
+      "admin_manage": false
+    },
+    {
+      "group": "C",
+      "resource": "DB",
+      "action": "edit",
+      "effect": "ALLOW",
+      "admin_manage": false
+    },
+    {
+      "group": "C",
+      "resource": "RB",
+      "action": "read",
+      "effect": "NONE",
+      "admin_manage": false
+    },
+    {
+      "group": "T",
+      "resource": "ROOT",
+      "action": "read",
+      "effect": "ALLOW",
+      "admin_manage": false
+    },
+    {
+      "group": "T",
+      "resource": "ROOT",
+      "action": "edit",
+      "effect": "ALLOW",
+      "admin_manage": false
+    }
+  ],
+  "cases": [
+    {
+      "id": "MULTI-01",
+      "memberships": [
+        "G",
+        "C"
+      ],
+      "resource": "RA",
+      "action": "read",
+      "expected": true,
+      "frontier": [
+        "C"
+      ],
+      "trace": {
+        "C": [
+          [
+            "C",
+            "DA",
+            "ALLOW"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "MULTI-02",
+      "memberships": [
+        "G",
+        "C"
+      ],
+      "resource": "RB",
+      "action": "read",
+      "expected": false,
+      "frontier": [
+        "C"
+      ],
+      "trace": {
+        "C": [
+          [
+            "C",
+            "RB",
+            "NONE"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "MULTI-03",
+      "memberships": [
+        "G",
+        "C"
+      ],
+      "resource": "RA",
+      "action": "edit",
+      "expected": false,
+      "frontier": [
+        "C"
+      ]
+    },
+    {
+      "id": "MULTI-04",
+      "memberships": [
+        "G",
+        "C"
+      ],
+      "resource": "RB",
+      "action": "edit",
+      "expected": true,
+      "frontier": [
+        "C"
+      ]
+    },
+    {
+      "id": "MULTI-05",
+      "memberships": [
+        "G",
+        "C",
+        "T"
+      ],
+      "resource": "RB",
+      "action": "read",
+      "expected": true,
+      "frontier": [
+        "C",
+        "T"
+      ]
+    },
+    {
+      "id": "MULTI-06",
+      "memberships": [
+        "G",
+        "C",
+        "T"
+      ],
+      "resource": "RA",
+      "action": "edit",
+      "expected": true,
+      "frontier": [
+        "C",
+        "T"
+      ]
+    },
+    {
+      "id": "MULTI-07",
+      "memberships": [
+        "G",
+        "C"
+      ],
+      "resource": "RA",
+      "action": "edit",
+      "expected": true,
+      "frontier": [
+        "C"
+      ],
+      "resource_parent_changes": {
+        "RA": "DB"
+      }
+    },
+    {
+      "id": "MULTI-08",
+      "memberships": [
+        "G",
+        "C"
+      ],
+      "resource": "RB",
+      "action": "read",
+      "expected": true,
+      "frontier": [
+        "C"
+      ],
+      "put": [
+        [
+          "C",
+          "RA",
+          "read",
+          "NONE",
+          false
+        ],
+        [
+          "C",
+          "RB",
+          "read",
+          "ALLOW",
+          false
+        ]
+      ]
+    },
+    {
+      "id": "MULTI-09",
+      "memberships": [
+        "G",
+        "C"
+      ],
+      "resource": "RA",
+      "action": "read",
+      "expected": false,
+      "frontier": [
+        "C"
+      ],
+      "put": [
+        [
+          "C",
+          "RA",
+          "read",
+          "NONE",
+          false
+        ],
+        [
+          "C",
+          "RB",
+          "read",
+          "ALLOW",
+          false
+        ]
+      ]
+    },
+    {
+      "id": "MULTI-10",
+      "memberships": [
+        "G",
+        "C"
+      ],
+      "resource": "RA",
+      "action": "read",
+      "expected": true,
+      "frontier": [
+        "C"
+      ],
+      "put": [
+        [
+          "C",
+          "DA",
+          "read",
+          "NONE",
+          false
+        ],
+        [
+          "C",
+          "RA",
+          "read",
+          "ALLOW",
+          false
+        ]
+      ]
+    },
+    {
+      "id": "MULTI-11",
+      "memberships": [
+        "G",
+        "C"
+      ],
+      "resource": "RB",
+      "action": "read",
+      "expected": true,
+      "frontier": [
+        "C"
+      ],
+      "remove": [
+        [
+          "C",
+          "RB",
+          "read"
+        ]
+      ]
+    },
+    {
+      "id": "MULTI-12",
+      "memberships": [
+        "G",
+        "C"
+      ],
+      "resource": "RB",
+      "action": "read",
+      "expected": false,
+      "frontier": [
+        "C"
+      ],
+      "put": [
+        [
+          "C",
+          "RB",
+          "read",
+          "INHERIT_GROUP",
+          false
+        ],
+        [
+          "G",
+          "RA",
+          "read",
+          "ALLOW",
+          true
+        ],
+        [
+          "G",
+          "RB",
+          "read",
+          "NONE",
+          true
+        ]
+      ],
+      "trace": {
+        "C": [
+          [
+            "C",
+            "RB",
+            "INHERIT_GROUP"
+          ],
+          [
+            "G",
+            "RB",
+            "NONE"
+          ]
+        ]
+      }
+    }
+  ]
+}

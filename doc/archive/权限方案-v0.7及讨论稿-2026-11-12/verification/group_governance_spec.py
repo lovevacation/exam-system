@@ -1,6 +1,6 @@
 """文档用人员组参考规格；不导入应用代码或资源权限判定器。
 
-覆盖任命动作与范围、根保护、不超授，以及子树移出的关系效果。
+v0.7：覆盖任命动作与范围、根保护、不超授、本地候选及成员／任命变更。
 不实现组迁移／撤销的持久化、资源 ACL 写入、并发或最高入口。
 """
 
@@ -75,8 +75,18 @@ def requirements(command, state):
         else:
             raise ValueError("未知人员划分方式")
     elif operation == ADMIN:
+        if command.get("mode") not in {None, "NEW", "END", "UPDATE"}:
+            raise ValueError("未知任命操作")
+        if command.get("mode") == "NEW":
+            if any(a["id"] == command["appointment"] for a in state["appointments"]):
+                return None
+            if command["org"] not in state["identities"].get(command["member"], []):
+                return None
+            return [target], needed, ([target] if command.get("new_root") else []), set(command["new_operations"]), []
         appointment = next(a for a in state["appointments"]
                            if a["id"] == command["appointment"])
+        if not appointment["active"]:
+            return None
         if target != appointment["group"]:
             raise ValueError("目标任命与组不匹配")
         nodes = [target]
@@ -118,27 +128,61 @@ def decide(command, state):
         if not all(in_scope(n, a["group"], state["groups"], strict=True)
                    for n in protected_roots):
             continue
+        if command.get("mode") == "NEW":
+            candidate = command["member"]
+            local_member = a["group"] in state["memberships"].get(candidate, [])
+            local_admin = any(b["active"] and b["org"] == org and b["holder"] == candidate
+                              and in_scope(b["group"], a["group"], state["groups"])
+                              for b in state["appointments"])
+            if not (local_member or local_admin):
+                continue
         return True
     return False
 
 
 def apply_supported_transition(command, state):
-    """只实现两项文档后状态，其他命令只核对资格。"""
+    """成员新增／清出／调动及任命建立／调整／结束；不修改传入状态。"""
     result = deepcopy(state)
-    if command["operation"] == ALLOCATE and command["mode"] == "REMOVE":
+    if command["operation"] == ALLOCATE:
         member = command["member"]
         group = command["group"]
-        result["memberships"][member] = [g for g in state["memberships"][member]
-                                          if not in_scope(g, group, state["groups"])]
-        for a in result["appointments"]:
-            if a["holder"] == member and in_scope(a["group"], group, state["groups"]):
-                a["active"] = False
-    elif command["operation"] == ADMIN and command.get("mode") == "END":
-        for a in result["appointments"]:
-            if a["id"] == command["appointment"]:
-                a["active"] = False
+        if command["mode"] in {"REMOVE", "TRANSFER"}:
+            result["memberships"][member] = [g for g in state["memberships"].get(member, [])
+                                              if not in_scope(g, group, state["groups"])]
+            for a in result["appointments"]:
+                if a["holder"] == member and in_scope(a["group"], group, state["groups"]):
+                    a["active"] = False
+        if command["mode"] in {"ADD", "TRANSFER"}:
+            target = command["destination"] if command["mode"] == "TRANSFER" else group
+            result["memberships"][member] = sorted(set(result["memberships"].get(member, []))
+                                                    | set(path(target, result["groups"])))
+    elif command["operation"] == ADMIN:
+        if command.get("mode") == "NEW":
+            result["appointments"].append({
+                "id": command["appointment"], "holder": command["member"],
+                "group": command["group"], "org": command["org"],
+                "operations": list(command["new_operations"]), "root": command.get("new_root", False),
+                "active": True,
+            })
+        else:
+            appointment = next(a for a in result["appointments"] if a["id"] == command["appointment"])
+            if command.get("mode") == "END":
+                appointment["active"] = False
+            else:
+                appointment["operations"] = list(command.get("new_operations", appointment["operations"]))
+                appointment["root"] = command.get("new_root", appointment["root"])
     else:
         raise ValueError("此转换不在执行范围")
+    return result
+
+
+def execute(command, state):
+    """完整前状态鉴权和后状态校验；只支持上面的已实现转换。"""
+    validate(state)
+    if not decide(command, state):
+        raise PermissionError("人员操作无完整依据")
+    result = apply_supported_transition(command, state)
+    validate(result)
     return result
 
 
@@ -165,9 +209,7 @@ def validate(state):
             raise ValueError("任命持有人无组织身份")
         if state["groups"][a["group"]]["org"] != a["org"]:
             raise ValueError("任命组织不匹配")
-        if a["active"] and any(in_scope(g, a["group"], state["groups"])
-                               for g in state["memberships"].get(a["holder"], [])):
-            raise ValueError("管理员不能属于受管组或后代")
+        # v0.7 允许成员与任命重合；两者仍分别提供使用和治理资格。
 
 
 def main():
@@ -185,11 +227,14 @@ def main():
         allowed = decide(case["command"], state)
         if allowed != case["expected"] or state != before:
             raise AssertionError((case["id"], "判定不符或读取改变输入", allowed))
+        after = None
+        if allowed and case["command"]["operation"] in {ALLOCATE, ADMIN}:
+            after = execute(case["command"], state)
+            if state != before:
+                raise AssertionError((case["id"], "转换修改了输入状态"))
         if "after" in case:
             if not allowed:
                 raise AssertionError("无权命令不能实施转换")
-            after = apply_supported_transition(case["command"], state)
-            validate(after)
             expected = case["after"]
             member = case["command"].get("member")
             if "memberships" in expected and sorted(after["memberships"][member]) != sorted(expected["memberships"]):
@@ -205,13 +250,14 @@ def main():
         try:
             validate(state)
         except ValueError as error:
-            if str(error) != case["expected_error"]:
+            if str(error) != case.get("expected_error"):
                 raise AssertionError((case["id"], "错误类型不符", str(error))) from error
         else:
-            raise AssertionError((case["id"], "非法状态被接受"))
+            if "expected_error" in case:
+                raise AssertionError((case["id"], "非法状态被接受"))
     print(f"PASS: {len(ids)} 个人员组权限参考案例。")
-    print(f"PASS: {len(data.get('invariant_cases', []))} 个管理员成员互斥不变量案例。")
-    print("范围：动作／管辖／根保护／授出上限，及选定子树移出和任命结束后状态。")
+    print(f"PASS: {len(data.get('invariant_cases', []))} 个成员／任命状态案例。")
+    print("范围：动作／管辖／根保护／授出上限；允许的成员和任命命令校验后状态，选定案例核对具体结果。")
     print("未验证应用实现、结构迁移提交、资源配置写入、并发或开放入口。")
 
 
