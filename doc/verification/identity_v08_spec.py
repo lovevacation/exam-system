@@ -458,6 +458,26 @@ class IdentityV08Tests(unittest.TestCase):
             after = Model(ids)
             self.assertFalse(before.preserves_own_management({'g'}, after, {'g'} & ids.keys()))
 
+    def test_explicit_grant_survives_grantor_losing_permission(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        self.assertTrue(self.model().identity_entry_change_allowed({'g'}, 'g', 'grade', 'a', 'general', 'GRADE', True))
+        self.ids['a'].general['GRADE'] = True  # persisted authorized entry
+        self.ids['g'].general['GRADE'] = False
+        self.assertTrue(self.model().capability({'a'}, 'GRADE'))
+
+    def test_explicit_grant_survives_grantor_management_removal(self):
+        self.ids['a'].spaces['shared'] = 1
+        self.ids['g'].enabled = False
+        self.ids['g'].context['LEVEL_MANAGE'] = False
+        self.ids['g'].spaces['shared'] = 0
+        self.assertEqual(self.model().level({'a'}, 'shared'), 1)
+
+    def test_permanent_grant_still_allows_explicit_target_revocation(self):
+        self.ids['a'].general['GRADE'] = True
+        self.assertTrue(self.model().capability({'a'}, 'GRADE'))
+        self.ids['a'].general['GRADE'] = False
+        self.assertFalse(self.model().capability({'a'}, 'GRADE'))
+
     def test_appointments_can_target_own_group_and_children(self):
         self.ids['g'].context['LEVEL_MANAGE'] = True
         m = self.model()

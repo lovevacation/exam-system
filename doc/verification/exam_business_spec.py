@@ -124,8 +124,9 @@ class Attempt:
 
 def can_grade(actor, current_grader, assignment_revision, supplied_assignment_revision,
               result_revision, supplied_result_revision, qualified=True, in_scope=True,
-              business_held=True, cancelled=False):
-    return (actor == current_grader and qualified and in_scope and business_held and not cancelled
+              business_held=True, cancelled=False, correction=False, archived_read=False):
+    stage_allowed = business_held or (correction and archived_read)
+    return (actor == current_grader and qualified and in_scope and stage_allowed and not cancelled
             and assignment_revision == supplied_assignment_revision
             and result_revision == supplied_result_revision)
 
