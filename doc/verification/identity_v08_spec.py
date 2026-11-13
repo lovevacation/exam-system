@@ -80,6 +80,33 @@ class Model:
     def level(self, memberships, space):
         return max((self.resolve(leaf, 'spaces', space, 0) for leaf in self.branches(memberships)), default=0)
 
+    def management_positions(self, memberships):
+        """Explicit active management appointments, unaffected by child resource overrides."""
+        return {(key, self.ids[key].node) for key in memberships if key in self.ids
+                and self.ids[key].enabled and self.ids[key].context.get('LEVEL_MANAGE', False)}
+
+    def preserves_own_management(self, memberships, proposed, proposed_memberships):
+        """Pre/post invariant; other authorization checks still apply separately."""
+        return self.management_positions(memberships) <= proposed.management_positions(proposed_memberships)
+
+    def appointment_change_allowed(self, actor, subject, appointments, manager, entry, target, add):
+        """Scope/self-removal probe; candidate and bundled role-grant checks not implemented."""
+        memberships = appointments.get(actor, set())
+        if manager not in memberships or manager not in self.ids or target not in self.ids:
+            return False
+        if not self.context_allowed({manager}, 'LEVEL_MANAGE', entry):
+            return False
+        if not within(self.ids[target].node, entry):
+            return False
+        if not add and target not in appointments.get(subject, set()):
+            return False
+        after = set(appointments.get(subject, set()))
+        if add:
+            after.add(target)
+        else:
+            after.remove(target)
+        return actor != subject or self.preserves_own_management(memberships, self, after)
+
     def context_allowed(self, memberships, key, entry, targets=()):
         self.branches(memberships)  # validate appointments, but don't suppress independent context entries
         if key not in CONTEXT or entry not in TREE or any(t not in TREE for t in targets):
@@ -150,6 +177,8 @@ class Model:
         else:
             entries[key] = value
         proposed = Model(after)
+        if not self.preserves_own_management(memberships, proposed, memberships):
+            return False
         if table == 'spaces':
             return proposed.resolve(target, table, key, 0) <= available
         return True
@@ -361,6 +390,73 @@ class IdentityV08Tests(unittest.TestCase):
         m = self.model()
         self.assertFalse(m.identity_entry_change_allowed({'g'}, 'g', 'grade', 'outside', 'general', 'GRADE', True))
         self.assertFalse(m.identity_entry_change_allowed(set(), 'g', 'grade', 'b', 'general', 'GRADE', True))
+
+    def test_peer_manager_can_be_appointed_and_removed(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        self.ids['peer'] = Identity('grade', context={'LEVEL_MANAGE': True})
+        m = self.model()
+        self.assertTrue(m.appointment_change_allowed('alice', 'bob', {'alice': {'g'}}, 'g', 'grade', 'peer', True))
+        self.assertTrue(m.appointment_change_allowed('alice', 'bob', {'alice': {'g'}, 'bob': {'peer'}}, 'g', 'grade', 'peer', False))
+
+    def test_descendant_manager_can_be_appointed_and_removed(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        self.ids['a'].context['LEVEL_MANAGE'] = True
+        m = self.model()
+        appointments = {'alice': {'g'}, 'bob': {'a'}}
+        self.assertTrue(m.appointment_change_allowed('alice', 'bob', appointments, 'g', 'grade', 'a', True))
+        self.assertTrue(m.appointment_change_allowed('alice', 'bob', appointments, 'g', 'grade', 'a', False))
+
+    def test_same_depth_outside_context_is_not_peer_authority(self):
+        self.ids['a'].context['LEVEL_MANAGE'] = True
+        self.ids['b'].context['LEVEL_MANAGE'] = True
+        self.assertFalse(self.model().appointment_change_allowed('alice', 'bob', {'alice': {'a'}}, 'a', 'a', 'b', True))
+
+    def test_cannot_remove_own_management_appointment(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        self.assertFalse(self.model().appointment_change_allowed('alice', 'alice', {'alice': {'g'}}, 'g', 'grade', 'g', False))
+
+    def test_cannot_remove_own_child_management_using_parent_management(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        self.ids['a'].context['LEVEL_MANAGE'] = True
+        self.assertFalse(self.model().appointment_change_allowed('alice', 'alice', {'alice': {'g', 'a'}}, 'g', 'grade', 'a', False))
+
+    def test_ordinary_identity_removal_is_not_management_resignation(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        self.assertTrue(self.model().appointment_change_allowed('alice', 'alice', {'alice': {'g', 'a'}}, 'g', 'grade', 'a', False))
+
+    def test_cannot_disable_or_delete_own_management_permission(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        for value in (False, None):
+            self.assertFalse(self.model().identity_entry_change_allowed({'g'}, 'g', 'grade', 'g', 'context', 'LEVEL_MANAGE', value))
+
+    def test_shared_identity_change_cannot_be_used_to_resign(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        self.ids['peer'] = Identity('grade', context={'LEVEL_MANAGE': True})
+        self.assertFalse(self.model().identity_entry_change_allowed({'g', 'peer'}, 'g', 'grade', 'peer', 'context', 'LEVEL_MANAGE', False))
+        self.assertTrue(self.model().identity_entry_change_allowed({'g'}, 'g', 'grade', 'peer', 'context', 'LEVEL_MANAGE', False))
+
+    def test_context_management_survives_child_noncontext_override(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        self.ids['a'].context['LEVEL_MANAGE'] = True
+        self.ids['a'].general['GRADE'] = False
+        m = self.model()
+        self.assertTrue(m.context_allowed({'g', 'a'}, 'LEVEL_MANAGE', 'grade'))
+        self.assertTrue(m.context_allowed({'g', 'a'}, 'LEVEL_MANAGE', 'a'))
+        self.assertEqual(m.level({'g', 'a'}, 'shared'), 0)
+        self.assertFalse(m.identity_entry_change_allowed({'g', 'a'}, 'a', 'a', 'fresh', 'general', 'GRADE', True))
+
+    def test_poststate_guard_detects_disabling_deleting_or_moving_own_identity(self):
+        self.ids['g'].context['LEVEL_MANAGE'] = True
+        before = self.model()
+        for change in ('disable', 'delete', 'move'):
+            ids = deepcopy(self.ids)
+            if change == 'disable': ids['g'].enabled = False
+            elif change == 'delete':
+                # Remove dependent definitions too, representing a whole-subtree deletion.
+                for key in ('g', 'a', 'b'): del ids[key]
+            else: ids['g'].node = 'school'
+            after = Model(ids)
+            self.assertFalse(before.preserves_own_management({'g'}, after, {'g'} & ids.keys()))
 
     def test_appointments_can_target_own_group_and_children(self):
         self.ids['g'].context['LEVEL_MANAGE'] = True
