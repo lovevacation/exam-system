@@ -278,6 +278,15 @@ public class PaperSnapshotStore {
         body(snapshot).items().stream().anyMatch(i -> i.position().equals(position)),
         404,
         "快照题位不存在");
+    return fileData(snapshot, position, file, answer);
+  }
+
+  public Attachment file(Saved saved, String position, String file, boolean answer) {
+    require(saved.items().containsKey(position), 404, "快照题位不存在");
+    return fileData(saved.row(), position, file, answer);
+  }
+
+  private Attachment fileData(Row snapshot, String position, String file, boolean answer) {
     require(
         db.holds(snapshot.orgId(), snapshot.id(), position, file, answer ? "ANSWER" : "BODY") == 1,
         404,

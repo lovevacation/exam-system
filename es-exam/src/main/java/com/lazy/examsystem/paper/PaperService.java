@@ -28,6 +28,7 @@ public class PaperService {
   private final OrgMapper orgs;
   private final SpaceMapper spaces;
   private final PaperMapper db;
+  private final ExamMapper exams;
   private final QuestionMapper questions;
   private final SpaceAccess access;
   private final ObjectMapper json;
@@ -48,6 +49,7 @@ public class PaperService {
       OrgMapper orgs,
       SpaceMapper spaces,
       PaperMapper db,
+      ExamMapper exams,
       QuestionMapper questions,
       SpaceAccess access,
       ObjectMapper json,
@@ -56,6 +58,7 @@ public class PaperService {
     this.orgs = orgs;
     this.spaces = spaces;
     this.db = db;
+    this.exams = exams;
     this.questions = questions;
     this.access = access;
     this.snapshots = snapshots;
@@ -912,6 +915,7 @@ public class PaperService {
     lock(org);
     Paper p = owned(org, actor, paper);
     require(p.revision() == revision, 409, "试卷已变化");
+    require(exams.paperHolds(org, paper) == 0, 409, "试卷快照已被考试持有，不能删除来源试卷");
     require(db.refCount(org, paper) == 0, 409, "已有空间引用，不能按业务草稿删除");
     write(p, p.title(), "DISCARDED", new Structure(List.of(), List.of()), Map.of(), null);
     db.unavailable(org, paper);

@@ -3,6 +3,7 @@
 Usage: JAVA=/path/to/java python3 scripts/smoke-test.py
 No existing database or fixed bootstrap credentials are used.
 """
+from datetime import datetime, timedelta, timezone
 import base64
 import json
 import os
@@ -141,6 +142,24 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
             saved_snapshot = request(paper_url + '/snapshots', 'org-admin', admin_password, editor)
             assert saved_snapshot['snapshotNo'] == 1
             assert saved_snapshot['body']['items'][0]['content']['title'] == 'Persistent question'
+            exam_base = '/organizations/' + org['id'] + '/exams'
+            choices = request(exam_base + '/contexts/' + node + '/snapshots', 'org-admin', admin_password)
+            assert any(c['id'] == saved_snapshot['id'] for c in choices['items'])
+            coordinates = request(exam_base + '/contexts/' + node + '/people-coordinates', 'org-admin', admin_password)
+            assert any(c['roleId'] == inherited_role for c in coordinates['items'])
+            utc_now = datetime.now(timezone.utc).replace(tzinfo=None)
+            exam = request(exam_base, 'org-admin', admin_password,
+                           {'contextId': node, 'config': {'title': 'Persistent exam', 'snapshotId': saved_snapshot['id'],
+                            'startAt': (utc_now + timedelta(hours=1)).isoformat(timespec='seconds'),
+                            'endAt': (utc_now + timedelta(hours=3)).isoformat(timespec='seconds'),
+                            'durationMinutes': 60, 'selectors': [{'nodeId': node, 'roleId': inherited_role}]}},
+                           request_key=secrets.token_hex(16))
+            exam_url = exam_base + '/' + exam['id']
+            roster_preview = request(exam_url + '/candidate-preview', 'org-admin', admin_password, {'revision': 0})
+            assert roster_preview['count'] == 1
+            published_exam = request(exam_url + '/publish', 'org-admin', admin_password,
+                                     {'revision': 0, 'expectedRosterDigest': roster_preview['digest']})
+            assert published_exam['state'] == 'PUBLISHED' and published_exam['candidateCount'] == 1
             original = request('/organizations/' + org['id'], 'org-admin', admin_password)
             stop(process)
             process = None
@@ -194,7 +213,18 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
                            headers={'Authorization': 'Basic ' + base64.b64encode(f'org-admin:{admin_password}'.encode()).decode()})
             with urllib.request.urlopen(file_request, timeout=5) as response:
                 assert response.read() == png
-            print('PASS: HTTP organization/space/membership/question/attachments/paper, manual locks, random fill, whole-paper snapshot submission and restart persistence')
+            restored_exam = request(exam_url, 'org-admin', admin_password)
+            assert restored_exam == published_exam
+            frozen_roster = request(exam_url + '/candidates', 'org-admin', admin_password)['items']
+            assert len(frozen_roster) == 1 and frozen_roster[0]['memberId'] == original['members'][0]['id']
+            assert request(exam_url + '/paper', 'org-admin', admin_password)['id'] == saved_snapshot['id']
+            assert request(exam_url + '/paper/items/single:1/reference-answer', 'org-admin', admin_password)['solution']['optionId'] == 'a'
+            assert request(exam_url + '/my-entry', 'org-admin', admin_password)['candidateId'] == frozen_roster[0]['id']
+            request('/organizations/' + org['id'] + '/nodes/' + node + '/members/' + original['members'][0]['id'],
+                    'org-admin', admin_password, {'actorRole': role, 'assigned': False}, method='PUT')
+            # Losing the live classification does not remove the already-frozen personal entry.
+            assert request(exam_url + '/my-entry', 'org-admin', admin_password)['candidateId'] == frozen_roster[0]['id']
+            print('PASS: HTTP organization/space/membership/question/attachments/paper/snapshot/exam publication, frozen roster, restart persistence and personal entry after classification loss')
         except Exception:
             log.flush()
             log.seek(0)

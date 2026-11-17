@@ -1,0 +1,123 @@
+package com.lazy.examsystem.persistence;
+
+import com.lazy.examsystem.exam.ExamModel.*;
+import java.util.List;
+import org.apache.ibatis.annotations.*;
+
+@Mapper
+public interface ExamMapper {
+  @Select("SELECT paper_id FROM paper_snapshot WHERE org_id=#{org} AND id=#{snapshot}")
+  String snapshotPaper(String org, String snapshot);
+
+  @Select(
+      "SELECT id,context_id,title,state,revision,start_at,end_at FROM exam_activity WHERE"
+          + " org_id=#{org} AND context_id=#{context} AND state<>'DISCARDED' AND id>#{after} ORDER"
+          + " BY id LIMIT #{limit}")
+  List<Summary> takeovers(String org, String context, String after, int limit);
+
+  @Select("SELECT * FROM exam_activity WHERE org_id=#{org} AND id=#{id}")
+  Row exam(String org, String id);
+
+  @Insert(
+      "INSERT INTO"
+          + " exam_activity(id,org_id,context_id,owner_member_id,title,snapshot_id,start_at,end_at,duration_minutes,selectors_json)"
+          + " VALUES(#{id},#{orgId},#{contextId},#{ownerMemberId},#{title},#{snapshotId},#{startAt},#{endAt},#{durationMinutes},#{selectorsJson})")
+  void insert(Row row);
+
+  @Update(
+      "UPDATE exam_activity SET"
+          + " title=#{title},snapshot_id=#{snapshotId},start_at=#{startAt},end_at=#{endAt},duration_minutes=#{durationMinutes},selectors_json=#{selectorsJson},revision=revision+1,updated_at=CURRENT_TIMESTAMP"
+          + " WHERE org_id=#{orgId} AND id=#{id} AND revision=#{revision} AND state='DRAFT'")
+  int configure(Row row);
+
+  @Insert(
+      "INSERT INTO exam_snapshot_binding(org_id,exam_id,snapshot_id)"
+          + " VALUES(#{org},#{exam},#{snapshot})")
+  void bind(String org, String exam, String snapshot);
+
+  @Insert(
+      "INSERT INTO exam_candidate(id,org_id,exam_id,member_id,member_name,snapshot_id,sources_json)"
+          + " VALUES(#{id},#{org},#{examId},#{memberId},#{memberName},#{snapshotId},#{sourcesJson})")
+  void candidateInsert(
+      String org,
+      @Param("id") String id,
+      @Param("examId") String examId,
+      @Param("memberId") String memberId,
+      @Param("memberName") String memberName,
+      @Param("snapshotId") String snapshotId,
+      @Param("sourcesJson") String sourcesJson);
+
+  @Update(
+      "UPDATE exam_activity SET"
+          + " state='PUBLISHED',roster_digest=#{digest},published_at=CURRENT_TIMESTAMP,revision=revision+1,updated_at=CURRENT_TIMESTAMP"
+          + " WHERE org_id=#{org} AND id=#{id} AND revision=#{revision} AND state='DRAFT'")
+  int publish(String org, String id, long revision, String digest);
+
+  @Update(
+      "UPDATE exam_activity SET"
+          + " state=#{state},cancellation_reason=#{reason},revision=revision+1,updated_at=CURRENT_TIMESTAMP"
+          + " WHERE org_id=#{org} AND id=#{id} AND revision=#{revision}")
+  int state(String org, String id, long revision, String state, String reason);
+
+  @Update(
+      "UPDATE exam_activity SET"
+          + " owner_member_id=#{member},revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE"
+          + " org_id=#{org} AND id=#{id} AND revision=#{revision}")
+  int owner(String org, String id, long revision, String member);
+
+  @Select("SELECT COUNT(*) FROM exam_candidate WHERE org_id=#{org} AND exam_id=#{exam}")
+  long count(String org, String exam);
+
+  @Select(
+      "SELECT id,exam_id,member_id,member_name,snapshot_id,participation,sources_json FROM"
+          + " exam_candidate WHERE org_id=#{org} AND exam_id=#{exam} AND id>#{after} ORDER BY id"
+          + " LIMIT #{limit}")
+  List<Candidate> candidates(String org, String exam, String after, int limit);
+
+  @Select(
+      "SELECT id,exam_id,member_id,member_name,snapshot_id,participation,sources_json FROM"
+          + " exam_candidate WHERE org_id=#{org} AND exam_id=#{exam} AND member_id=#{member}")
+  Candidate candidate(String org, String exam, String member);
+
+  @Select(
+      "SELECT id,context_id,title,state,revision,start_at,end_at FROM exam_activity WHERE"
+          + " org_id=#{org} AND owner_member_id=#{owner} AND state<>'DISCARDED' AND id>#{after}"
+          + " ORDER BY id LIMIT #{limit}")
+  List<Summary> list(String org, String owner, String after, int limit);
+
+  @Select(
+      "SELECT e.id,e.context_id,e.title,e.state,e.revision,e.start_at,e.end_at FROM exam_activity e"
+          + " JOIN exam_candidate c ON c.org_id=e.org_id AND c.exam_id=e.id WHERE e.org_id=#{org}"
+          + " AND c.member_id=#{member} AND e.state IN ('PUBLISHED','CANCELLED') AND e.id>#{after}"
+          + " ORDER BY e.id LIMIT #{limit}")
+  List<Summary> mine(String org, String member, String after, int limit);
+
+  @Select(
+      "SELECT COUNT(*) FROM exam_snapshot_binding b JOIN paper_snapshot s ON s.org_id=b.org_id AND"
+          + " s.id=b.snapshot_id WHERE b.org_id=#{org} AND s.paper_id=#{paper}")
+  int paperHolds(String org, String paper);
+
+  @Select(
+      "SELECT COUNT(*) FROM exam_snapshot_binding WHERE org_id=#{org} AND exam_id=#{exam} AND"
+          + " snapshot_id=#{snapshot}")
+  int bound(String org, String exam, String snapshot);
+
+  @Select(
+      "SELECT s.id,s.paper_id,s.snapshot_no,s.title,s.max_score FROM paper_snapshot s JOIN paper p"
+          + " ON p.org_id=s.org_id AND p.id=s.paper_id JOIN resource sr ON sr.org_id=s.org_id AND"
+          + " sr.id=s.id JOIN resource pr ON pr.org_id=p.org_id AND pr.id=p.id WHERE"
+          + " s.org_id=#{org} AND p.owner_member_id=#{member} AND p.state<>'DISCARDED' AND"
+          + " sr.available=TRUE AND sr.stage='BUSINESS' AND pr.available=TRUE AND"
+          + " pr.stage='BUSINESS' AND s.id>#{after} ORDER BY s.id LIMIT #{limit}")
+  List<SnapshotChoice> snapshots(String org, String member, String after, int limit);
+
+  @Select(
+      "SELECT request_hash,exam_id FROM exam_request WHERE org_id=#{org} AND"
+          + " actor_account_id=#{actor} AND request_key=#{key}")
+  Receipt receipt(String org, String actor, String key);
+
+  @Insert(
+      "INSERT INTO exam_request(org_id,actor_account_id,request_key,request_hash,exam_id)"
+          + " VALUES(#{org},#{actor},#{key},#{hash},#{exam})")
+  void receiptInsert(String org, String actor, String key, String hash, String exam);
+}

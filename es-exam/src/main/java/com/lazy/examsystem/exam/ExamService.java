@@ -1,0 +1,538 @@
+package com.lazy.examsystem.exam;
+
+import static com.lazy.examsystem.common.DomainException.require;
+import static com.lazy.examsystem.exam.ExamModel.*;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.*;
+import com.lazy.examsystem.common.*;
+import com.lazy.examsystem.common.PeopleSelector.*;
+import com.lazy.examsystem.paper.*;
+import com.lazy.examsystem.persistence.*;
+import com.lazy.examsystem.persistence.Rows.*;
+import com.lazy.examsystem.question.QuestionContent;
+import com.lazy.examsystem.question.QuestionRows.Attachment;
+import com.lazy.examsystem.question.QuestionService;
+import java.nio.charset.StandardCharsets;
+import java.time.*;
+import java.util.*;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional
+public class ExamService {
+  private final OrgMapper orgs;
+  private final ExamMapper db;
+  private final PaperMapper papers;
+  private final SpaceMapper resources;
+  private final PaperSnapshotStore snapshots;
+  private final ObjectMapper json;
+
+  @Value("${exam.exams.max-candidates:1000}")
+  private int maxCandidates;
+
+  public ExamService(
+      OrgMapper orgs,
+      ExamMapper db,
+      PaperMapper papers,
+      SpaceMapper resources,
+      PaperSnapshotStore snapshots,
+      ObjectMapper json) {
+    this.orgs = orgs;
+    this.db = db;
+    this.papers = papers;
+    this.resources = resources;
+    this.snapshots = snapshots;
+    this.json = json.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+  }
+
+  private String id() {
+    return UUID.randomUUID().toString();
+  }
+
+  private LocalDateTime now() {
+    return LocalDateTime.now(ZoneOffset.UTC);
+  }
+
+  private void lock(String org) {
+    require(orgs.lock(org) != null, 404, "机构不存在");
+  }
+
+  private String encode(Object value) {
+    try {
+      return json.writeValueAsString(value);
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private String hash(Object value) {
+    return QuestionService.hash(encode(value).getBytes(StandardCharsets.UTF_8));
+  }
+
+  private List<Coordinate> selectors(Row e) {
+    try {
+      return json.readValue(e.selectorsJson(), new TypeReference<List<Coordinate>>() {});
+    } catch (Exception ex) {
+      throw new IllegalStateException("人员坐标不可解析", ex);
+    }
+  }
+
+  private PermissionGraph graph(String org) {
+    return new PermissionGraph(
+        orgs.roles(org),
+        orgs.nodes(org),
+        orgs.assignments(org),
+        orgs.grants(org),
+        orgs.accesses(org),
+        orgs.memberships(org));
+  }
+
+  private Member member(String org, String actor) {
+    var a = orgs.account(actor);
+    require(a != null && a.active(), 403, "账号不可用");
+    return orgs.members(org).stream()
+        .filter(m -> m.active() && m.accountId().equals(actor))
+        .findFirst()
+        .orElseThrow(() -> new DomainException(403, "不是有效机构人员"));
+  }
+
+  private Member organizer(String org, String actor, String context) {
+    Member m = member(org, actor);
+    require(graph(org).allowed(m.id(), context, Capability.EXAM_ORGANIZE), 403, "没有本场上下文的考试组织资格");
+    return m;
+  }
+
+  private Row visible(String org, String id) {
+    Row e = db.exam(org, id);
+    require(e != null && !e.state().equals("DISCARDED"), 404, "考试不存在或不可访问");
+    return e;
+  }
+
+  private Row owned(String org, String actor, String id) {
+    Row e = visible(org, id);
+    Member m = organizer(org, actor, e.contextId());
+    require(e.ownerMemberId().equals(m.id()), 404, "考试不存在或不可访问");
+    return e;
+  }
+
+  private void editable(Row e, long revision) {
+    require(e.revision() == revision && e.state().equals("DRAFT"), 409, "考试状态或修订已变化");
+  }
+
+  private String phase(Row e) {
+    if (!e.state().equals("PUBLISHED")) return e.state();
+    LocalDateTime t = now();
+    return t.isBefore(e.startAt()) ? "UPCOMING" : t.isBefore(e.endAt()) ? "RUNNING" : "ENDED";
+  }
+
+  private View view(Row e) {
+    return new View(
+        e.id(),
+        e.contextId(),
+        e.ownerMemberId(),
+        e.title(),
+        e.state(),
+        phase(e),
+        e.snapshotId(),
+        e.startAt(),
+        e.endAt(),
+        e.durationMinutes(),
+        selectors(e),
+        e.revision(),
+        db.count(e.orgId(), e.id()),
+        e.cancellationReason(),
+        e.publishedAt());
+  }
+
+  private void audit(String org, String actor, String action, String target, String detail) {
+    orgs.audit(id(), org, actor, action, target, detail);
+  }
+
+  private Config normalize(String org, String actor, String context, Config c) {
+    require(
+        c != null && c.title() != null && !c.title().isBlank() && c.title().length() <= 200,
+        400,
+        "考试名称必填且不超过200字");
+    require(
+        c.startAt() != null
+            && c.endAt() != null
+            && c.startAt().isBefore(c.endAt())
+            && c.durationMinutes() > 0
+            && c.durationMinutes() <= 10080,
+        400,
+        "考试时间或时长不合法");
+    require(c.snapshotId() != null && !c.snapshotId().isBlank(), 400, "请选择已保存的整卷快照");
+    var coordinates = PeopleSelector.normalize(graph(org), context, c.selectors());
+    selectableSnapshot(org, member(org, actor).id(), c.snapshotId(), false);
+    require(c.startAt().withNano(0).isBefore(c.endAt().withNano(0)), 400, "考试时间至少间隔一秒");
+    return new Config(
+        c.title(),
+        c.snapshotId(),
+        c.startAt().withNano(0),
+        c.endAt().withNano(0),
+        c.durationMinutes(),
+        coordinates);
+  }
+
+  private PaperSnapshotModel.Row snapshotRow(String org, String snapshot) {
+    // Same-org lookup; IDs from another organization are never exposed.
+    var row = resources.resource(org, snapshot);
+    require(row != null && row.type().equals("SNAPSHOT"), 404, "快照不存在或不可访问");
+    String paper = db.snapshotPaper(org, snapshot);
+    require(paper != null, 404, "快照不存在或不可访问");
+    return snapshots.get(org, paper, snapshot);
+  }
+
+  private PaperSnapshotModel.Row selectableSnapshot(
+      String org, String owner, String snapshot, boolean complete) {
+    var row = snapshotRow(org, snapshot);
+    var p = papers.paper(org, row.paperId());
+    var r = resources.resource(org, row.paperId());
+    require(
+        p != null
+            && p.ownerMemberId().equals(owner)
+            && !p.state().equals("DISCARDED")
+            && r != null
+            && r.available()
+            && r.stage().equals("BUSINESS"),
+        404,
+        "没有此快照的用卷资格");
+    if (complete) validateSnapshot(row);
+    return row;
+  }
+
+  private void validateSnapshot(PaperSnapshotModel.Row row) {
+    var saved = snapshots.load(row.orgId(), row.paperId(), row.id());
+    var positions = PaperRules.positions(saved.body().structure());
+    require(
+        !positions.isEmpty()
+            && positions.size() == saved.items().size()
+            && row.maxScore().signum() > 0,
+        409,
+        "快照不完整");
+    for (var pos : positions) {
+      var item = saved.items().get(pos.key());
+      require(item != null && saved.answers().containsKey(pos.key()), 409, "快照题项或答案缺失");
+      var full = snapshots.content(saved, pos.key());
+      var points = PaperRules.grading(pos.group(), item.content());
+      require(points.equals(item.source().gradingPoints()), 409, "快照分值不一致");
+      for (var entry : full.attachmentIds().entrySet())
+        for (String file : entry.getValue())
+          snapshots.file(saved, pos.key(), file, entry.getKey() == QuestionContent.Purpose.ANSWER);
+    }
+    require(PaperRules.total(positions).compareTo(row.maxScore()) == 0, 409, "快照总分不一致");
+  }
+
+  private Row configured(Row e, Config c) {
+    return new Row(
+        e.id(),
+        e.orgId(),
+        e.contextId(),
+        e.ownerMemberId(),
+        c.title(),
+        e.state(),
+        c.snapshotId(),
+        c.startAt(),
+        c.endAt(),
+        c.durationMinutes(),
+        encode(c.selectors()),
+        e.revision(),
+        e.rosterDigest(),
+        e.cancellationReason(),
+        e.publishedAt(),
+        e.createdAt(),
+        e.updatedAt());
+  }
+
+  public View create(String org, String actor, String context, Config config, String key) {
+    lock(org);
+    Member owner = organizer(org, actor, context);
+    require(key != null && !key.isBlank() && key.length() <= 100, 400, "请求键必填且不超过100字符");
+    // Retry authorizes the existing exam without reimporting a now-unavailable source.
+    String requestHash = hash(Arrays.asList(context, config));
+    Receipt receipt = db.receipt(org, actor, key);
+    if (receipt != null) {
+      require(receipt.requestHash().equals(requestHash), 409, "相同请求键的内容不同");
+      return view(owned(org, actor, receipt.examId()));
+    }
+    Config c = normalize(org, actor, context, config);
+    Row row =
+        new Row(
+            id(),
+            org,
+            context,
+            owner.id(),
+            c.title(),
+            "DRAFT",
+            c.snapshotId(),
+            c.startAt(),
+            c.endAt(),
+            c.durationMinutes(),
+            encode(c.selectors()),
+            0,
+            null,
+            null,
+            null,
+            null,
+            null);
+    db.insert(row);
+    db.receiptInsert(org, actor, key, requestHash, row.id());
+    audit(
+        org, actor, "CREATE_EXAM", row.id(), "context=" + context + "; snapshot=" + c.snapshotId());
+    return view(db.exam(org, row.id()));
+  }
+
+  public View configure(String org, String actor, String exam, long revision, Config config) {
+    lock(org);
+    Row e = owned(org, actor, exam);
+    editable(e, revision);
+    Config c = normalize(org, actor, e.contextId(), config);
+    require(db.configure(configured(e, c)) == 1, 409, "考试已变化");
+    audit(org, actor, "CONFIGURE_EXAM", exam, "revision=" + revision);
+    return view(db.exam(org, exam));
+  }
+
+  private Preview resolve(Row e) {
+    var eligible =
+        orgs.members(e.orgId()).stream()
+            .filter(
+                m -> {
+                  var a = orgs.account(m.accountId());
+                  return a != null && a.active();
+                })
+            .toList();
+    var candidates =
+        PeopleSelector.resolve(
+            graph(e.orgId()), e.contextId(), selectors(e), eligible, maxCandidates);
+    String digest =
+        hash(
+            Arrays.asList(
+                e.orgId(), e.id(), e.contextId(), e.revision(), selectors(e), candidates));
+    return new Preview(e.revision(), digest, candidates.size(), candidates);
+  }
+
+  public Preview preview(String org, String actor, String exam, long revision) {
+    lock(org);
+    Row e = owned(org, actor, exam);
+    editable(e, revision);
+    return resolve(e);
+  }
+
+  public View publish(String org, String actor, String exam, long revision, String expectedDigest) {
+    lock(org);
+    Row e = owned(org, actor, exam);
+    require(expectedDigest != null && expectedDigest.length() == 64, 400, "请先预览名单并提供摘要");
+    if (e.state().equals("PUBLISHED") && e.revision() == revision + 1) {
+      require(expectedDigest.equals(e.rosterDigest()), 409, "与已发布名单请求不同");
+      return view(e);
+    }
+    editable(e, revision);
+    require(e.startAt().isAfter(now()), 409, "开始时间已到，请修改考试时间");
+    Preview roster = resolve(e);
+    require(roster.digest().equals(expectedDigest), 409, "候选名单已变化，请重新预览");
+    require(roster.count() > 0, 422, "考试名单不能为空");
+    selectableSnapshot(org, e.ownerMemberId(), e.snapshotId(), true);
+    db.bind(org, exam, e.snapshotId());
+    for (Person p : roster.candidates())
+      db.candidateInsert(
+          org, id(), exam, p.memberId(), p.name(), e.snapshotId(), encode(p.sources()));
+    require(db.publish(org, exam, revision, roster.digest()) == 1, 409, "考试已变化");
+    audit(
+        org,
+        actor,
+        "PUBLISH_EXAM",
+        exam,
+        "count=" + roster.count() + "; snapshot=" + e.snapshotId() + "; roster=" + roster.digest());
+    return view(db.exam(org, exam));
+  }
+
+  @Transactional(readOnly = true)
+  public View read(String org, String actor, String exam) {
+    return view(owned(org, actor, exam));
+  }
+
+  private void page(String after, int limit) {
+    require(after != null && after.length() <= 36 && limit >= 1 && limit <= 100, 400, "分页参数不合法");
+  }
+
+  @Transactional(readOnly = true)
+  public Page<Summary> list(String org, String actor, String after, int limit) {
+    page(after, limit);
+    var m = member(org, actor);
+    var g = graph(org);
+    var rows = db.list(org, m.id(), after, limit);
+    return new Page<>(
+        rows.stream()
+            .filter(e -> g.allowed(m.id(), e.contextId(), Capability.EXAM_ORGANIZE))
+            .toList(),
+        rows.size() == limit ? rows.getLast().id() : null);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<CoordinateChoice> coordinateChoices(
+      String org, String actor, String context, String after, int limit) {
+    page(after, limit);
+    organizer(org, actor, context);
+    var g = graph(org);
+    var rows =
+        g.roles.values().stream()
+            .filter(Role::enabled)
+            .filter(r -> g.inside(r.nodeId(), context) && r.id().compareTo(after) > 0)
+            .sorted(Comparator.comparing(Role::id))
+            .limit(limit)
+            .map(
+                r ->
+                    new CoordinateChoice(
+                        r.nodeId(),
+                        g.nodes.get(r.nodeId()).name(),
+                        r.id(),
+                        r.name(),
+                        r.parentRoleId()))
+            .toList();
+    return new Page<>(rows, rows.size() == limit ? rows.getLast().roleId() : null);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<SnapshotChoice> snapshotChoices(
+      String org, String actor, String context, String after, int limit) {
+    page(after, limit);
+    var m = organizer(org, actor, context);
+    var rows = db.snapshots(org, m.id(), after, limit);
+    return new Page<>(rows, rows.size() == limit ? rows.getLast().id() : null);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<CandidateView> candidates(
+      String org, String actor, String exam, String after, int limit) {
+    page(after, limit);
+    owned(org, actor, exam);
+    var rows = db.candidates(org, exam, after, limit);
+    List<CandidateView> out = new ArrayList<>();
+    for (var c : rows) {
+      try {
+        out.add(
+            new CandidateView(
+                c.id(),
+                c.memberId(),
+                c.memberName(),
+                c.snapshotId(),
+                c.participation(),
+                json.readValue(c.sourcesJson(), new TypeReference<List<Coordinate>>() {})));
+      } catch (Exception ex) {
+        throw new IllegalStateException(ex);
+      }
+    }
+    return new Page<>(out, rows.size() == limit ? rows.getLast().id() : null);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<Summary> takeoverChoices(
+      String org, String actor, String context, String after, int limit) {
+    page(after, limit);
+    organizer(org, actor, context);
+    var rows = db.takeovers(org, context, after, limit);
+    return new Page<>(rows, rows.size() == limit ? rows.getLast().id() : null);
+  }
+
+  public View takeover(String org, String actor, String exam, long revision, String reason) {
+    lock(org);
+    Row e = visible(org, exam);
+    var m = organizer(org, actor, e.contextId());
+    require(e.revision() == revision, 409, "考试已变化");
+    require(reason != null && !reason.isBlank() && reason.length() <= 2000, 400, "接管理由必填且不超过2000字");
+    if (e.ownerMemberId().equals(m.id())) return view(e);
+    require(db.owner(org, exam, revision, m.id()) == 1, 409, "考试已变化");
+    audit(
+        org, actor, "TAKEOVER_EXAM", exam, "previous=" + e.ownerMemberId() + "; reason=" + reason);
+    return view(db.exam(org, exam));
+  }
+
+  public View cancel(String org, String actor, String exam, long revision, String reason) {
+    lock(org);
+    Row e = owned(org, actor, exam);
+    require(reason != null && !reason.isBlank() && reason.length() <= 2000, 400, "取消原因必填且不超过2000字");
+    if (e.state().equals("CANCELLED")
+        && e.revision() == revision + 1
+        && reason.equals(e.cancellationReason())) return view(e);
+    require(e.state().equals("PUBLISHED") && e.revision() == revision, 409, "只能取消当前修订的已发布考试");
+    require(db.state(org, exam, revision, "CANCELLED", reason) == 1, 409, "考试已变化");
+    audit(org, actor, "CANCEL_EXAM", exam, "revision=" + revision);
+    return view(db.exam(org, exam));
+  }
+
+  public void discard(String org, String actor, String exam, long revision) {
+    lock(org);
+    Row e = owned(org, actor, exam);
+    editable(e, revision);
+    require(db.state(org, exam, revision, "DISCARDED", null) == 1, 409, "考试已变化");
+    audit(org, actor, "DISCARD_EXAM", exam, "revision=" + revision);
+  }
+
+  private Row boundExam(String org, String actor, String exam) {
+    Row e = owned(org, actor, exam);
+    require(
+        !e.state().equals("DRAFT") && db.bound(org, exam, e.snapshotId()) == 1, 409, "考试尚未绑定快照");
+    return e;
+  }
+
+  @Transactional(readOnly = true)
+  public PaperSnapshotModel.View paper(String org, String actor, String exam) {
+    Row e = boundExam(org, actor, exam);
+    return snapshots.view(snapshotRow(org, e.snapshotId()));
+  }
+
+  @Transactional(readOnly = true)
+  public QuestionContent answer(String org, String actor, String exam, String position) {
+    Row e = boundExam(org, actor, exam);
+    var row = snapshotRow(org, e.snapshotId());
+    return snapshots.content(snapshots.load(org, row.paperId(), row.id()), position);
+  }
+
+  @Transactional(readOnly = true)
+  public Attachment file(
+      String org, String actor, String exam, String position, String file, boolean answer) {
+    Row e = boundExam(org, actor, exam);
+    return snapshots.file(snapshotRow(org, e.snapshotId()), position, file, answer);
+  }
+
+  private Entry entry(Row e, Candidate c) {
+    return new Entry(
+        e.id(),
+        e.contextId(),
+        e.title(),
+        e.state(),
+        phase(e),
+        e.startAt(),
+        e.endAt(),
+        e.durationMinutes(),
+        c.id(),
+        c.participation());
+  }
+
+  @Transactional(readOnly = true)
+  public Page<Entry> mine(String org, String actor, String after, int limit) {
+    page(after, limit);
+    Member m = member(org, actor);
+    var rows = db.mine(org, m.id(), after, limit);
+    var out =
+        rows.stream()
+            .map(e -> entry(db.exam(org, e.id()), db.candidate(org, e.id(), m.id())))
+            .toList();
+    return new Page<>(out, rows.size() == limit ? rows.getLast().id() : null);
+  }
+
+  @Transactional(readOnly = true)
+  public Entry myEntry(String org, String actor, String exam) {
+    Member m = member(org, actor);
+    Row e = visible(org, exam);
+    Candidate c = db.candidate(org, exam, m.id());
+    require(
+        c != null && (e.state().equals("PUBLISHED") || e.state().equals("CANCELLED")),
+        404,
+        "没有本人的考试记录");
+    return entry(e, c);
+  }
+}
