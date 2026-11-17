@@ -6,6 +6,11 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface QuestionMapper {
+  @Select(
+      "SELECT body_json FROM question_version WHERE org_id=#{org} AND question_id=#{question} AND"
+          + " id=#{id}")
+  String body(String org, String question, String id);
+
   @Select("SELECT * FROM question WHERE org_id=#{org} AND id=#{id}")
   Head head(String org, String id);
 
@@ -120,7 +125,9 @@ public interface QuestionMapper {
           + " test='state != null'> AND q.state=#{state}</if><if test='difficulty != null'> AND"
           + " v.difficulty=#{difficulty}</if><if test='tag != null'> AND v.tags_json LIKE #{tag}"
           + " ESCAPE '!'</if><if test='query != null'> AND (v.title LIKE #{query} ESCAPE '!' OR"
-          + " v.body_json LIKE #{query} ESCAPE '!')</if> GROUP BY"
+          + " v.body_json LIKE #{query} ESCAPE '!')</if><if test='requiredTags != null'><foreach"
+          + " collection='requiredTags' item='requiredTag'> AND v.tags_json LIKE #{requiredTag}"
+          + " ESCAPE '!' </foreach></if> GROUP BY"
           + " q.id,q.state,q.revision,v.id,v.version_no,v.type,v.title,v.tags_json,v.difficulty"
           + " ORDER BY q.id LIMIT #{limit}</script>")
   List<Summary> list(
@@ -132,6 +139,7 @@ public interface QuestionMapper {
       String difficulty,
       String tag,
       String query,
+      List<String> requiredTags,
       String after,
       int limit);
 

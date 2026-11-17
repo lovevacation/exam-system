@@ -112,6 +112,31 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
             draft_url = '/organizations/' + org['id'] + '/question-drafts/' + question_draft['id']
             request(draft_url, 'org-admin', admin_password, {'revision': 0, 'content': content}, method='PUT')
             completed = request(draft_url + '/complete', 'org-admin', admin_password, {'revision': 1})
+            second_draft = request('/organizations/' + org['id'] + '/question-drafts',
+                                   'org-admin', admin_password, {'targetSpaceId': space, 'type': 'SINGLE'},
+                                   request_key=secrets.token_hex(16))
+            second_content = dict(content, title='Random candidate', body=dict(content['body'], attachments=[]))
+            second_url = '/organizations/' + org['id'] + '/question-drafts/' + second_draft['id']
+            request(second_url, 'org-admin', admin_password, {'revision': 0, 'content': second_content}, method='PUT')
+            second_question = request(second_url + '/complete', 'org-admin', admin_password, {'revision': 1})
+            paper = request('/organizations/' + org['id'] + '/papers', 'org-admin', admin_password,
+                            {'title': 'Persistent paper'}, request_key=secrets.token_hex(16))
+            paper_url = '/organizations/' + org['id'] + '/papers/' + paper['id']
+            structure = {'sources': [{'spaceId': space}],
+                         'sections': [{'id': 'section', 'title': 'Section', 'groups': [
+                             {'id': 'single', 'type': 'SINGLE', 'count': 2, 'maxScore': '2.50', 'tags': ['smoke']}]}]}
+            request(paper_url + '/structure', 'org-admin', admin_password,
+                    {'revision': 0, 'title': 'Persistent paper', 'structure': structure}, method='PUT')
+            request(paper_url + '/items/single:1', 'org-admin', admin_password,
+                    {'revision': 1, 'spaceId': space, 'refId': completed['refId'], 'versionId': completed['versionId']}, method='PUT')
+            preview = request(paper_url + '/fill-preview', 'org-admin', admin_password, {'revision': 2, 'seed': 123})
+            assert preview['feasible'] is True and preview['pendingCount'] == 1
+            filled = request(paper_url + '/fill', 'org-admin', admin_password,
+                             {'revision': 2, 'seed': 123, 'expectedPoolDigest': preview['poolDigest']})
+            assert filled['selections']['single:1']['questionId'] == completed['questionId']
+            assert filled['selections']['single:1']['locked'] is True
+            assert filled['selections']['single:2']['questionId'] == second_question['questionId']
+            request(paper_url + '/complete', 'org-admin', admin_password, {'revision': 3})
             original = request('/organizations/' + org['id'], 'org-admin', admin_password)
             stop(process)
             process = None
@@ -147,7 +172,17 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
             maintenance = request('/organizations/' + org['id'] + '/spaces/' + space + '/questions/refs/' + completed['refId'] + '/maintenance',
                                   'org-admin', admin_password)
             assert maintenance['content']['solution']['optionId'] == 'a'
-            print('PASS: packaged HTTP server, organization/space/inherited membership, question publication, protected answers, attachment bytes and restart persistence')
+            restored_paper = request(paper_url, 'org-admin', admin_password)
+            assert restored_paper['state'] == 'COMPLETED'
+            assert restored_paper['revision'] == 4 and restored_paper['maxScore'] == 5.0
+            assert restored_paper['selections'] == filled['selections']
+            reference_answer = request(paper_url + '/items/single:1/reference-answer', 'org-admin', admin_password)
+            assert reference_answer['solution']['optionId'] == 'a'
+            file_request = urllib.request.Request(url + paper_url + '/items/single:1/attachments/' + attachment['id'],
+                           headers={'Authorization': 'Basic ' + base64.b64encode(f'org-admin:{admin_password}'.encode()).decode()})
+            with urllib.request.urlopen(file_request, timeout=5) as response:
+                assert response.read() == png
+            print('PASS: HTTP organization/space/membership/question/attachments/paper, manual locks, random fill, completion and restart persistence')
         except Exception:
             log.flush()
             log.seek(0)

@@ -1,0 +1,201 @@
+package com.lazy.examsystem.manage;
+
+import com.lazy.examsystem.paper.*;
+import com.lazy.examsystem.paper.PaperModel.*;
+import com.lazy.examsystem.paper.PaperRows.Summary;
+import com.lazy.examsystem.paper.PaperService.*;
+import com.lazy.examsystem.question.QuestionContent;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.security.Principal;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/organizations/{org}/papers")
+public class PaperController {
+  private final PaperService service;
+
+  public PaperController(PaperService service) {
+    this.service = service;
+  }
+
+  public record Create(@NotBlank @Size(max = 200) String title) {}
+
+  public record Revision(@NotNull @Min(0) Long revision) {}
+
+  public record Layout(
+      @NotNull @Min(0) Long revision,
+      @NotBlank @Size(max = 200) String title,
+      @NotNull Structure structure,
+      boolean clearAffected) {}
+
+  public record Manual(
+      @NotNull @Min(0) Long revision,
+      @NotBlank String spaceId,
+      @NotBlank String refId,
+      @NotBlank String versionId,
+      Boolean locked) {}
+
+  public record Lock(@NotNull @Min(0) Long revision, @NotNull Boolean locked) {}
+
+  public record Fill(
+      @NotNull @Min(0) Long revision,
+      @NotNull FillMode mode,
+      Long seed,
+      @Size(max = 64) String expectedPoolDigest) {
+    public Fill {
+      if (mode == null) mode = FillMode.EMPTY;
+    }
+  }
+
+  public record Transfer(@NotNull @Min(0) Long revision, @NotBlank String memberId) {}
+
+  @PostMapping
+  View create(
+      Principal p,
+      @PathVariable String org,
+      @RequestHeader("Idempotency-Key") String key,
+      @Valid @RequestBody Create in) {
+    return service.create(org, p.getName(), in.title(), key);
+  }
+
+  @GetMapping
+  Page<Summary> list(
+      Principal p,
+      @PathVariable String org,
+      @RequestParam(defaultValue = "") String after,
+      @RequestParam(defaultValue = "20") int limit) {
+    return service.list(org, p.getName(), after, limit);
+  }
+
+  @GetMapping("/{paper}")
+  View read(Principal p, @PathVariable String org, @PathVariable String paper) {
+    return service.read(org, p.getName(), paper);
+  }
+
+  @PutMapping("/{paper}/structure")
+  View layout(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @Valid @RequestBody Layout in) {
+    return service.update(
+        org, p.getName(), paper, in.revision(), in.title(), in.structure(), in.clearAffected());
+  }
+
+  @PutMapping("/{paper}/items/{position}")
+  View manual(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @PathVariable String position,
+      @Valid @RequestBody Manual in) {
+    return service.manual(
+        org,
+        p.getName(),
+        paper,
+        in.revision(),
+        position,
+        in.spaceId(),
+        in.refId(),
+        in.versionId(),
+        in.locked() == null || in.locked());
+  }
+
+  @PutMapping("/{paper}/items/{position}/lock")
+  View lock(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @PathVariable String position,
+      @Valid @RequestBody Lock in) {
+    return service.itemLock(org, p.getName(), paper, in.revision(), position, in.locked());
+  }
+
+  @DeleteMapping("/{paper}/items/{position}")
+  View clear(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @PathVariable String position,
+      @RequestParam long revision) {
+    return service.clear(org, p.getName(), paper, revision, position);
+  }
+
+  @PostMapping("/{paper}/fill-preview")
+  Preview preview(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @Valid @RequestBody Fill in) {
+    return service.preview(org, p.getName(), paper, in.revision(), in.mode(), in.seed());
+  }
+
+  @PostMapping("/{paper}/fill")
+  View fill(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @Valid @RequestBody Fill in) {
+    return service.fill(
+        org, p.getName(), paper, in.revision(), in.mode(), in.seed(), in.expectedPoolDigest());
+  }
+
+  @PostMapping("/{paper}/complete")
+  View complete(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @Valid @RequestBody Revision in) {
+    return service.complete(org, p.getName(), paper, in.revision());
+  }
+
+  @PostMapping("/{paper}/reopen")
+  View reopen(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @Valid @RequestBody Revision in) {
+    return service.reopen(org, p.getName(), paper, in.revision());
+  }
+
+  @PostMapping("/{paper}/transfer")
+  void transfer(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @Valid @RequestBody Transfer in) {
+    service.transfer(org, p.getName(), paper, in.revision(), in.memberId());
+  }
+
+  @DeleteMapping("/{paper}")
+  void discard(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @RequestParam long revision) {
+    service.discard(org, p.getName(), paper, revision);
+  }
+
+  @GetMapping("/{paper}/items/{position}/reference-answer")
+  QuestionContent answer(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @PathVariable String position) {
+    return service.referenceAnswer(org, p.getName(), paper, position);
+  }
+
+  @GetMapping("/{paper}/items/{position}/attachments/{file}")
+  ResponseEntity<byte[]> file(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @PathVariable String position,
+      @PathVariable String file,
+      @RequestParam(defaultValue = "false") boolean answer) {
+    return QuestionController.download(
+        service.file(org, p.getName(), paper, position, file, answer));
+  }
+}

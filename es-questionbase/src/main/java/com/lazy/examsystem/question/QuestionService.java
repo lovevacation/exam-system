@@ -656,6 +656,7 @@ public class QuestionService {
             f.difficulty() == null ? null : f.difficulty().name(),
             f.tag() == null ? null : like(encode(f.tag())),
             f.query() == null ? null : like(f.query()),
+            null,
             f.after(),
             f.limit() + 1);
     boolean more = rows.size() > f.limit();

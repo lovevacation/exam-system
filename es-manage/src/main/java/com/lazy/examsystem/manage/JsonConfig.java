@@ -18,6 +18,9 @@ public class JsonConfig {
             .featuresToEnable(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
             .postConfigurer(
                 mapper -> {
+                  mapper
+                      .coercionConfigFor(java.math.BigDecimal.class)
+                      .setCoercion(CoercionInputShape.String, CoercionAction.TryConvert);
                   for (CoercionInputShape shape :
                       new CoercionInputShape[] {
                         CoercionInputShape.Integer,
