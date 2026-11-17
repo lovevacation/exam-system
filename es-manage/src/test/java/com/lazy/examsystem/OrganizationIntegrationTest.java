@@ -1,0 +1,191 @@
+package com.lazy.examsystem;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.lazy.examsystem.common.*;
+import com.lazy.examsystem.manage.OrganizationService;
+import com.lazy.examsystem.persistence.*;
+import com.lazy.examsystem.persistence.Rows.*;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest(
+    properties = {
+      "spring.datasource.url=jdbc:h2:mem:orgtest;DB_CLOSE_DELAY=-1",
+      "exam.bootstrap.login=",
+      "exam.bootstrap.password="
+    })
+@AutoConfigureMockMvc
+class OrganizationIntegrationTest {
+  @Autowired OrganizationService service;
+  @Autowired OrgMapper db;
+  @Autowired PasswordEncoder encoder;
+  @Autowired MockMvc mvc;
+  String platform, admin, org, root, role, member;
+
+  @BeforeEach
+  void init() {
+    platform = UUID.randomUUID().toString();
+    db.insertAccount(
+        new Account(platform, platform, encoder.encode("test-password-123"), true, true));
+    admin = service.createAccount(platform, UUID.randomUUID().toString(), "test-password-123");
+    var o = service.create(platform, "测试机构", admin);
+    org = o.id();
+    root = o.rootNodeId();
+    role = db.roles(org).getFirst().id();
+    member = db.members(org).getFirst().id();
+  }
+
+  @Test
+  void initializationAndRealAuthentication() throws Exception {
+    assertTrue((boolean) service.permissions(org, admin, root, null).get("LEVEL_MANAGE"));
+    mvc.perform(get("/api/organizations/" + org)).andExpect(status().isUnauthorized());
+    mvc.perform(
+            get("/api/organizations/" + org)
+                .with(httpBasic(db.account(admin).loginKey(), "test-password-123")))
+        .andExpect(status().isOk());
+    mvc.perform(
+            post("/api/platform/accounts")
+                .with(httpBasic(db.account(admin).loginKey(), "test-password-123"))
+                .contentType("application/json")
+                .content("{\"login\":\"forbidden\",\"password\":\"test-password-123\"}"))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void finalManagerRemovalRollsBack() {
+    assertThrows(
+        DomainException.class, () -> service.appointment(org, admin, role, role, member, false));
+    assertTrue(service.graph(org).allowed(member, root, Capability.LEVEL_MANAGE));
+    assertThrows(
+        DomainException.class,
+        () -> service.configure(org, admin, role, role, Capability.LEVEL_MANAGE, false));
+    assertTrue(service.graph(org).allowed(member, root, Capability.LEVEL_MANAGE));
+  }
+
+  @Test
+  void peerSuccessionAllowsExit() {
+    String a = service.createAccount(platform, UUID.randomUUID().toString(), "test-password-123");
+    var m = service.addMember(org, admin, role, a, "接任者");
+    service.appointment(org, admin, role, role, m.id(), true);
+    service.appointment(org, admin, role, role, member, false);
+    assertTrue(service.graph(org).allowed(m.id(), root, Capability.LEVEL_MANAGE));
+    assertFalse(service.graph(org).allowed(member, root, Capability.LEVEL_MANAGE));
+  }
+
+  @Test
+  void explicitGrantSurvivesGrantorLoss() {
+    var r = service.addRole(org, admin, role, root, null, "教师");
+    service.configure(org, admin, role, r.id(), Capability.GRADE, true);
+    service.configure(org, admin, role, role, Capability.GRADE, false);
+    assertTrue(service.graph(org).capability(r.id(), Capability.GRADE));
+    assertThrows(
+        DomainException.class,
+        () -> service.configure(org, admin, role, r.id(), Capability.GRADE, false));
+  }
+
+  @Test
+  void liveInheritanceAndLocalOverride() {
+    var parent = service.addRole(org, admin, role, root, null, "教师");
+    service.configure(org, admin, role, parent.id(), Capability.GRADE, true);
+    var n = service.addNode(org, admin, role, root, "一班");
+    var child = service.addRole(org, admin, role, n.id(), parent.id(), "班教师");
+    assertTrue(service.graph(org).capability(child.id(), Capability.GRADE));
+    service.configure(org, admin, role, child.id(), Capability.GRADE, false);
+    assertFalse(service.graph(org).capability(child.id(), Capability.GRADE));
+    service.configure(org, admin, role, child.id(), Capability.GRADE, null);
+    assertTrue(service.graph(org).capability(child.id(), Capability.GRADE));
+    assertFalse(service.graph(org).capability(child.id(), Capability.LEVEL_MANAGE));
+  }
+
+  @Test
+  void ancestorMembershipCannotBypassOverrideButIndependentBranchCan() {
+    var parent = service.addRole(org, admin, role, root, null, "教师");
+    service.configure(org, admin, role, parent.id(), Capability.GRADE, true);
+    var child = service.addRole(org, admin, role, root, parent.id(), "教师子类");
+    service.configure(org, admin, role, child.id(), Capability.GRADE, false);
+    String a = service.createAccount(platform, UUID.randomUUID().toString(), "test-password-123");
+    var m = service.addMember(org, admin, role, a, "老师");
+    service.appointment(org, admin, role, parent.id(), m.id(), true);
+    service.appointment(org, admin, role, child.id(), m.id(), true);
+    assertFalse(service.graph(org).allowed(m.id(), root, Capability.GRADE));
+    var other = service.addRole(org, admin, role, root, null, "独立阅卷");
+    service.configure(org, admin, role, other.id(), Capability.GRADE, true);
+    service.appointment(org, admin, role, other.id(), m.id(), true);
+    assertTrue(service.graph(org).allowed(m.id(), root, Capability.GRADE));
+  }
+
+  @Test
+  void crossOrganizationAndSiblingTargetsRejected() {
+    String other = service.create(platform, "其他机构", admin).id();
+    assertThrows(
+        DomainException.class,
+        () -> service.addNode(other, admin, role, db.nodes(other).getFirst().id(), "非法"));
+    var one = service.addNode(org, admin, role, root, "一班");
+    var two = service.addNode(org, admin, role, root, "二班");
+    var local = service.addRole(org, admin, role, one.id(), null, "班管理");
+    service.configure(org, admin, role, local.id(), Capability.LEVEL_MANAGE, true);
+    service.appointment(org, admin, role, local.id(), member, true);
+    assertThrows(
+        DomainException.class, () -> service.addNode(org, admin, local.id(), two.id(), "越界"));
+  }
+
+  @Test
+  void spaceUnionAndOverride() {
+    String s = service.createSpace(org, admin, role, "题库");
+    var p = service.addRole(org, admin, role, root, null, "资源身份");
+    service.configureSpace(org, admin, role, p.id(), s, 2);
+    var c = service.addRole(org, admin, role, root, p.id(), "细分");
+    service.configureSpace(org, admin, role, c.id(), s, 0);
+    assertEquals(0, service.graph(org).level(c.id(), s));
+    service.configureSpace(org, admin, role, c.id(), s, null);
+    assertEquals(2, service.graph(org).level(c.id(), s));
+  }
+
+  @Test
+  void concurrentResignationsLeaveOneManager() throws Exception {
+    String a = service.createAccount(platform, UUID.randomUUID().toString(), "test-password-123");
+    var m = service.addMember(org, admin, role, a, "接任者");
+    service.appointment(org, admin, role, role, m.id(), true);
+    var gate = new java.util.concurrent.CountDownLatch(1);
+    try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+      var first =
+          pool.submit(
+              () -> {
+                gate.await();
+                try {
+                  service.appointment(org, admin, role, role, member, false);
+                  return true;
+                } catch (DomainException e) {
+                  return false;
+                }
+              });
+      var second =
+          pool.submit(
+              () -> {
+                gate.await();
+                try {
+                  service.appointment(org, a, role, role, m.id(), false);
+                  return true;
+                } catch (DomainException e) {
+                  return false;
+                }
+              });
+      gate.countDown();
+      assertNotEquals(first.get(), second.get());
+    }
+    long remaining =
+        List.of(member, m.id()).stream()
+            .filter(x -> service.graph(org).allowed(x, root, Capability.LEVEL_MANAGE))
+            .count();
+    assertEquals(1, remaining);
+  }
+}

@@ -1,7 +1,7 @@
 .idea
 .vscode
 .claude
-test
+/test/
 target
 src/main/resources/application-dev.yaml
 

@@ -1,0 +1,304 @@
+package com.lazy.examsystem;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.lazy.examsystem.common.*;
+import com.lazy.examsystem.manage.*;
+import com.lazy.examsystem.persistence.*;
+import com.lazy.examsystem.persistence.Rows.*;
+import com.lazy.examsystem.persistence.SpaceRows.*;
+import com.lazy.examsystem.space.SpaceAccess;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest(
+    properties = {
+      "spring.datasource.url=jdbc:h2:mem:spacetest;DB_CLOSE_DELAY=-1",
+      "exam.bootstrap.login=",
+      "exam.bootstrap.password="
+    })
+@AutoConfigureMockMvc
+class SpaceIntegrationTest {
+  @Autowired OrganizationService orgs;
+  @Autowired OrgMapper db;
+  @Autowired SpaceMapper spaces;
+  @Autowired SpaceService service;
+  @Autowired SpaceAccess access;
+  @Autowired JdbcTemplate sql;
+  @Autowired PasswordEncoder encoder;
+  @Autowired MockMvc mvc;
+  String platform, admin, org, root, manager, space, person, personRole;
+
+  @BeforeEach
+  void setup() {
+    platform = UUID.randomUUID().toString();
+    db.insertAccount(
+        new Account(platform, platform, encoder.encode("test-password-123"), true, true));
+    admin = orgs.createAccount(platform, UUID.randomUUID().toString(), "test-password-123");
+    var o = orgs.create(platform, "空间测试", admin);
+    org = o.id();
+    root = o.rootNodeId();
+    manager = db.roles(org).getFirst().id();
+    space = orgs.createSpace(org, admin, manager, "私有资料");
+    person = orgs.createAccount(platform, UUID.randomUUID().toString(), "test-password-123");
+    var member = orgs.addMember(org, admin, manager, person, "读者");
+    var r = orgs.addRole(org, admin, manager, root, null, "普通身份");
+    personRole = r.id();
+    orgs.appointment(org, admin, manager, personRole, member.id(), true);
+  }
+
+  void level(int value) {
+    orgs.configureSpace(org, admin, manager, personRole, space, value);
+  }
+
+  Space change(Status status, boolean publicRead) {
+    Space s = spaces.space(org, space);
+    return service.update(
+        org, admin, space, s.revision(), s.name(), s.description(), status, publicRead);
+  }
+
+  String reference(String targetSpace, String type, String stage) {
+    String resource = UUID.randomUUID().toString(), ref = UUID.randomUUID().toString();
+    sql.update(
+        "INSERT INTO resource(id,org_id,type,stage,available) VALUES(?,?,?,?,TRUE)",
+        resource,
+        org,
+        type,
+        stage);
+    spaces.insertRef(new Ref(ref, org, targetSpace, null, resource));
+    return ref;
+  }
+
+  @Test
+  void privateListFiltersNoAccessAndListsReadable() {
+    assertTrue(service.list(org, person, false, "", 20).items().isEmpty());
+    assertThrows(DomainException.class, () -> service.read(org, person, space, false));
+    level(1);
+    var list = service.list(org, person, false, "", 20);
+    assertEquals(1, list.items().size());
+    assertEquals(1, list.items().getFirst().effectiveLevel());
+  }
+
+  @Test
+  void readerCannotMaintainOrManage() {
+    level(1);
+    assertThrows(
+        DomainException.class, () -> service.createDirectory(org, person, space, null, "拒绝"));
+    assertThrows(
+        DomainException.class,
+        () -> service.update(org, person, space, 0, "越权", "", Status.ACTIVE, false));
+    assertThrows(DomainException.class, () -> service.grants(org, person, space));
+  }
+
+  @Test
+  void maintainerCanClassifyButCannotChangeSpace() {
+    level(2);
+    var d = service.createDirectory(org, person, space, null, "资料");
+    assertEquals("重命名", service.renameDirectory(org, person, space, d.id(), 0, "重命名").name());
+    assertThrows(
+        DomainException.class,
+        () -> service.update(org, person, space, 0, "越权", "", Status.ACTIVE, true));
+    service.deleteDirectory(org, person, space, d.id(), 1);
+    assertTrue(service.directories(org, person, space, false, 20, 0).isEmpty());
+  }
+
+  @Test
+  void spaceManagementDoesNotGrantPersonnelManagement() {
+    level(3);
+    assertFalse((boolean) orgs.permissions(org, person, root, space).get("LEVEL_MANAGE"));
+    service.update(org, person, space, 0, "有权修改", "说明", Status.ACTIVE, false);
+    assertThrows(
+        DomainException.class,
+        () -> orgs.configureSpace(org, person, personRole, personRole, space, 1));
+    assertFalse(service.grants(org, person, space).isEmpty());
+  }
+
+  @Test
+  void anonymousPublicReadDoesNotGrantWritesAndCanBeWithdrawn() throws Exception {
+    mvc.perform(get("/api/public/organizations/" + org + "/spaces/" + space))
+        .andExpect(status().isNotFound());
+    change(Status.ACTIVE, true);
+    mvc.perform(get("/api/public/organizations/" + org + "/spaces/" + space))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.effectiveLevel").value(1));
+    mvc.perform(get("/api/public/organizations/" + org + "/spaces/" + space + "/directories"))
+        .andExpect(status().isOk());
+    mvc.perform(
+            post("/api/organizations/" + org + "/spaces/" + space + "/directories")
+                .contentType("application/json")
+                .content("{\"name\":\"攻击\"}"))
+        .andExpect(status().isUnauthorized());
+    mvc.perform(get("/api/public/organizations/" + org + "/spaces/" + space + "/grants"))
+        .andExpect(status().isUnauthorized());
+    assertEquals(1, service.read(org, person, space, false).effectiveLevel());
+    assertThrows(
+        DomainException.class, () -> service.createDirectory(org, person, space, null, "公开不授维护"));
+    change(Status.ACTIVE, false);
+    mvc.perform(get("/api/public/organizations/" + org + "/spaces/" + space))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void disabledSpaceStopsContentButManagerCanRecover() {
+    level(2);
+    change(Status.DISABLED, true);
+    assertEquals(0, orgs.permissions(org, person, root, space).get("spaceLevel"));
+    assertThrows(
+        DomainException.class, () -> service.directories(org, person, space, false, 20, 0));
+    assertThrows(DomainException.class, () -> service.read(org, null, space, true));
+    assertEquals(0, service.read(org, admin, space, false).effectiveLevel());
+    assertThrows(
+        DomainException.class, () -> service.createDirectory(org, admin, space, null, "停用禁止写入"));
+    change(Status.ACTIVE, false);
+    assertEquals(2, service.read(org, person, space, false).effectiveLevel());
+  }
+
+  @Test
+  void staleSpaceRevisionDoesNotOverwriteOrAddAudit() {
+    service.update(org, admin, space, 0, "新名称", "说明", Status.ACTIVE, false);
+    int events = db.audits(org).size();
+    assertThrows(
+        DomainException.class,
+        () -> service.update(org, admin, space, 0, "旧页面", "", Status.ACTIVE, true));
+    assertEquals("新名称", spaces.space(org, space).name());
+    assertEquals(events, db.audits(org).size());
+  }
+
+  @Test
+  void directoryCannotCrossSpaceAndNonEmptyParentCannotBeDeleted() {
+    String other = orgs.createSpace(org, admin, manager, "另一个空间");
+    var parent = service.createDirectory(org, admin, space, null, "父目录");
+    assertThrows(
+        DomainException.class,
+        () -> service.createDirectory(org, admin, other, parent.id(), "非法子目录"));
+    var child = service.createDirectory(org, admin, space, parent.id(), "子目录");
+    assertThrows(
+        DomainException.class, () -> service.deleteDirectory(org, admin, space, parent.id(), 0));
+    assertThrows(DomainException.class, () -> service.delete(org, admin, space, 0));
+    service.deleteDirectory(org, admin, space, child.id(), 0);
+    service.deleteDirectory(org, admin, space, parent.id(), 0);
+    service.delete(org, admin, space, 0);
+    assertThrows(DomainException.class, () -> service.read(org, admin, space, false));
+  }
+
+  @Test
+  void sharingNeedsSourceManageAndTargetMaintainThenRemovalKeepsResource() {
+    String target = orgs.createSpace(org, admin, manager, "目标");
+    String source = reference(space, "QUESTION", "SPACE");
+    level(1);
+    orgs.configureSpace(org, admin, manager, personRole, target, 2);
+    assertThrows(DomainException.class, () -> service.attach(org, person, target, source, null));
+    level(3);
+    orgs.configureSpace(org, admin, manager, personRole, target, 1);
+    assertThrows(DomainException.class, () -> service.attach(org, person, target, source, null));
+    orgs.configureSpace(org, admin, manager, personRole, target, 2);
+    Ref added = service.attach(org, person, target, source, null);
+    assertEquals(spaces.ref(org, source).resourceId(), added.resourceId());
+    assertThrows(DomainException.class, () -> service.attach(org, person, target, source, null));
+    service.removeRef(org, person, target, added.id());
+    assertNotNull(spaces.resource(org, added.resourceId()));
+    assertNotNull(spaces.ref(org, source));
+  }
+
+  @Test
+  void businessHeldUnavailableAndForgedReferencesAreRejected() {
+    level(3);
+    String running = reference(space, "QUESTION", "BUSINESS"),
+        available = reference(space, "QUESTION", "SPACE");
+    assertThrows(
+        DomainException.class, () -> access.requireReference(org, person, space, running, 1));
+    String target = orgs.createSpace(org, admin, manager, "目标");
+    assertThrows(
+        DomainException.class, () -> access.requireReference(org, admin, target, available, 1));
+    sql.update(
+        "UPDATE resource SET available=FALSE WHERE id=?", spaces.ref(org, available).resourceId());
+    assertThrows(
+        DomainException.class, () -> access.requireReference(org, person, space, available, 1));
+    assertTrue(service.refs(org, person, space, false, 20, 0).isEmpty());
+  }
+
+  @Test
+  void privateResultsCannotBePublishedOrShared() {
+    String r = reference(space, "RESULT", "SPACE");
+    assertThrows(DomainException.class, () -> change(Status.ACTIVE, true));
+    String target = orgs.createSpace(org, admin, manager, "目标");
+    assertThrows(DomainException.class, () -> service.attach(org, admin, target, r, null));
+    assertFalse(spaces.space(org, space).publicRead());
+    assertThrows(DomainException.class, () -> service.delete(org, admin, space, 0));
+  }
+
+  @Test
+  void crossOrganizationReferencesAreNotResolved() {
+    String source = reference(space, "PAPER", "SPACE");
+    String other = orgs.create(platform, "其他机构", admin).id();
+    String otherRole = db.roles(other).getFirst().id();
+    String otherSpace = orgs.createSpace(other, admin, otherRole, "其他空间");
+    assertThrows(
+        DomainException.class, () -> service.attach(other, admin, otherSpace, source, null));
+    assertThrows(
+        DomainException.class, () -> access.requireReference(other, admin, otherSpace, source, 1));
+  }
+
+  @Test
+  void creatorHasNoPermanentBypassAfterLosingSpaceAccess() {
+    level(3);
+    orgs.configureSpace(org, admin, manager, manager, space, 0);
+    assertThrows(DomainException.class, () -> service.read(org, admin, space, false));
+    assertThrows(
+        DomainException.class,
+        () -> service.update(org, admin, space, 0, "无权修改", "", Status.ACTIVE, false));
+    assertEquals(3, service.read(org, person, space, false).effectiveLevel());
+  }
+
+  @Test
+  void paginationAndHttpValidation() throws Exception {
+    level(1);
+    var page = service.list(org, person, false, "", 1);
+    assertEquals(1, page.items().size());
+    assertNotNull(page.nextCursor());
+    assertTrue(service.list(org, person, false, page.nextCursor(), 1).items().isEmpty());
+    assertThrows(DomainException.class, () -> service.list(org, person, false, "", 1000));
+    mvc.perform(
+            put("/api/organizations/" + org + "/spaces/" + space)
+                .with(httpBasic(db.account(admin).loginKey(), "test-password-123"))
+                .contentType("application/json")
+                .content(
+                    "{\"name\":\"缺版本\",\"description\":\"\",\"status\":\"ACTIVE\",\"publicRead\":false}"))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void inheritedAndIndependentBranchesUseTheSameGate() {
+    level(2);
+    var child = orgs.addRole(org, admin, manager, root, personRole, "细分身份");
+    orgs.configureSpace(org, admin, manager, child.id(), space, 0);
+    String member = orgs.member(org, person).id();
+    orgs.appointment(org, admin, manager, child.id(), member, true);
+    assertThrows(DomainException.class, () -> service.read(org, person, space, false));
+    var independent = orgs.addRole(org, admin, manager, root, null, "另一分支");
+    orgs.configureSpace(org, admin, manager, independent.id(), space, 1);
+    orgs.appointment(org, admin, manager, independent.id(), member, true);
+    assertEquals(1, service.read(org, person, space, false).effectiveLevel());
+    orgs.appointment(org, admin, manager, independent.id(), member, false);
+    orgs.configureSpace(org, admin, manager, child.id(), space, null);
+    assertEquals(2, service.read(org, person, space, false).effectiveLevel());
+    level(1);
+    assertEquals(1, service.read(org, person, space, false).effectiveLevel());
+  }
+
+  @Test
+  void maximumDescriptionUpdatesDoNotOverflowAudit() {
+    service.update(org, admin, space, 0, "资料", "甲".repeat(2000), Status.ACTIVE, false);
+    service.update(org, admin, space, 1, "资料", "乙".repeat(2000), Status.ACTIVE, false);
+    assertEquals("乙".repeat(2000), spaces.space(org, space).description());
+  }
+}
