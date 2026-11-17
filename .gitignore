@@ -4,3 +4,7 @@
 test
 target
 src/main/resources/application-dev.yaml
+
+# Local runtime database and credentials
+data/
+.env

@@ -1,0 +1,87 @@
+package com.lazy.examsystem.persistence;
+
+import com.lazy.examsystem.persistence.SpaceRows.*;
+import java.util.List;
+import org.apache.ibatis.annotations.*;
+
+@Mapper
+public interface SpaceMapper {
+  @Select("SELECT * FROM space WHERE org_id=#{org} AND id=#{id}")
+  Space space(String org, String id);
+
+  @Select("SELECT * FROM space WHERE org_id=#{org} AND id>#{after} ORDER BY id LIMIT #{limit}")
+  List<Space> page(String org, String after, int limit);
+
+  @Update(
+      "UPDATE space SET"
+          + " name=#{name},description=#{description},status=#{status},public_read=#{publicRead},revision=revision+1"
+          + " WHERE org_id=#{orgId} AND id=#{id} AND revision=#{revision}")
+  int update(Space space);
+
+  @Select(
+      "SELECT * FROM space_directory WHERE org_id=#{org} AND space_id=#{space} ORDER BY id LIMIT"
+          + " #{limit} OFFSET #{offset}")
+  List<Directory> directories(String org, String space, int limit, int offset);
+
+  @Select("SELECT * FROM space_directory WHERE org_id=#{org} AND space_id=#{space} AND id=#{id}")
+  Directory directory(String org, String space, String id);
+
+  @Insert(
+      "INSERT INTO space_directory(id,org_id,space_id,parent_id,name)"
+          + " VALUES(#{id},#{orgId},#{spaceId},#{parentId},#{name})")
+  void insertDirectory(Directory d);
+
+  @Update(
+      "UPDATE space_directory SET name=#{name},revision=revision+1 WHERE org_id=#{orgId} AND"
+          + " space_id=#{spaceId} AND id=#{id} AND revision=#{revision}")
+  int rename(Directory d);
+
+  @Select(
+      "SELECT COUNT(*) FROM space_directory WHERE org_id=#{org} AND space_id=#{space} AND"
+          + " parent_id=#{id}")
+  int childCount(String org, String space, String id);
+
+  @Delete("DELETE FROM space_directory WHERE org_id=#{org} AND space_id=#{space} AND id=#{id}")
+  void deleteDirectory(String org, String space, String id);
+
+  @Select("SELECT * FROM resource_ref WHERE org_id=#{org} AND id=#{id}")
+  Ref ref(String org, String id);
+
+  @Select("SELECT * FROM resource WHERE org_id=#{org} AND id=#{id}")
+  Resource resource(String org, String id);
+
+  @Select(
+      "SELECT f.id,f.directory_id,f.resource_id,r.type FROM resource_ref f JOIN resource r ON"
+          + " r.org_id=f.org_id AND r.id=f.resource_id WHERE f.org_id=#{org} AND"
+          + " f.space_id=#{space} AND r.stage='SPACE' AND r.available=TRUE ORDER BY f.id LIMIT"
+          + " #{limit} OFFSET #{offset}")
+  List<RefView> refs(String org, String space, int limit, int offset);
+
+  @Select("SELECT COUNT(*) FROM resource_ref WHERE org_id=#{org} AND space_id=#{space}")
+  int refCount(String org, String space);
+
+  @Select(
+      "SELECT COUNT(*) FROM resource_ref WHERE org_id=#{org} AND space_id=#{space} AND"
+          + " directory_id=#{directory}")
+  int directoryRefCount(String org, String space, String directory);
+
+  @Select(
+      "SELECT COUNT(*) FROM resource_ref f JOIN resource r ON r.org_id=f.org_id AND"
+          + " r.id=f.resource_id WHERE f.org_id=#{org} AND f.space_id=#{space} AND r.type IN"
+          + " ('ATTEMPT','RESULT')")
+  int privateCount(String org, String space);
+
+  @Select(
+      "<script>SELECT COUNT(*) FROM resource_ref WHERE org_id=#{org} AND space_id=#{space} AND"
+          + " resource_id=#{resource}<choose><when test='directory == null'> AND directory_id IS"
+          + " NULL</when><otherwise> AND directory_id=#{directory}</otherwise></choose></script>")
+  int duplicate(String org, String space, String resource, String directory);
+
+  @Insert(
+      "INSERT INTO resource_ref(id,org_id,space_id,directory_id,resource_id)"
+          + " VALUES(#{id},#{orgId},#{spaceId},#{directoryId},#{resourceId})")
+  void insertRef(Ref ref);
+
+  @Delete("DELETE FROM resource_ref WHERE org_id=#{org} AND space_id=#{space} AND id=#{ref}")
+  int deleteRef(String org, String space, String ref);
+}
