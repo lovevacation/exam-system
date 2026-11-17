@@ -18,7 +18,8 @@ public final class PaperRows {
       String generationJson,
       BigDecimal maxScore,
       LocalDateTime createdAt,
-      LocalDateTime updatedAt) {}
+      LocalDateTime updatedAt,
+      String latestSnapshotId) {}
 
   public record Summary(
       String id,

@@ -47,6 +47,9 @@ public interface PaperMapper {
           + " WHERE org_id=#{org} AND id=#{id} AND revision=#{revision}")
   int transfer(String org, String id, long revision, String member);
 
+  @Update("UPDATE paper SET latest_snapshot_id=#{snapshot} WHERE org_id=#{org} AND id=#{id}")
+  void latestSnapshot(String org, String id, String snapshot);
+
   @Update("UPDATE resource SET available=FALSE WHERE org_id=#{org} AND id=#{id}")
   void unavailable(String org, String id);
 

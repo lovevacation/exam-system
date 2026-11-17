@@ -31,6 +31,8 @@ public class PaperService {
   private final QuestionMapper questions;
   private final SpaceAccess access;
   private final ObjectMapper json;
+  private final PaperSnapshotStore snapshots;
+  private final QuestionService questionService;
   private final SecureRandom seeds = new SecureRandom();
 
   @Value("${exam.papers.max-candidates:1000}")
@@ -48,12 +50,16 @@ public class PaperService {
       PaperMapper db,
       QuestionMapper questions,
       SpaceAccess access,
-      ObjectMapper json) {
+      ObjectMapper json,
+      PaperSnapshotStore snapshots,
+      QuestionService questionService) {
     this.orgs = orgs;
     this.spaces = spaces;
     this.db = db;
     this.questions = questions;
     this.access = access;
+    this.snapshots = snapshots;
+    this.questionService = questionService;
     this.json = json.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
   }
 
@@ -70,7 +76,8 @@ public class PaperService {
       Structure structure,
       Map<String, Selection> selections,
       List<ItemView> items,
-      Generation lastGeneration) {}
+      Generation lastGeneration,
+      String latestSnapshotId) {}
 
   public record Page<T>(List<T> items, String nextCursor) {}
 
@@ -247,13 +254,17 @@ public class PaperService {
     Map<String, Selection> picks = selections(p);
     Structure structure = structure(p);
     List<ItemView> items = new ArrayList<>();
+    Map<String, PaperSnapshotStore.Saved> saved = new HashMap<>();
     for (Position position : PaperRules.positions(structure)) {
       Selection selected = picks.get(position.key());
       if (selected == null) continue;
       try {
-        Loaded q = load(org, actor, selected.spaceId(), selected.refId(), selected.versionId());
-        require(q.head().id().equals(selected.questionId()), 404, "题目关联失效");
-        items.add(new ItemView(position.key(), selected, q.content(), null));
+        items.add(
+            new ItemView(
+                position.key(),
+                selected,
+                workingBody(org, actor, p, position.key(), selected, saved),
+                null));
       } catch (DomainException e) {
         if (e.status() != 403 && e.status() != 404 && e.status() != 409) throw e;
         items.add(new ItemView(position.key(), selected, null, "SOURCE_UNAVAILABLE"));
@@ -269,7 +280,36 @@ public class PaperService {
         structure,
         Map.copyOf(picks),
         List.copyOf(items),
-        p.generationJson() == null ? null : decode(p.generationJson(), Generation.class));
+        p.generationJson() == null ? null : decode(p.generationJson(), Generation.class),
+        p.latestSnapshotId());
+  }
+
+  private PaperSnapshotStore.Saved bound(
+      String org,
+      Paper p,
+      String position,
+      Selection selection,
+      Map<String, PaperSnapshotStore.Saved> cache) {
+    var saved =
+        cache.computeIfAbsent(selection.contentSnapshotId(), id -> snapshots.load(org, p.id(), id));
+    snapshots.boundItem(saved, position, selection);
+    return saved;
+  }
+
+  private PublicContent workingBody(
+      String org,
+      String actor,
+      Paper p,
+      String position,
+      Selection selection,
+      Map<String, PaperSnapshotStore.Saved> cache) {
+    if (selection.contentSnapshotId() != null)
+      return snapshots
+          .boundItem(bound(org, p, position, selection, cache), position, selection)
+          .content();
+    Loaded q = load(org, actor, selection.spaceId(), selection.refId(), selection.versionId());
+    require(q.head().id().equals(selection.questionId()), 404, "题目关联失效");
+    return q.content();
   }
 
   private List<Source> sources(Structure structure, Group group) {
@@ -403,7 +443,8 @@ public class PaperService {
             s.origin(),
             locked,
             s.sourceWeight(),
-            s.gradingPoints()));
+            s.gradingPoints(),
+            s.contentSnapshotId()));
     write(p, p.title(), "DRAFT", structure(p), selected, null);
     audit(org, actor, "LOCK_PAPER_ITEM", paper, "position=" + position + "; locked=" + locked);
     return view(org, actor, db.paper(org, paper));
@@ -421,16 +462,20 @@ public class PaperService {
   }
 
   private Map<String, Map<String, BigDecimal>> validateFixed(
-      String org, String actor, List<Position> positions, Map<String, Selection> fixed) {
+      String org, String actor, Paper p, List<Position> positions, Map<String, Selection> fixed) {
     Map<String, Map<String, BigDecimal>> out = new HashMap<>();
     Set<String> unique = new HashSet<>();
+    Map<String, PaperSnapshotStore.Saved> cache = new HashMap<>();
     for (Position pos : positions) {
       Selection s = fixed.get(pos.key());
       if (s == null) continue;
       require(unique.add(s.questionId()), 409, "试卷中有重复逻辑题");
-      Loaded q = load(org, actor, s.spaceId(), s.refId(), s.versionId());
-      require(q.head().id().equals(s.questionId()), 409, "题目关联不符");
-      var points = compatible(pos.group(), q);
+      PublicContent content = workingBody(org, actor, p, pos.key(), s, cache);
+      require(
+          PaperRules.matches(pos.group(), content.type(), content.tags(), content.difficulty()),
+          400,
+          "题位内容不符合结构");
+      var points = PaperRules.grading(pos.group(), content);
       require(points.equals(s.gradingPoints()), 409, "计分配置已变化，需要重新选题");
       out.put(pos.key(), points);
     }
@@ -443,7 +488,7 @@ public class PaperService {
     List<Position> positions = PaperRules.positions(structure);
     Map<String, Selection> fixed = selections(p);
     if (mode == FillMode.REPLACE_UNLOCKED) fixed.entrySet().removeIf(e -> !e.getValue().locked());
-    validateFixed(org, actor, positions, fixed);
+    validateFixed(org, actor, p, positions, fixed);
     Set<String> used = new HashSet<>();
     fixed.values().forEach(s -> used.add(s.questionId()));
     Map<String, Map<String, Candidate>> edges = new TreeMap<>();
@@ -656,32 +701,176 @@ public class PaperService {
     return view(org, actor, db.paper(org, paper));
   }
 
+  private View saveSnapshot(
+      String org,
+      String actor,
+      Paper p,
+      String title,
+      Structure structure,
+      Map<String, Selection> selected,
+      Map<String, QuestionContent> supplied,
+      String submissionHash) {
+    var snapshot =
+        snapshots.capture(org, actor, p, title, structure, selected, supplied, submissionHash);
+    var body = snapshots.body(snapshot);
+    write(
+        p,
+        title,
+        "COMPLETED",
+        structure,
+        body.selections(),
+        p.generationJson() == null ? null : decode(p.generationJson(), Generation.class));
+    db.latestSnapshot(org, p.id(), snapshot.id());
+    audit(
+        org,
+        actor,
+        "SAVE_PAPER_SNAPSHOT",
+        snapshot.id(),
+        "paper="
+            + p.id()
+            + "; snapshotNo="
+            + snapshot.snapshotNo()
+            + "; fromRevision="
+            + p.revision());
+    return view(org, actor, db.paper(org, p.id()));
+  }
+
+  @Transactional(readOnly = true)
+  public PaperSnapshotModel.EditorDraft snapshotDraft(String org, String actor, String paper) {
+    Paper p = owned(org, actor, paper);
+    List<PaperSnapshotModel.SubmittedItem> items = new ArrayList<>();
+    Map<String, PaperSnapshotStore.Saved> cache = new HashMap<>();
+    Map<String, Selection> selected = selections(p);
+    for (Position position : PaperRules.positions(structure(p))) {
+      Selection s = selected.get(position.key());
+      if (s == null) continue;
+      QuestionContent content;
+      if (s.contentSnapshotId() != null)
+        content = snapshots.content(bound(org, p, position.key(), s, cache), position.key());
+      else {
+        Loaded q = load(org, actor, s.spaceId(), s.refId(), s.versionId());
+        require(q.head().id().equals(s.questionId()), 404, "题目关联失效");
+        var v = questions.version(org, s.questionId(), s.versionId());
+        content = QuestionContent.combine(q.content(), decode(v.answersJson(), Answers.class));
+      }
+      items.add(
+          new PaperSnapshotModel.SubmittedItem(
+              position.key(), s.questionId(), s.versionId(), s.spaceId(), s.refId(), content));
+    }
+    var submission = new PaperSnapshotModel.Submission(p.title(), structure(p), items);
+    snapshots.submissionHash(submission);
+    return new PaperSnapshotModel.EditorDraft(p.revision(), submission);
+  }
+
   public View complete(String org, String actor, String paper, long revision) {
     lock(org);
     Paper p = owned(org, actor, paper);
-    if (p.state().equals("COMPLETED") && p.revision() == revision + 1) return view(org, actor, p);
+    if (p.state().equals("COMPLETED")
+        && p.revision() == revision + 1
+        && p.latestSnapshotId() != null) return view(org, actor, p);
     require(p.state().equals("DRAFT") && p.revision() == revision, 409, "试卷状态或修订已变化");
-    Structure structure = structure(p);
-    List<Position> positions = PaperRules.positions(structure);
-    Map<String, Selection> selected = selections(p);
-    require(
-        !positions.isEmpty()
-            && selected
-                .keySet()
-                .equals(new HashSet<>(positions.stream().map(Position::key).toList()))
-            && PaperRules.total(positions).signum() > 0,
-        422,
-        "完成前须填满所有题位且总分大于0");
-    validateFixed(org, actor, positions, selected);
-    write(
-        p,
-        p.title(),
-        "COMPLETED",
-        structure,
-        selected,
-        p.generationJson() == null ? null : decode(p.generationJson(), Generation.class));
-    audit(org, actor, "COMPLETE_PAPER", paper, "revision=" + revision);
-    return view(org, actor, db.paper(org, paper));
+    return saveSnapshot(org, actor, p, p.title(), structure(p), selections(p), null, "FRAMEWORK");
+  }
+
+  public PaperSnapshotModel.View submitSnapshot(
+      String org,
+      String actor,
+      String paper,
+      long revision,
+      PaperSnapshotModel.Submission submission) {
+    lock(org);
+    Paper p = owned(org, actor, paper);
+    require(submission != null, 400, "整卷数据必填");
+    String hash = snapshots.submissionHash(submission);
+    if (p.state().equals("COMPLETED")
+        && p.revision() == revision + 1
+        && p.latestSnapshotId() != null) {
+      var existing = snapshots.get(org, paper, p.latestSnapshotId());
+      require(existing.submissionHash().equals(hash), 409, "同一修订的提交内容与已保存快照不同");
+      return snapshots.view(existing);
+    }
+    require(p.state().equals("DRAFT") && p.revision() == revision, 409, "试卷状态或修订已变化");
+    title(submission.title());
+    PaperRules.positions(submission.structure());
+    require(submission.items() != null && submission.items().size() <= 200, 400, "整卷题项缺失或过多");
+    Map<String, Selection> selected = new LinkedHashMap<>();
+    Map<String, QuestionContent> contents = new LinkedHashMap<>();
+    Map<String, Selection> previous = selections(p);
+    for (var item : submission.items()) {
+      require(
+          item != null
+              && item.position() != null
+              && item.questionId() != null
+              && item.versionId() != null
+              && item.spaceId() != null
+              && item.refId() != null
+              && item.content() != null,
+          400,
+          "题项须同时提供来源和真实内容");
+      Selection fresh =
+          new Selection(
+              item.questionId(),
+              item.versionId(),
+              item.spaceId(),
+              item.refId(),
+              Origin.MANUAL,
+              true,
+              null,
+              Map.of());
+      Selection old = previous.get(item.position());
+      if (PaperSnapshotStore.sameSource(old, fresh)) fresh = old;
+      require(selected.putIfAbsent(item.position(), fresh) == null, 400, "提交题位重复");
+      contents.put(item.position(), item.content());
+    }
+    saveSnapshot(
+        org, actor, p, submission.title(), submission.structure(), selected, contents, hash);
+    return snapshots.view(snapshots.get(org, paper, db.paper(org, paper).latestSnapshotId()));
+  }
+
+  @Transactional(readOnly = true)
+  public List<PaperSnapshotModel.Info> snapshotList(
+      String org, String actor, String paper, int after, int limit) {
+    owned(org, actor, paper);
+    return snapshots.list(org, paper, after, limit);
+  }
+
+  @Transactional(readOnly = true)
+  public PaperSnapshotModel.View snapshot(String org, String actor, String paper, String snapshot) {
+    owned(org, actor, paper);
+    return snapshots.view(snapshots.get(org, paper, snapshot));
+  }
+
+  @Transactional(readOnly = true)
+  public QuestionContent snapshotAnswer(
+      String org, String actor, String paper, String snapshot, String position) {
+    owned(org, actor, paper);
+    return snapshots.content(snapshots.load(org, paper, snapshot), position);
+  }
+
+  @Transactional(readOnly = true)
+  public Attachment snapshotFile(
+      String org,
+      String actor,
+      String paper,
+      String snapshot,
+      String position,
+      String file,
+      boolean answer) {
+    owned(org, actor, paper);
+    return snapshots.file(snapshots.get(org, paper, snapshot), position, file, answer);
+  }
+
+  @Transactional(readOnly = true)
+  public QuestionService.VersionView source(
+      String org, String actor, String paper, String snapshot, String position) {
+    Paper p = owned(org, actor, paper);
+    Selection selection =
+        snapshot == null
+            ? selections(p).get(position)
+            : snapshots.body(snapshots.get(org, paper, snapshot)).selections().get(position);
+    require(selection != null, 404, "题位不存在");
+    return questionService.read(
+        org, actor, selection.spaceId(), selection.refId(), selection.versionId(), false);
   }
 
   public View reopen(String org, String actor, String paper, long revision) {
@@ -735,6 +924,10 @@ public class PaperService {
     position(p, position);
     Selection s = selections(p).get(position);
     require(s != null, 404, "题位未选题");
+    if (s.contentSnapshotId() != null) {
+      var saved = bound(org, p, position, s, new HashMap<>());
+      return snapshots.content(saved, position);
+    }
     Loaded q = load(org, actor, s.spaceId(), s.refId(), s.versionId());
     require(q.head().id().equals(s.questionId()), 404, "题目关联失效");
     var v = questions.version(org, s.questionId(), s.versionId());
@@ -748,6 +941,10 @@ public class PaperService {
     position(p, position);
     Selection s = selections(p).get(position);
     require(s != null, 404, "题位未选题");
+    if (s.contentSnapshotId() != null) {
+      var saved = bound(org, p, position, s, new HashMap<>());
+      return snapshots.file(saved.row(), position, file, answer);
+    }
     Loaded q = load(org, actor, s.spaceId(), s.refId(), s.versionId());
     require(q.head().id().equals(s.questionId()), 404, "题目关联失效");
     require(

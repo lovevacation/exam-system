@@ -136,7 +136,11 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
             assert filled['selections']['single:1']['questionId'] == completed['questionId']
             assert filled['selections']['single:1']['locked'] is True
             assert filled['selections']['single:2']['questionId'] == second_question['questionId']
-            request(paper_url + '/complete', 'org-admin', admin_password, {'revision': 3})
+            editor = request(paper_url + '/snapshot-draft', 'org-admin', admin_password)
+            assert editor['revision'] == 3
+            saved_snapshot = request(paper_url + '/snapshots', 'org-admin', admin_password, editor)
+            assert saved_snapshot['snapshotNo'] == 1
+            assert saved_snapshot['body']['items'][0]['content']['title'] == 'Persistent question'
             original = request('/organizations/' + org['id'], 'org-admin', admin_password)
             stop(process)
             process = None
@@ -175,14 +179,22 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
             restored_paper = request(paper_url, 'org-admin', admin_password)
             assert restored_paper['state'] == 'COMPLETED'
             assert restored_paper['revision'] == 4 and restored_paper['maxScore'] == 5.0
-            assert restored_paper['selections'] == filled['selections']
+            assert restored_paper['latestSnapshotId'] == saved_snapshot['id']
+            for position, selection in filled['selections'].items():
+                restored_selection = dict(restored_paper['selections'][position])
+                assert restored_selection.pop('contentSnapshotId') == saved_snapshot['id']
+                original_selection = dict(selection)
+                original_selection.pop('contentSnapshotId', None)
+                assert restored_selection == original_selection
+            restored_snapshot = request(paper_url + '/snapshots/' + saved_snapshot['id'], 'org-admin', admin_password)
+            assert restored_snapshot == saved_snapshot
             reference_answer = request(paper_url + '/items/single:1/reference-answer', 'org-admin', admin_password)
             assert reference_answer['solution']['optionId'] == 'a'
             file_request = urllib.request.Request(url + paper_url + '/items/single:1/attachments/' + attachment['id'],
                            headers={'Authorization': 'Basic ' + base64.b64encode(f'org-admin:{admin_password}'.encode()).decode()})
             with urllib.request.urlopen(file_request, timeout=5) as response:
                 assert response.read() == png
-            print('PASS: HTTP organization/space/membership/question/attachments/paper, manual locks, random fill, completion and restart persistence')
+            print('PASS: HTTP organization/space/membership/question/attachments/paper, manual locks, random fill, whole-paper snapshot submission and restart persistence')
         except Exception:
             log.flush()
             log.seek(0)

@@ -47,7 +47,21 @@ public final class PaperModel {
       Origin origin,
       boolean locked,
       BigDecimal sourceWeight,
-      Map<String, BigDecimal> gradingPoints) {}
+      Map<String, BigDecimal> gradingPoints,
+      String contentSnapshotId) {
+    public Selection(
+        String questionId,
+        String versionId,
+        String spaceId,
+        String refId,
+        Origin origin,
+        boolean locked,
+        BigDecimal sourceWeight,
+        Map<String, BigDecimal> gradingPoints) {
+      this(
+          questionId, versionId, spaceId, refId, origin, locked, sourceWeight, gradingPoints, null);
+    }
+  }
 
   public record Candidate(
       String questionId,

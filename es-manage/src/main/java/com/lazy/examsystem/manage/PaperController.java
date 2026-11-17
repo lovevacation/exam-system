@@ -142,6 +142,85 @@ public class PaperController {
         org, p.getName(), paper, in.revision(), in.mode(), in.seed(), in.expectedPoolDigest());
   }
 
+  public record SnapshotSubmit(
+      @NotNull @Min(0) Long revision, @NotNull PaperSnapshotModel.Submission snapshot) {}
+
+  @GetMapping("/{paper}/snapshot-draft")
+  PaperSnapshotModel.EditorDraft snapshotDraft(
+      Principal p, @PathVariable String org, @PathVariable String paper) {
+    return service.snapshotDraft(org, p.getName(), paper);
+  }
+
+  @PostMapping("/{paper}/snapshots")
+  PaperSnapshotModel.View snapshotSubmit(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @Valid @RequestBody SnapshotSubmit in) {
+    return service.submitSnapshot(org, p.getName(), paper, in.revision(), in.snapshot());
+  }
+
+  @GetMapping("/{paper}/snapshots")
+  java.util.List<PaperSnapshotModel.Info> snapshots(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @RequestParam(defaultValue = "0") int after,
+      @RequestParam(defaultValue = "20") int limit) {
+    return service.snapshotList(org, p.getName(), paper, after, limit);
+  }
+
+  @GetMapping("/{paper}/snapshots/{snapshot}")
+  PaperSnapshotModel.View snapshot(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @PathVariable String snapshot) {
+    return service.snapshot(org, p.getName(), paper, snapshot);
+  }
+
+  @GetMapping("/{paper}/snapshots/{snapshot}/items/{position}/reference-answer")
+  QuestionContent snapshotAnswer(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @PathVariable String snapshot,
+      @PathVariable String position) {
+    return service.snapshotAnswer(org, p.getName(), paper, snapshot, position);
+  }
+
+  @GetMapping("/{paper}/snapshots/{snapshot}/items/{position}/attachments/{file}")
+  ResponseEntity<byte[]> snapshotFile(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @PathVariable String snapshot,
+      @PathVariable String position,
+      @PathVariable String file,
+      @RequestParam(defaultValue = "false") boolean answer) {
+    return QuestionController.download(
+        service.snapshotFile(org, p.getName(), paper, snapshot, position, file, answer));
+  }
+
+  @GetMapping("/{paper}/items/{position}/source")
+  com.lazy.examsystem.question.QuestionService.VersionView source(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @PathVariable String position) {
+    return service.source(org, p.getName(), paper, null, position);
+  }
+
+  @GetMapping("/{paper}/snapshots/{snapshot}/items/{position}/source")
+  com.lazy.examsystem.question.QuestionService.VersionView snapshotSource(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @PathVariable String snapshot,
+      @PathVariable String position) {
+    return service.source(org, p.getName(), paper, snapshot, position);
+  }
+
   @PostMapping("/{paper}/complete")
   View complete(
       Principal p,

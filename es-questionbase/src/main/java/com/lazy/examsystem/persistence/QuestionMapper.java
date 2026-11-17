@@ -190,7 +190,8 @@ public interface QuestionMapper {
   @Select(
       "SELECT (SELECT COUNT(*) FROM draft_attachment WHERE org_id=#{org} AND"
           + " attachment_id=#{file})+(SELECT COUNT(*) FROM version_attachment WHERE org_id=#{org}"
-          + " AND attachment_id=#{file})")
+          + " AND attachment_id=#{file})+(SELECT COUNT(*) FROM resource_attachment WHERE"
+          + " org_id=#{org} AND attachment_id=#{file})")
   int fileHolds(String org, String file);
 
   @Update("UPDATE question_attachment SET file_data=NULL WHERE org_id=#{org} AND id=#{file}")
