@@ -27,6 +27,7 @@ public class AttemptService {
   private final PaperSnapshotStore snapshots;
   private final ObjectMapper json;
   private final Clock clock;
+  private final ResultStore results;
 
   @Value("${exam.attempts.max-answer-bytes:1048576}")
   private int maxBytes;
@@ -38,8 +39,10 @@ public class AttemptService {
       SpaceMapper resources,
       PaperSnapshotStore snapshots,
       ObjectMapper json,
-      Clock clock) {
+      Clock clock,
+      ResultStore results) {
     this.orgs = orgs;
+    this.results = results;
     this.exams = exams;
     this.db = db;
     this.resources = resources;
@@ -116,6 +119,7 @@ public class AttemptService {
     Row a = db.attempt(e.orgId(), c.id());
     if (e.state().equals("CANCELLED")) {
       db.cancel(e.orgId(), e.id());
+      results.cancelExam(e.orgId(), e.id());
       return db.attempt(e.orgId(), c.id());
     }
     if (!e.state().equals("PUBLISHED")) return a;
@@ -137,6 +141,7 @@ public class AttemptService {
           "答卷状态已变化");
       db.participation(e.orgId(), c.id(), "SUBMITTED");
     }
+    results.ensure(e, c);
     return db.attempt(e.orgId(), c.id());
   }
 
@@ -147,6 +152,8 @@ public class AttemptService {
         r != null && r.available() && r.stage().equals("BUSINESS") && r.type().equals("ATTEMPT"),
         404,
         "答卷不可访问");
+    var e = exams.exam(row.orgId(), row.examId());
+    boolean visible = now().isBefore(e.endAt()) || results.detailsOpen(e, row.candidateId());
     return new View(
         row.id(),
         row.snapshotId(),
@@ -155,7 +162,8 @@ public class AttemptService {
         row.submittedAt(),
         row.state(),
         row.revision(),
-        answers(row));
+        visible ? answers(row) : Map.of(),
+        visible);
   }
 
   private Session session(Gate gate, Row row) {
@@ -303,6 +311,7 @@ public class AttemptService {
         409,
         "答卷已变化");
     db.participation(org, gate.candidate().id(), "SUBMITTED");
+    results.ensure(gate.exam(), gate.candidate());
     orgs.audit(
         id(), org, actor, "SUBMIT_EXAM_ATTEMPT", a.id(), "exam=" + exam + "; revision=" + revision);
     return outcome(true, "SUBMITTED", db.attempt(org, gate.candidate().id()));
@@ -373,5 +382,6 @@ public class AttemptService {
     var e = exams.exam(org, exam);
     require(e != null && e.state().equals("CANCELLED"), 409, "考试未取消");
     db.cancel(org, exam);
+    results.cancelExam(org, exam);
   }
 }

@@ -26,6 +26,7 @@ public class ExamService {
   private final OrgMapper orgs;
   private final AttemptService attempts;
   private final Clock clock;
+  private final GradingMapper grading;
   private final ExamMapper db;
   private final PaperMapper papers;
   private final SpaceMapper resources;
@@ -43,8 +44,10 @@ public class ExamService {
       PaperSnapshotStore snapshots,
       ObjectMapper json,
       AttemptService attempts,
-      Clock clock) {
+      Clock clock,
+      GradingMapper grading) {
     this.orgs = orgs;
+    this.grading = grading;
     this.attempts = attempts;
     this.clock = clock;
     this.db = db;
@@ -285,6 +288,7 @@ public class ExamService {
             null,
             null);
     db.insert(row);
+    grading.organizer(org, row.id(), owner.id());
     db.receiptInsert(org, actor, key, requestHash, row.id());
     audit(
         org, actor, "CREATE_EXAM", row.id(), "context=" + context + "; snapshot=" + c.snapshotId());
@@ -452,6 +456,7 @@ public class ExamService {
     require(reason != null && !reason.isBlank() && reason.length() <= 2000, 400, "接管理由必填且不超过2000字");
     if (e.ownerMemberId().equals(m.id())) return view(e);
     require(db.owner(org, exam, revision, m.id()) == 1, 409, "考试已变化");
+    grading.organizer(org, exam, m.id());
     audit(
         org, actor, "TAKEOVER_EXAM", exam, "previous=" + e.ownerMemberId() + "; reason=" + reason);
     return view(db.exam(org, exam));

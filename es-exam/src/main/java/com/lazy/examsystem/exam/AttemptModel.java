@@ -42,7 +42,8 @@ public final class AttemptModel {
       LocalDateTime submittedAt,
       String state,
       long revision,
-      Map<String, Answer> answers) {}
+      Map<String, Answer> answers,
+      boolean answersVisible) {}
 
   public record Session(
       String examId,

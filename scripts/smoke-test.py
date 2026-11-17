@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the packaged server twice against one temporary file database.
+"""Run the packaged server across restarts against one temporary file database.
 Usage: JAVA=/path/to/java python3 scripts/smoke-test.py
 No existing database or fixed bootstrap credentials are used.
 """
@@ -250,7 +250,45 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
             assert submitted['attempt']['answers']['single:1']['optionId'] == 'b'
             retry = request(attempt_url + '/submit', 'org-admin', admin_password, {'revision': 1, 'answers': {}})
             assert retry['attempt'] == submitted['attempt']
-            print('PASS: HTTP publication, frozen roster, student paper, saved answers and deadline after restart, final submission and idempotent retry after classification loss')
+            request('/organizations/' + org['id'] + '/nodes/' + node + '/members/' + original['members'][0]['id'],
+                    'org-admin', admin_password, {'actorRole': role, 'assigned': True}, method='PUT')
+            result = request(exam_url + '/results', 'org-admin', admin_password)['items'][0]
+            assert result['gradingState'] == 'FINAL' and result['totalScore'] == 0
+            assert all(i['sourceSpaceId'] == space and i['sourceRefId'] for i in result['items'])
+            grader_account = request('/platform/accounts', 'platform', password,
+                                     {'login': 'smoke-grader', 'password': admin_password})['id']
+            grader_member = request('/organizations/' + org['id'] + '/members', 'org-admin', admin_password,
+                                    {'actorRole': role, 'accountId': grader_account, 'name': 'Smoke grader'})['id']
+            grader_role = request('/organizations/' + org['id'] + '/roles', 'org-admin', admin_password,
+                                  {'actorRole': role, 'nodeId': node, 'name': 'Grader'})['id']
+            request('/organizations/' + org['id'] + '/roles/' + grader_role + '/capabilities/GRADE',
+                    'org-admin', admin_password, {'actorRole': role, 'allowed': True}, method='PUT')
+            request('/organizations/' + org['id'] + '/roles/' + grader_role + '/members/' + grader_member,
+                    'org-admin', admin_password, {'actorRole': role, 'assigned': True}, method='PUT')
+            candidates = request(exam_url + '/grading-candidates', 'org-admin', admin_password,
+                                 {'selectors': [{'nodeId': node, 'roleId': grader_role}], 'resultId': result['id']})
+            assert candidates[0]['memberId'] == grader_member
+            task = request(exam_url + '/grading-assignments', 'org-admin', admin_password,
+                           {'assignments': [{'resultId': result['id'], 'resultRevision': 0, 'assignmentRevision': 0,
+                                             'graderMemberId': grader_member, 'kind': 'CORRECTION', 'reason': 'Review scoring'}]})[0]
+            task_url = '/organizations/' + org['id'] + '/grading/tasks/' + task['id']
+            work = request(task_url, 'smoke-grader', admin_password)
+            assert work['references']['single:1']['solution']['optionId'] == 'a'
+            completion = {'assignmentRevision': 1, 'resultRevision': 0,
+                          'scores': [{'position': 'single:1', 'leafKey': 'item', 'earnedScore': '1.00', 'comment': 'Reviewed'}],
+                          'reason': 'Confirmed score correction'}
+            record = request(task_url + '/complete', 'smoke-grader', admin_password, completion)
+            assert request(task_url + '/complete', 'smoke-grader', admin_password, completion) == record
+            record_url = '/organizations/' + org['id'] + '/grading/records/' + record['id'] + '/result'
+            corrected = request(record_url, 'smoke-grader', admin_password)
+            assert corrected['id'] == result['id'] and corrected['totalScore'] == 1 and corrected['corrected'] is True
+            assert all(i['sourceSpaceId'] == space and i['sourceRefId'] for i in corrected['items'])
+            stop(process)
+            process = None
+            process = start(log)
+            assert request(record_url, 'smoke-grader', admin_password) == corrected
+            assert request(exam_url + '/results/' + result['id'], 'org-admin', admin_password) == corrected
+            print('PASS: HTTP publication/attempt persistence, automatic grading, scoped grader selection, correction, immutable completion receipt and result/record persistence after restart')
         except Exception:
             log.flush()
             log.seek(0)

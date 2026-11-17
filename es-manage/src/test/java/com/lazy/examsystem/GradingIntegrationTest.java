@@ -1,0 +1,821 @@
+package com.lazy.examsystem;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lazy.examsystem.common.*;
+import com.lazy.examsystem.common.PeopleSelector.Coordinate;
+import com.lazy.examsystem.exam.*;
+import com.lazy.examsystem.exam.AttemptModel.Answer;
+import com.lazy.examsystem.exam.GradingModel.*;
+import com.lazy.examsystem.exam.GradingModel.View;
+import com.lazy.examsystem.manage.OrganizationService;
+import com.lazy.examsystem.paper.*;
+import com.lazy.examsystem.paper.PaperModel.*;
+import com.lazy.examsystem.paper.PaperSnapshotModel.*;
+import com.lazy.examsystem.persistence.*;
+import com.lazy.examsystem.persistence.Rows.*;
+import com.lazy.examsystem.question.*;
+import com.lazy.examsystem.question.QuestionContent.Type;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.function.Executable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest(
+    properties = {
+      "spring.datasource.url=jdbc:h2:mem:grading;DB_CLOSE_DELAY=-1",
+      "exam.bootstrap.login=",
+      "exam.bootstrap.password=",
+      "exam.attempts.sweep-enabled=false"
+    })
+@AutoConfigureMockMvc
+@Import(AttemptIntegrationTest.TimeConfig.class)
+class GradingIntegrationTest {
+  @Autowired GradingService grades;
+  @Autowired GradingMapper gdb;
+  @Autowired AttemptService attempts;
+  @Autowired AttemptMapper adb;
+  @Autowired ExamService exams;
+  @Autowired PaperService papers;
+  @Autowired QuestionService questions;
+  @Autowired OrganizationService orgs;
+  @Autowired OrgMapper db;
+  @Autowired ObjectMapper json;
+  @Autowired JdbcTemplate sql;
+  @Autowired PasswordEncoder encoder;
+  @Autowired MockMvc mvc;
+  @Autowired AttemptIntegrationTest.MutableClock time;
+  String platform,
+      admin,
+      org,
+      root,
+      manager,
+      year,
+      clazz,
+      teachers,
+      parentTeachers,
+      studentRole,
+      studentAccount,
+      student,
+      graderAccount,
+      grader,
+      secondAccount,
+      second,
+      space,
+      paper,
+      snapshot,
+      exam;
+  String bodyFile, answerFile;
+  boolean submitted;
+  Instant base = AttemptIntegrationTest.BASE,
+      start = base.plusSeconds(60),
+      end = base.plusSeconds(3600);
+
+  String id() {
+    return UUID.randomUUID().toString();
+  }
+
+  BigDecimal n(String n) {
+    return new BigDecimal(n);
+  }
+
+  String account() {
+    return orgs.createAccount(platform, id(), "test-password-123");
+  }
+
+  Member member(String account, String name) {
+    return orgs.addMember(org, admin, manager, account, name);
+  }
+
+  @BeforeEach
+  void setup() throws Exception {
+    time.set(base);
+    platform = id();
+    db.insertAccount(
+        new Account(platform, platform, encoder.encode("test-password-123"), true, true));
+    admin = account();
+    var o = orgs.create(platform, "阅卷测试", admin);
+    org = o.id();
+    root = o.rootNodeId();
+    manager = db.roles(org).getFirst().id();
+    year = orgs.addNode(org, admin, manager, root, "年级").id();
+    clazz = orgs.addNode(org, admin, manager, year, "一班").id();
+    var organizer = orgs.addRole(org, admin, manager, clazz, null, "教务");
+    orgs.configure(org, admin, manager, organizer.id(), Capability.EXAM_ORGANIZE, true);
+    orgs.appointment(org, admin, manager, organizer.id(), orgs.member(org, admin).id(), true);
+    parentTeachers = orgs.addRole(org, admin, manager, year, null, "教师").id();
+    orgs.configure(org, admin, manager, parentTeachers, Capability.GRADE, true);
+    teachers = orgs.addRole(org, admin, manager, clazz, parentTeachers, "教师").id();
+    graderAccount = account();
+    grader = member(graderAccount, "阅卷甲").id();
+    orgs.appointment(org, admin, manager, parentTeachers, grader, true);
+    orgs.nodeMembership(org, admin, manager, clazz, grader, true);
+    secondAccount = account();
+    second = member(secondAccount, "阅卷乙").id();
+    orgs.appointment(org, admin, manager, teachers, second, true);
+    studentRole = orgs.addRole(org, admin, manager, clazz, null, "学生").id();
+    studentAccount = account();
+    student = member(studentAccount, "学生").id();
+    orgs.appointment(org, admin, manager, studentRole, student, true);
+    space = orgs.createSpace(org, admin, manager, "题库");
+    List<SubmittedItem> items = new ArrayList<>();
+    for (int i = 0; i < 3; i++) {
+      Type type = i == 0 ? Type.SINGLE : Type.TEXT;
+      var q = questions.create(org, admin, space, null, type, id());
+      String extra =
+          i == 0
+              ? ",\"options\":[{\"id\":\"a\",\"text\":\"甲\"},{\"id\":\"b\",\"text\":\"乙\"}]"
+              : "";
+      String solution = i == 0 ? "{\"optionId\":\"a\"}" : "{\"text\":\"REFERENCE-SECRET\"}";
+      var content =
+          json.readValue(
+              "{\"type\":\""
+                  + type
+                  + "\",\"title\":\"题"
+                  + i
+                  + "\",\"body\":{\"text\":\"题干\""
+                  + extra
+                  + "},\"solution\":"
+                  + solution
+                  + ",\"analysis\":\"REFERENCE-SECRET\"}",
+              QuestionContent.class);
+      if (i == 0) {
+        bodyFile =
+            questions
+                .upload(
+                    org,
+                    admin,
+                    q.id(),
+                    0,
+                    QuestionContent.Purpose.BODY,
+                    "body.png",
+                    "image/png",
+                    new byte[] {(byte) 137, 80, 78, 71, 13, 10, 26, 10, 1})
+                .id();
+        answerFile =
+            questions
+                .upload(
+                    org,
+                    admin,
+                    q.id(),
+                    0,
+                    QuestionContent.Purpose.ANSWER,
+                    "answer.pdf",
+                    "application/pdf",
+                    "%PDF-1.4\nreference".getBytes())
+                .id();
+        var tree = (com.fasterxml.jackson.databind.node.ObjectNode) json.valueToTree(content);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) tree.get("body"))
+            .putArray("attachments")
+            .add(bodyFile);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) tree.get("solution"))
+            .putArray("attachments")
+            .add(answerFile);
+        content = json.treeToValue(tree, QuestionContent.class);
+      }
+      questions.save(org, admin, q.id(), 0, content);
+      var c = questions.complete(org, admin, q.id(), 1);
+      items.add(
+          new SubmittedItem(
+              i == 0 ? "s:1" : "t:" + i, c.questionId(), c.versionId(), space, c.refId(), content));
+    }
+    paper = papers.create(org, admin, "混合卷", id()).id();
+    var layout =
+        new Structure(
+            List.of(),
+            List.of(
+                new Section(
+                    "part",
+                    "章节",
+                    List.of(
+                        new Group("s", Type.SINGLE, 1, n("2.00"), null, null, null, null),
+                        new Group("t", Type.TEXT, 2, n("3.00"), null, null, null, null)))));
+    snapshot =
+        papers.submitSnapshot(org, admin, paper, 0, new Submission("混合卷", layout, items)).id();
+    var e =
+        exams.create(
+            org,
+            admin,
+            clazz,
+            new ExamModel.Config(
+                "考试",
+                snapshot,
+                local(start),
+                local(end),
+                30,
+                List.of(new Coordinate(clazz, studentRole))),
+            id());
+    var p = exams.preview(org, admin, e.id(), 0);
+    exam = exams.publish(org, admin, e.id(), 0, p.digest()).id();
+  }
+
+  LocalDateTime local(Instant t) {
+    return LocalDateTime.ofInstant(t, ZoneOffset.UTC);
+  }
+
+  Answer text(String s) {
+    return new Answer(null, null, null, null, s, null, null, null);
+  }
+
+  void submit() {
+    if (submitted) return;
+    time.set(start);
+    attempts.start(org, studentAccount, exam);
+    attempts.submit(
+        org,
+        studentAccount,
+        exam,
+        0,
+        Map.of(
+            "s:1",
+            new Answer("b", null, null, null, null, null, null, null),
+            "t:1",
+            text("回答一"),
+            "t:2",
+            text("回答二")));
+    submitted = true;
+  }
+
+  View result() {
+    submit();
+    return grades.results(org, admin, exam, "", 20).items().getFirst();
+  }
+
+  TaskView task() {
+    var r = result();
+    return grades
+        .assign(
+            org,
+            admin,
+            exam,
+            List.of(new Assign(r.id(), r.revision(), r.assignmentRevision(), grader, "GRADE", "")))
+        .getFirst();
+  }
+
+  Update update(TaskView task, long revision, List<Score> scores, String reason) {
+    return new Update(task.assignmentRevision(), revision, scores, reason);
+  }
+
+  List<Score> full() {
+    return List.of(
+        new Score("t:1", "item", n("2.50"), "不错"), new Score("t:2", "item", n("1.50"), "需要补充"));
+  }
+
+  GradingModel.Record finish() {
+    var t = task();
+    return grades.complete(org, graderAccount, t.id(), update(t, 0, full(), ""));
+  }
+
+  void error(int code, Executable f) {
+    assertEquals(code, assertThrows(DomainException.class, f).status());
+  }
+
+  long count(String table) {
+    return sql.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE org_id=?", Long.class, org);
+  }
+
+  @Test
+  void submittingCreatesOnePartialResultWithPermanentMaxima() {
+    var r = result();
+    assertEquals("PARTIAL", r.gradingState());
+    assertNull(r.totalScore());
+    assertEquals(0, r.maxScore().compareTo(n("8")));
+    assertEquals(3, r.items().size());
+    assertTrue(
+        r.items().stream()
+            .allMatch(i -> space.equals(i.sourceSpaceId()) && i.sourceRefId() != null));
+    assertEquals(0, r.items().getFirst().earnedScore().signum());
+    assertNull(r.items().get(1).earnedScore());
+    assertEquals(1, count("exam_result"));
+    attempts.current(org, studentAccount, exam);
+    assertEquals(1, count("exam_result"));
+  }
+
+  @Test
+  void emptySubmissionIsAutomaticFinalZero() {
+    time.set(start);
+    attempts.start(org, studentAccount, exam);
+    attempts.submit(org, studentAccount, exam, 0, Map.of());
+    var r = grades.results(org, admin, exam, "", 20).items().getFirst();
+    assertEquals("FINAL", r.gradingState());
+    assertEquals("NORMAL", r.outcome());
+    assertEquals(0, r.totalScore().signum());
+  }
+
+  @Test
+  void absentProducesSeparateOutcomeAndNoFakeAttempt() {
+    time.set(end);
+    var r = grades.results(org, admin, exam, "", 20).items().getFirst();
+    assertEquals("ABSENT", r.outcome());
+    assertNull(r.totalScore());
+    assertEquals(0, count("exam_attempt"));
+    assertEquals(3, r.items().size());
+  }
+
+  @Test
+  void expiredAttemptIsAutoGradedInSameReconciliation() {
+    time.set(start);
+    var a = attempts.start(org, studentAccount, exam).attempt();
+    attempts.save(org, studentAccount, exam, 0, Map.of("t:1", text("回答")));
+    time.set(a.deadlineAt().toInstant(ZoneOffset.UTC));
+    attempts.current(org, studentAccount, exam);
+    assertEquals(1, count("exam_result"));
+    assertEquals(
+        "PARTIAL", grades.results(org, admin, exam, "", 20).items().getFirst().gradingState());
+  }
+
+  @Test
+  void candidateCoordinatesUseInheritedMembershipAndCurrentGradeQualification() {
+    var r = result();
+    var cs = grades.candidates(org, admin, exam, List.of(new Coordinate(clazz, teachers)), r.id());
+    assertEquals(
+        Set.of(grader, second),
+        new HashSet<>(cs.stream().map(PeopleSelector.Person::memberId).toList()));
+    orgs.configure(org, admin, manager, teachers, Capability.GRADE, false);
+    assertTrue(
+        grades
+            .candidates(org, admin, exam, List.of(new Coordinate(clazz, teachers)), r.id())
+            .isEmpty());
+  }
+
+  @Test
+  void outsideBranchGradeCannotBeUsedInsideClass() {
+    var r = result();
+    String branch = orgs.addNode(org, admin, manager, year, "二班").id();
+    String outside = account();
+    var m = member(outside, "外班阅卷");
+    var role = orgs.addRole(org, admin, manager, branch, null, "教师");
+    orgs.configure(org, admin, manager, role.id(), Capability.GRADE, true);
+    orgs.appointment(org, admin, manager, role.id(), m.id(), true);
+    orgs.nodeMembership(org, admin, manager, clazz, m.id(), true);
+    error(
+        404,
+        () ->
+            grades.assign(
+                org, admin, exam, List.of(new Assign(r.id(), 0, 0, m.id(), "GRADE", ""))));
+  }
+
+  @Test
+  void gradersCannotBeAssignedTheirOwnPaper() {
+    var r = result();
+    orgs.appointment(org, admin, manager, teachers, student, true);
+    error(
+        404,
+        () ->
+            grades.assign(
+                org, admin, exam, List.of(new Assign(r.id(), 0, 0, student, "GRADE", ""))));
+    assertTrue(
+        grades
+            .candidates(org, admin, exam, List.of(new Coordinate(clazz, teachers)), r.id())
+            .stream()
+            .noneMatch(p -> p.memberId().equals(student)));
+  }
+
+  @Test
+  void assignmentBatchIsAllOrNothing() {
+    var r = result();
+    error(
+        404,
+        () ->
+            grades.assign(
+                org,
+                admin,
+                exam,
+                List.of(
+                    new Assign(r.id(), 0, 0, grader, "GRADE", ""),
+                    new Assign(id(), 0, 0, second, "GRADE", ""))));
+    assertEquals(0, count("grading_task"));
+    assertNull(grades.result(org, admin, exam, r.id()).activeTaskId());
+  }
+
+  @Test
+  void graderCanSeeOnlyActualAssignedTaskAndFrozenReference() {
+    var t = task();
+    var w = grades.work(org, graderAccount, t.id());
+    assertEquals("REFERENCE-SECRET", w.references().get("t:1").analysis());
+    assertEquals("回答一", w.answers().get("t:1").text());
+    error(404, () -> grades.work(org, secondAccount, t.id()));
+    error(404, () -> grades.results(org, graderAccount, exam, "", 20));
+  }
+
+  @Test
+  void originalQuestionPermissionsAreNotNeededForAssignedGrading() {
+    var t = task();
+    orgs.configureSpace(org, admin, manager, manager, space, 0);
+    sql.update("UPDATE resource SET available=FALSE WHERE org_id=? AND type='QUESTION'", org);
+    assertNotNull(grades.work(org, graderAccount, t.id()));
+    assertNotNull(grades.complete(org, graderAccount, t.id(), update(t, 0, full(), "")));
+  }
+
+  @Test
+  void reassignmentInvalidatesOldPageEvenWhenResultRevisionDidNotChange() {
+    var t = task();
+    var r = grades.result(org, admin, exam, t.resultId());
+    assertEquals(0, r.revision());
+    var newer =
+        grades
+            .assign(org, admin, exam, List.of(new Assign(r.id(), 0, 1, second, "GRADE", "换人")))
+            .getFirst();
+    error(409, () -> grades.save(org, graderAccount, t.id(), update(t, 0, full(), "")));
+    assertEquals(0, grades.work(org, secondAccount, newer.id()).result().revision());
+  }
+
+  @Test
+  void partialSaveRequiresFinalConfirmationAndKeepsScoresAcrossReassignment() {
+    var t = task();
+    var saved = grades.save(org, graderAccount, t.id(), update(t, 0, full(), ""));
+    assertEquals("PARTIAL", saved.gradingState());
+    assertNull(saved.totalScore());
+    assertEquals(0, count("grading_record"));
+    var newer =
+        grades
+            .assign(org, admin, exam, List.of(new Assign(saved.id(), 1, 1, second, "GRADE", "接手")))
+            .getFirst();
+    var rec = grades.complete(org, secondAccount, newer.id(), update(newer, 1, List.of(), ""));
+    assertEquals(2, rec.submittedResultRevision());
+    assertEquals(0, grades.result(org, admin, exam, saved.id()).totalScore().compareTo(n("4")));
+  }
+
+  @Test
+  void incompleteCompletionAndInvalidScoresRollBack() {
+    var t = task();
+    error(
+        422,
+        () ->
+            grades.complete(
+                org, graderAccount, t.id(), update(t, 0, List.of(full().getFirst()), "")));
+    error(
+        400,
+        () ->
+            grades.complete(
+                org,
+                graderAccount,
+                t.id(),
+                update(t, 0, List.of(new Score("t:1", "item", n("3.01"), "")), "")));
+    error(
+        400,
+        () ->
+            grades.complete(
+                org,
+                graderAccount,
+                t.id(),
+                update(t, 0, List.of(new Score("unknown", "item", n("1"), "")), "")));
+    assertEquals(0, count("score_change"));
+    assertEquals(0, grades.work(org, graderAccount, t.id()).result().revision());
+  }
+
+  @Test
+  void completeCreatesImmutableRecordAndExactRetryIsIdempotent() {
+    var t = task();
+    var req = update(t, 0, full(), "");
+    var rec = grades.complete(org, graderAccount, t.id(), req);
+    assertEquals(rec, grades.complete(org, graderAccount, t.id(), req));
+    assertEquals(1, count("grading_record"));
+    assertEquals(2, count("score_change"));
+    assertEquals("FINAL", grades.recordResult(org, graderAccount, rec.id()).gradingState());
+    error(409, () -> grades.work(org, graderAccount, t.id()));
+    error(409, () -> grades.complete(org, graderAccount, t.id(), update(t, 0, full(), "不同请求")));
+  }
+
+  @Test
+  void gradeRevocationBlocksWritingButPreservesMinimalCompletedRecords() {
+    var rec = finish();
+    orgs.configure(org, admin, manager, teachers, Capability.GRADE, false);
+    assertEquals(rec.id(), grades.records(org, graderAccount, "", 20).items().getFirst().id());
+    error(403, () -> grades.recordResult(org, graderAccount, rec.id()));
+  }
+
+  @Test
+  void losingMembershipOrGradeBlocksActiveTask() {
+    var t = task();
+    orgs.nodeMembership(org, admin, manager, clazz, grader, false);
+    error(403, () -> grades.work(org, graderAccount, t.id()));
+    error(403, () -> grades.complete(org, graderAccount, t.id(), update(t, 0, full(), "")));
+  }
+
+  @Test
+  void correctionKeepsResultIdAndOldRecordPointsToLatestResult() {
+    var rec = finish();
+    var old = grades.result(org, admin, exam, rec.resultId());
+    var t =
+        grades
+            .assign(
+                org,
+                admin,
+                exam,
+                List.of(
+                    new Assign(
+                        old.id(),
+                        old.revision(),
+                        old.assignmentRevision(),
+                        second,
+                        "CORRECTION",
+                        "反馈错改")))
+            .getFirst();
+    var changes = List.of(new Score("t:1", "item", n("3.00"), "更正"));
+    error(
+        400,
+        () -> grades.complete(org, secondAccount, t.id(), update(t, old.revision(), changes, "")));
+    var latest =
+        grades.complete(org, secondAccount, t.id(), update(t, old.revision(), changes, "核对依据"));
+    assertEquals(old.id(), latest.resultId());
+    assertTrue(grades.recordResult(org, graderAccount, rec.id()).corrected());
+    assertEquals(
+        0, grades.recordResult(org, graderAccount, rec.id()).totalScore().compareTo(n("4.50")));
+    assertEquals(2, count("grading_record"));
+    assertEquals(1, rec.submittedResultRevision());
+  }
+
+  @Test
+  void correctionDoesNotPartiallyChangeReleasedScores() {
+    var rec = finish();
+    var r = grades.result(org, admin, exam, rec.resultId());
+    var t =
+        grades
+            .assign(
+                org,
+                admin,
+                exam,
+                List.of(
+                    new Assign(
+                        r.id(), r.revision(), r.assignmentRevision(), grader, "CORRECTION", "复核")))
+            .getFirst();
+    error(
+        409, () -> grades.save(org, graderAccount, t.id(), update(t, r.revision(), full(), "复核")));
+    assertEquals(r.revision(), grades.result(org, admin, exam, r.id()).revision());
+  }
+
+  @Test
+  void changingExistingAutoScoreRequiresReason() {
+    var t = task();
+    var all = new ArrayList<>(full());
+    all.add(new Score("s:1", "item", n("2.00"), "人工更正"));
+    error(400, () -> grades.complete(org, graderAccount, t.id(), update(t, 0, all, "")));
+    assertNotNull(grades.complete(org, graderAccount, t.id(), update(t, 0, all, "题项评分核对")));
+  }
+
+  @Test
+  void scoreOnlyAndDetailsAreSeparateAndNoReferenceAnswersLeak() throws Exception {
+    finish();
+    error(403, () -> grades.personal(org, studentAccount, exam));
+    time.set(end);
+    grades.policy(org, admin, exam, 0, "SCORE");
+    var score = grades.personal(org, studentAccount, exam);
+    assertNull(score.answers());
+    assertNull(score.questions());
+    assertFalse(attempts.current(org, studentAccount, exam).attempt().answersVisible());
+    assertTrue(attempts.current(org, studentAccount, exam).attempt().answers().isEmpty());
+    grades.policy(org, admin, exam, 1, "DETAILS");
+    var detail = grades.personal(org, studentAccount, exam);
+    assertEquals("回答一", detail.answers().get("t:1").text());
+    assertEquals(3, detail.questions().size());
+    assertFalse(json.writeValueAsString(detail).contains("REFERENCE-SECRET"));
+    assertTrue(attempts.current(org, studentAccount, exam).attempt().answersVisible());
+  }
+
+  @Test
+  void policyCannotReleaseBeforeEndOrExposePendingResults() {
+    result();
+    error(409, () -> grades.policy(org, admin, exam, 0, "DETAILS"));
+    time.set(end);
+    grades.policy(org, admin, exam, 0, "SCORE");
+    error(409, () -> grades.personal(org, studentAccount, exam));
+  }
+
+  @Test
+  void personalResultIsOwnerBoundAndRequiresCurrentOrganizationMembership() {
+    finish();
+    time.set(end);
+    grades.policy(org, admin, exam, 0, "SCORE");
+    error(404, () -> grades.personal(org, graderAccount, exam));
+    sql.update("UPDATE org_member SET active=FALSE WHERE org_id=? AND id=?", org, student);
+    error(403, () -> grades.personal(org, studentAccount, exam));
+  }
+
+  @Test
+  void cancellationClosesTaskAndExcludesScoresFromNormalOutcome() {
+    var t = task();
+    exams.cancel(org, admin, exam, 1, "停考");
+    error(409, () -> grades.work(org, graderAccount, t.id()));
+    assertEquals("CANCELLED", gdb.task(org, t.id()).state());
+    assertEquals("CANCELLED", grades.result(org, admin, exam, t.resultId()).outcome());
+    assertNull(grades.result(org, admin, exam, t.resultId()).totalScore());
+  }
+
+  @Test
+  void historicalOrganizerFindsRecordButCannotReadAfterTakeover() {
+    var rec = finish();
+    var role =
+        db.roles(org).stream()
+            .filter(r -> r.nodeId().equals(clazz) && r.name().equals("教务"))
+            .findFirst()
+            .orElseThrow();
+    orgs.appointment(org, admin, manager, role.id(), second, true);
+    exams.takeover(org, secondAccount, exam, 1, "交接");
+    assertEquals(rec.id(), grades.records(org, admin, "", 20).items().getFirst().id());
+    error(403, () -> grades.recordResult(org, admin, rec.id()));
+    assertEquals(rec.resultId(), grades.recordResult(org, secondAccount, rec.id()).id());
+  }
+
+  @Test
+  void concurrentIdenticalCompletionCreatesOneRecord() throws Exception {
+    var t = task();
+    var req = update(t, 0, full(), "");
+    var pool = Executors.newFixedThreadPool(2);
+    try {
+      var fs =
+          pool.invokeAll(
+              List.of(
+                  () -> grades.complete(org, graderAccount, t.id(), req),
+                  () -> grades.complete(org, graderAccount, t.id(), req)));
+      assertEquals(fs.get(0).get(), fs.get(1).get());
+      assertEquals(1, count("grading_record"));
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
+  @Test
+  void staleResultAndAssignmentRevisionsAreRejected() {
+    var t = task();
+    grades.save(org, graderAccount, t.id(), update(t, 0, List.of(full().getFirst()), ""));
+    error(409, () -> grades.complete(org, graderAccount, t.id(), update(t, 0, full(), "")));
+    error(409, () -> grades.save(org, graderAccount, t.id(), new Update(0, 1, full(), "")));
+  }
+
+  @Test
+  void missingDetailsDoNotDestroyStoredScoreItems() {
+    var rec = finish();
+    time.set(end);
+    grades.policy(org, admin, exam, 0, "SCORE");
+    sql.update("UPDATE resource SET available=FALSE WHERE org_id=? AND id=?", org, snapshot);
+    assertEquals(
+        0, grades.personal(org, studentAccount, exam).result().totalScore().compareTo(n("4")));
+    grades.policy(org, admin, exam, 1, "DETAILS");
+    error(404, () -> grades.personal(org, studentAccount, exam));
+    assertFalse(attempts.current(org, studentAccount, exam).attempt().answersVisible());
+  }
+
+  @Test
+  void hiddenPersonalReadStillCommitsDeadlineSealingAndResult() {
+    time.set(start);
+    var a = attempts.start(org, studentAccount, exam).attempt();
+    time.set(a.deadlineAt().toInstant(ZoneOffset.UTC));
+    error(403, () -> grades.personal(org, studentAccount, exam));
+    assertEquals(
+        "AUTO_SUBMITTED",
+        adb.attempt(
+                org,
+                sql.queryForObject(
+                    "SELECT id FROM exam_candidate WHERE org_id=? AND member_id=?",
+                    String.class,
+                    org,
+                    student))
+            .state());
+    assertEquals(1, count("exam_result"));
+  }
+
+  @Test
+  void crossOrganizationTaskAndResultIdsCannotBeUsed() {
+    var t = task();
+    var otherOrg = orgs.create(platform, "别机构", graderAccount);
+    error(404, () -> grades.work(otherOrg.id(), graderAccount, t.id()));
+    error(404, () -> grades.result(otherOrg.id(), graderAccount, otherOrg.id(), t.resultId()));
+  }
+
+  @Test
+  void httpTaskWorkAndCompletionRespectAuthenticatedGrader() throws Exception {
+    var t = task();
+    String base = "/api/organizations/" + org + "/grading/tasks/" + t.id();
+    var auth = httpBasic(db.account(graderAccount).loginKey(), "test-password-123");
+    mvc.perform(get(base).with(auth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.references['t:1'].analysis").value("REFERENCE-SECRET"));
+    mvc.perform(
+            post(base + "/complete")
+                .with(auth)
+                .contentType("application/json")
+                .content(json.writeValueAsString(update(t, 0, full(), ""))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.submittedResultRevision").value(1));
+    mvc.perform(get(base)).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void ownerCanInspectSubmittedWorkAndAssignmentStatusWithoutGradeQualification() {
+    var t = task();
+    var work = grades.ownerWork(org, admin, exam, t.resultId());
+    assertEquals("回答一", work.answers().get("t:1").text());
+    assertEquals(
+        grader, grades.examTasks(org, admin, exam, "", 20).items().getFirst().graderMemberId());
+    error(404, () -> grades.ownerWork(org, secondAccount, exam, t.resultId()));
+  }
+
+  @Test
+  void taskAndPersonalAttachmentRoutesKeepBodyAndAnswerProjectionsSeparate() throws Exception {
+    var t = task();
+    assertNotNull(grades.file(org, graderAccount, t.id(), "s:1", answerFile, true));
+    grades.complete(org, graderAccount, t.id(), update(t, 0, full(), ""));
+    time.set(end);
+    grades.policy(org, admin, exam, 0, "SCORE");
+    error(403, () -> grades.personalFile(org, studentAccount, exam, "s:1", bodyFile));
+    grades.policy(org, admin, exam, 1, "DETAILS");
+    assertNotNull(grades.personalFile(org, studentAccount, exam, "s:1", bodyFile));
+    error(404, () -> grades.personalFile(org, studentAccount, exam, "s:1", answerFile));
+    String url =
+        "/api/organizations/" + org + "/exams/" + exam + "/my-result/items/s:1/attachments/";
+    var auth = httpBasic(db.account(studentAccount).loginKey(), "test-password-123");
+    mvc.perform(get(url + bodyFile + "?answer=true").with(auth)).andExpect(status().isOk());
+    mvc.perform(get(url + answerFile + "?answer=true").with(auth)).andExpect(status().isNotFound());
+  }
+
+  @Test
+  void disabledGraderCannotExecuteAnExistingTask() {
+    var t = task();
+    sql.update("UPDATE org_member SET active=FALSE WHERE org_id=? AND id=?", org, grader);
+    error(403, () -> grades.work(org, graderAccount, t.id()));
+    error(403, () -> grades.complete(org, graderAccount, t.id(), update(t, 0, full(), "")));
+  }
+
+  @Test
+  void sweepBackfillsPreviouslySubmittedAttemptWithoutResult() {
+    var r = result();
+    sql.update("DELETE FROM exam_result WHERE org_id=? AND id=?", org, r.id());
+    sql.update("DELETE FROM resource WHERE org_id=? AND id=?", org, r.id());
+    new com.lazy.examsystem.manage.AttemptSweep(adb, attempts, time).run();
+    assertEquals(1, count("exam_result"));
+    assertEquals(
+        "PARTIAL", grades.results(org, admin, exam, "", 20).items().getFirst().gradingState());
+  }
+
+  @Test
+  void cancellationAndCompletionRaceCannotLeaveNormalScoresAfterCancellation() throws Exception {
+    var t = task();
+    var pool = Executors.newFixedThreadPool(2);
+    try {
+      var fs =
+          pool.invokeAll(
+              List.of(
+                  () -> grades.complete(org, graderAccount, t.id(), update(t, 0, full(), "")),
+                  () -> exams.cancel(org, admin, exam, 1, "停考")));
+      for (var f : fs) {
+        try {
+          assertNotNull(f.get());
+        } catch (ExecutionException e) {
+          assertEquals(409, ((DomainException) e.getCause()).status());
+        }
+      }
+      var r = grades.result(org, admin, exam, t.resultId());
+      assertEquals("CANCELLED", r.outcome());
+      assertNull(r.totalScore());
+      assertNull(r.activeTaskId());
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
+  @Test
+  void concurrentScoreEditsCannotOverwriteTheSameRevision() throws Exception {
+    var t = task();
+    var pool = Executors.newFixedThreadPool(2);
+    try {
+      var fs =
+          pool.invokeAll(
+              List.of(
+                  () ->
+                      grades.save(
+                          org, graderAccount, t.id(), update(t, 0, List.of(full().get(0)), "")),
+                  () ->
+                      grades.save(
+                          org, graderAccount, t.id(), update(t, 0, List.of(full().get(1)), ""))));
+      int won = 0, conflicts = 0;
+      for (var f : fs) {
+        try {
+          assertNotNull(f.get());
+          won++;
+        } catch (ExecutionException e) {
+          assertEquals(409, ((DomainException) e.getCause()).status());
+          conflicts++;
+        }
+      }
+      assertEquals(1, won);
+      assertEquals(1, conflicts);
+      assertEquals(1, count("score_change"));
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+}

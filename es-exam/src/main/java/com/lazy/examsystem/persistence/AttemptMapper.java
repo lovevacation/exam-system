@@ -54,7 +54,9 @@ public interface AttemptMapper {
           + " c.org_id=e.org_id AND c.exam_id=e.id LEFT JOIN exam_attempt a ON a.org_id=c.org_id"
           + " AND a.candidate_id=c.id WHERE (e.state='PUBLISHED' AND ((a.state='IN_PROGRESS' AND"
           + " a.deadline_at<=#{now}) OR (c.participation='NOT_STARTED' AND e.end_at<=#{now}))) OR"
-          + " (e.state='CANCELLED' AND a.state='IN_PROGRESS') ORDER BY e.org_id,e.id,c.id LIMIT"
+          + " (e.state='CANCELLED' AND a.state='IN_PROGRESS') OR (e.state='PUBLISHED' AND"
+          + " c.participation IN ('SUBMITTED','ABSENT') AND NOT EXISTS(SELECT 1 FROM exam_result r"
+          + " WHERE r.org_id=c.org_id AND r.candidate_id=c.id)) ORDER BY e.org_id,e.id,c.id LIMIT"
           + " #{limit}")
   List<Due> due(LocalDateTime now, int limit);
 

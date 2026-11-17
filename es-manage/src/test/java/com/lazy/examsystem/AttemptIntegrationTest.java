@@ -413,8 +413,11 @@ class AttemptIntegrationTest {
     open();
     var first = attempts.submit(org, studentAccount, exam, 0, patch("b"));
     time.set(end.plusSeconds(1));
-    assertEquals(
-        first.attempt(), attempts.submit(org, studentAccount, exam, 0, patch("b")).attempt());
+    var retry = attempts.submit(org, studentAccount, exam, 0, patch("b")).attempt();
+    assertEquals(first.attempt().id(), retry.id());
+    assertEquals(first.attempt().revision(), retry.revision());
+    assertFalse(retry.answersVisible());
+    assertTrue(retry.answers().isEmpty());
     error(409, () -> attempts.submit(org, studentAccount, exam, 0, patch("a")));
   }
 
