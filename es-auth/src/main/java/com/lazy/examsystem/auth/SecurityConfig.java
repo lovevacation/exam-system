@@ -45,7 +45,9 @@ public class SecurityConfig {
                         "/api/public/organizations/*/spaces",
                         "/api/public/organizations/*/spaces/*",
                         "/api/public/organizations/*/spaces/*/directories",
-                        "/api/public/organizations/*/spaces/*/references")
+                        "/api/public/organizations/*/spaces/*/references",
+                        "/api/public/organizations/*/spaces/*/questions",
+                        "/api/public/organizations/*/spaces/*/questions/**")
                     .permitAll()
                     .anyRequest()
                     .authenticated())

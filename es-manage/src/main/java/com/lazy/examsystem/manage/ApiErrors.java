@@ -23,4 +23,17 @@ public class ApiErrors {
   ResponseEntity<?> invalid(MethodArgumentNotValidException e) {
     return ResponseEntity.badRequest().body(Map.of("message", "请求字段不合法"));
   }
+
+  @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+  ResponseEntity<?> malformedJson(
+      org.springframework.http.converter.HttpMessageNotReadableException e) {
+    // Do not log parser exceptions: their values can contain a submitted answer.
+    return ResponseEntity.badRequest().body(Map.of("message", "JSON字段、类型或结构不合法"));
+  }
+
+  @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+  ResponseEntity<?> uploadTooLarge(
+      org.springframework.web.multipart.MaxUploadSizeExceededException e) {
+    return ResponseEntity.status(413).body(Map.of("message", "附件超过上传大小限制"));
+  }
 }

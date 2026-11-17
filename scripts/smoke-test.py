@@ -30,11 +30,13 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
                EXAM_DB_USER='sa', EXAM_DB_PASSWORD='')
     url = f'http://127.0.0.1:{port}/api'
 
-    def request(path, user, secret, body=None, method=None):
+    def request(path, user, secret, body=None, method=None, request_key=None):
         token = base64.b64encode(f'{user}:{secret}'.encode()).decode()
         req = urllib.request.Request(url + path, headers={'Authorization': 'Basic ' + token,
                                      'Content-Type': 'application/json'},
                                      data=None if body is None else json.dumps(body).encode(), method=method)
+        if request_key:
+            req.add_header("Idempotency-Key", request_key)
         with urllib.request.urlopen(req, timeout=5) as response:
             value = response.read()
             return json.loads(value) if value else None
@@ -87,6 +89,29 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
                     'org-admin', admin_password, {'actorRole': role, 'allowed': True}, method='PUT')
             request('/organizations/' + org['id'] + '/nodes/' + node + '/members/' + original['members'][0]['id'],
                     'org-admin', admin_password, {'actorRole': role, 'assigned': True}, method='PUT')
+            question_draft = request('/organizations/' + org['id'] + '/question-drafts',
+                                     'org-admin', admin_password,
+                                     {'targetSpaceId': space, 'type': 'SINGLE'},
+                                     request_key=secrets.token_hex(16))
+            png = bytes([137,80,78,71,13,10,26,10,1,2,3])
+            boundary = 'exam-' + secrets.token_hex(12)
+            multipart = (f'--{boundary}\r\nContent-Disposition: form-data; name="revision"\r\n\r\n0\r\n'
+                         f'--{boundary}\r\nContent-Disposition: form-data; name="purpose"\r\n\r\nBODY\r\n'
+                         f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="body.png"\r\n'
+                         'Content-Type: image/png\r\n\r\n').encode() + png + f'\r\n--{boundary}--\r\n'.encode()
+            upload_url = url + '/organizations/' + org['id'] + '/question-drafts/' + question_draft['id'] + '/attachments'
+            upload_request = urllib.request.Request(upload_url, data=multipart,
+                             headers={'Authorization': 'Basic ' + base64.b64encode(f'org-admin:{admin_password}'.encode()).decode(),
+                                      'Content-Type': 'multipart/form-data; boundary=' + boundary})
+            with urllib.request.urlopen(upload_request, timeout=5) as response:
+                attachment = json.load(response)
+            content = {'type': 'SINGLE', 'title': 'Persistent question', 'tags': ['smoke'],
+                       'body': {'text': 'Choose one', 'options': [{'id': 'a', 'text': 'A'}, {'id': 'b', 'text': 'B'}],
+                                'attachments': [attachment['id']]},
+                       'solution': {'optionId': 'a'}, 'analysis': 'private explanation'}
+            draft_url = '/organizations/' + org['id'] + '/question-drafts/' + question_draft['id']
+            request(draft_url, 'org-admin', admin_password, {'revision': 0, 'content': content}, method='PUT')
+            completed = request(draft_url + '/complete', 'org-admin', admin_password, {'revision': 1})
             original = request('/organizations/' + org['id'], 'org-admin', admin_password)
             stop(process)
             process = None
@@ -111,7 +136,18 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
             with urllib.request.urlopen(public_url, timeout=5) as response:
                 assert json.load(response)[0]['name'] == 'Persistent directory'
 
-            print('PASS: packaged HTTP server, authentication, organization and space creation, anonymous public access, inherited membership, database restart persistence')
+            public_question = url + '/public/organizations/' + org['id'] + '/spaces/' + space + '/questions/refs/' + completed['refId']
+            with urllib.request.urlopen(public_question, timeout=5) as response:
+                published = json.load(response)
+                assert published['content']['title'] == 'Persistent question'
+                assert 'solution' not in published['content']
+                assert 'private explanation' not in json.dumps(published)
+            with urllib.request.urlopen(public_question + '/versions/' + completed['versionId'] + '/attachments/' + attachment['id'], timeout=5) as response:
+                assert response.read() == png
+            maintenance = request('/organizations/' + org['id'] + '/spaces/' + space + '/questions/refs/' + completed['refId'] + '/maintenance',
+                                  'org-admin', admin_password)
+            assert maintenance['content']['solution']['optionId'] == 'a'
+            print('PASS: packaged HTTP server, organization/space/inherited membership, question publication, protected answers, attachment bytes and restart persistence')
         except Exception:
             log.flush()
             log.seek(0)
