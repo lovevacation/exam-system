@@ -150,8 +150,8 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
             utc_now = datetime.now(timezone.utc).replace(tzinfo=None)
             exam = request(exam_base, 'org-admin', admin_password,
                            {'contextId': node, 'config': {'title': 'Persistent exam', 'snapshotId': saved_snapshot['id'],
-                            'startAt': (utc_now + timedelta(hours=1)).isoformat(timespec='seconds'),
-                            'endAt': (utc_now + timedelta(hours=3)).isoformat(timespec='seconds'),
+                            'startAt': (utc_now + timedelta(seconds=4)).isoformat(timespec='seconds'),
+                            'endAt': (utc_now + timedelta(minutes=3)).isoformat(timespec='seconds'),
                             'durationMinutes': 60, 'selectors': [{'nodeId': node, 'roleId': inherited_role}]}},
                            request_key=secrets.token_hex(16))
             exam_url = exam_base + '/' + exam['id']
@@ -160,6 +160,24 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
             published_exam = request(exam_url + '/publish', 'org-admin', admin_password,
                                      {'revision': 0, 'expectedRosterDigest': roster_preview['digest']})
             assert published_exam['state'] == 'PUBLISHED' and published_exam['candidateCount'] == 1
+            attempt_url = exam_url + '/attempt'
+            for _ in range(80):
+                try:
+                    started_attempt = request(attempt_url + '/start', 'org-admin', admin_password, {})['attempt']
+                    break
+                except urllib.error.HTTPError as error:
+                    if error.code != 409:
+                        raise
+                    time.sleep(.1)
+            else:
+                raise RuntimeError('Exam did not open within the expected window')
+            student_paper = request(attempt_url + '/paper', 'org-admin', admin_password)
+            assert student_paper['snapshotId'] == saved_snapshot['id']
+            assert 'solution' not in json.dumps(student_paper) and 'analysis' not in json.dumps(student_paper)
+            saved_attempt = request(attempt_url + '/answers', 'org-admin', admin_password,
+                                    {'revision': 0, 'answers': {'single:1': {'optionId': 'b'}}}, method='PUT')
+            assert saved_attempt['accepted'] is True and saved_attempt['attempt']['revision'] == 1
+
             original = request('/organizations/' + org['id'], 'org-admin', admin_password)
             stop(process)
             process = None
@@ -214,7 +232,10 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
             with urllib.request.urlopen(file_request, timeout=5) as response:
                 assert response.read() == png
             restored_exam = request(exam_url, 'org-admin', admin_password)
-            assert restored_exam == published_exam
+            assert {k: v for k, v in restored_exam.items() if k != 'phase'} == {k: v for k, v in published_exam.items() if k != 'phase'}
+            recovered_attempt = request(attempt_url, 'org-admin', admin_password)['attempt']
+            assert recovered_attempt == saved_attempt['attempt']
+            assert recovered_attempt['id'] == started_attempt['id']
             frozen_roster = request(exam_url + '/candidates', 'org-admin', admin_password)['items']
             assert len(frozen_roster) == 1 and frozen_roster[0]['memberId'] == original['members'][0]['id']
             assert request(exam_url + '/paper', 'org-admin', admin_password)['id'] == saved_snapshot['id']
@@ -224,7 +245,12 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
                     'org-admin', admin_password, {'actorRole': role, 'assigned': False}, method='PUT')
             # Losing the live classification does not remove the already-frozen personal entry.
             assert request(exam_url + '/my-entry', 'org-admin', admin_password)['candidateId'] == frozen_roster[0]['id']
-            print('PASS: HTTP organization/space/membership/question/attachments/paper/snapshot/exam publication, frozen roster, restart persistence and personal entry after classification loss')
+            submitted = request(attempt_url + '/submit', 'org-admin', admin_password, {'revision': 1, 'answers': {}})
+            assert submitted['accepted'] is True and submitted['attempt']['state'] == 'SUBMITTED'
+            assert submitted['attempt']['answers']['single:1']['optionId'] == 'b'
+            retry = request(attempt_url + '/submit', 'org-admin', admin_password, {'revision': 1, 'answers': {}})
+            assert retry['attempt'] == submitted['attempt']
+            print('PASS: HTTP publication, frozen roster, student paper, saved answers and deadline after restart, final submission and idempotent retry after classification loss')
         except Exception:
             log.flush()
             log.seek(0)

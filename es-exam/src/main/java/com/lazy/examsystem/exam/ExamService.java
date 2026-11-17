@@ -24,6 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class ExamService {
   private final OrgMapper orgs;
+  private final AttemptService attempts;
+  private final Clock clock;
   private final ExamMapper db;
   private final PaperMapper papers;
   private final SpaceMapper resources;
@@ -39,8 +41,12 @@ public class ExamService {
       PaperMapper papers,
       SpaceMapper resources,
       PaperSnapshotStore snapshots,
-      ObjectMapper json) {
+      ObjectMapper json,
+      AttemptService attempts,
+      Clock clock) {
     this.orgs = orgs;
+    this.attempts = attempts;
+    this.clock = clock;
     this.db = db;
     this.papers = papers;
     this.resources = resources;
@@ -53,7 +59,7 @@ public class ExamService {
   }
 
   private LocalDateTime now() {
-    return LocalDateTime.now(ZoneOffset.UTC);
+    return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
   }
 
   private void lock(String org) {
@@ -404,11 +410,12 @@ public class ExamService {
     return new Page<>(rows, rows.size() == limit ? rows.getLast().id() : null);
   }
 
-  @Transactional(readOnly = true)
   public Page<CandidateView> candidates(
       String org, String actor, String exam, String after, int limit) {
     page(after, limit);
+    lock(org);
     owned(org, actor, exam);
+    attempts.reconcileExam(org, exam);
     var rows = db.candidates(org, exam, after, limit);
     List<CandidateView> out = new ArrayList<>();
     for (var c : rows) {
@@ -459,6 +466,7 @@ public class ExamService {
         && reason.equals(e.cancellationReason())) return view(e);
     require(e.state().equals("PUBLISHED") && e.revision() == revision, 409, "只能取消当前修订的已发布考试");
     require(db.state(org, exam, revision, "CANCELLED", reason) == 1, 409, "考试已变化");
+    attempts.cancelExam(org, exam);
     audit(org, actor, "CANCEL_EXAM", exam, "revision=" + revision);
     return view(db.exam(org, exam));
   }
@@ -512,11 +520,12 @@ public class ExamService {
         c.participation());
   }
 
-  @Transactional(readOnly = true)
   public Page<Entry> mine(String org, String actor, String after, int limit) {
+    lock(org);
     page(after, limit);
     Member m = member(org, actor);
     var rows = db.mine(org, m.id(), after, limit);
+    rows.forEach(e -> attempts.reconcileMember(org, e.id(), m.id()));
     var out =
         rows.stream()
             .map(e -> entry(db.exam(org, e.id()), db.candidate(org, e.id(), m.id())))
@@ -524,8 +533,8 @@ public class ExamService {
     return new Page<>(out, rows.size() == limit ? rows.getLast().id() : null);
   }
 
-  @Transactional(readOnly = true)
   public Entry myEntry(String org, String actor, String exam) {
+    lock(org);
     Member m = member(org, actor);
     Row e = visible(org, exam);
     Candidate c = db.candidate(org, exam, m.id());
@@ -533,6 +542,7 @@ public class ExamService {
         c != null && (e.state().equals("PUBLISHED") || e.state().equals("CANCELLED")),
         404,
         "没有本人的考试记录");
-    return entry(e, c);
+    attempts.reconcileMember(org, exam, m.id());
+    return entry(e, db.candidate(org, exam, m.id()));
   }
 }
