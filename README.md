@@ -2,7 +2,7 @@
 
 后端采用 Java 21、Spring Boot、Spring Security 和 MyBatis-Plus。支持独立业务服务和聚合服务两种运行方式。
 
-[接口参数与示例](doc/api/README.md) · [OpenAPI JSON](doc/api/openapi.json) · [模块与代码包](doc/development/模块与代码包.md) · [设计讨论索引](doc/讨论方案索引.md) · [服务拆分与启动](doc/development/服务拆分与启动.md)
+[接口参数与示例](doc/api/README.md) · [OpenAPI JSON](doc/api/openapi.json) · [模块与代码包](doc/development/模块与代码包.md) · [文档总览](doc/README.md) · [服务拆分与启动](doc/development/服务拆分与启动.md)
 
 ## 本地运行
 
