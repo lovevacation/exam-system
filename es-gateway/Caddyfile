@@ -11,7 +11,7 @@
 		path_regexp createSpace ^/api/organizations/[^/]+/spaces$
 	}
 	@questions path_regexp questions ^/api/(public/)?organizations/[^/]+/(question-drafts|questions|spaces/[^/]+/questions)(/|$)
-	@exams path_regexp exams ^/api/organizations/[^/]+/(exams|papers|grading|spaces/[^/]+/(exam-archives|refs/[^/]+/exam-content))(/|$)
+	@exams path_regexp exams ^/api/organizations/[^/]+/(exams|papers|grading|learning|spaces/[^/]+/(exam-archives|refs/[^/]+/exam-content))(/|$)
 	@spaces path_regexp spaces ^/api/(public/)?organizations/[^/]+/spaces(/|$)
 
 	route {

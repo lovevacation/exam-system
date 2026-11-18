@@ -230,6 +230,55 @@ class GradingIntegrationTest {
     exam = exams.publish(org, admin, e.id(), 0, p.digest()).id();
   }
 
+  @Autowired com.lazy.examsystem.exam.service.LearningService learning;
+
+  @Test
+  void selfTestChecksSourceAndCreationPermissionAndExpiresScoreIndependently() {
+    var src = papers.snapshot(org, admin, paper, snapshot).body().items().getFirst().source();
+    var picks =
+        List.of(
+            new com.lazy.examsystem.exam.service.LearningService.Pick(
+                space, src.refId(), src.versionId(), n("2")));
+    orgs.learningPolicy(
+        org,
+        admin,
+        new OrganizationService.ManagementContext(root, null),
+        db.lock(org).policyRevision(),
+        60,
+        120);
+    assertThrows(DomainException.class, () -> learning.start(org, studentAccount, picks));
+    orgs.configure(org, admin, manager, studentRole, Capability.SELF_LEARN, true);
+    assertThrows(DomainException.class, () -> learning.start(org, studentAccount, picks));
+    orgs.configureSpace(org, admin, manager, studentRole, space, 1);
+    var id = learning.start(org, studentAccount, picks).record().id();
+    var lost = learning.start(org, studentAccount, picks).record().id();
+    assertThrows(DomainException.class, () -> learning.record(org, graderAccount, id));
+    var rev =
+        learning
+            .save(
+                org,
+                studentAccount,
+                id,
+                0,
+                Map.of("1", new Answer("a", null, null, null, null, null, null, null)))
+            .revision();
+    orgs.configure(org, admin, manager, studentRole, Capability.SELF_LEARN, false);
+    var graded = learning.submit(org, studentAccount, id, rev);
+    assertEquals(0, n("2").compareTo(graded.total()));
+    assertEquals(graded, learning.submit(org, studentAccount, id, rev));
+    orgs.configureSpace(org, admin, manager, studentRole, space, null);
+    assertEquals(
+        "UNAVAILABLE", learning.submit(org, studentAccount, lost, 0).marks().getFirst().method());
+    assertThrows(DomainException.class, () -> learning.feedback(org, studentAccount, id, "1"));
+    time.set(base.plusSeconds(60));
+    assertFalse(learning.record(org, studentAccount, id).detailsAvailable());
+    assertNotNull(learning.record(org, studentAccount, id).total());
+    time.set(base.plusSeconds(120));
+    assertNull(learning.record(org, studentAccount, id).total());
+    learning.purge();
+    assertEquals(1, learning.record(org, studentAccount, id).sources().size());
+  }
+
   LocalDateTime local(Instant t) {
     return LocalDateTime.ofInstant(t, ZoneOffset.UTC);
   }

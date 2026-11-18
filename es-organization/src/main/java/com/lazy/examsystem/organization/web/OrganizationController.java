@@ -176,4 +176,22 @@ public class OrganizationController {
       @RequestParam(required = false) String space) {
     return service.permissions(org, p.getName(), node, space);
   }
+
+  public record LearningPolicy(
+      @NotBlank String contextNodeId,
+      @NotNull @Min(0) Long revision,
+      @NotNull Integer sessionSeconds,
+      @NotNull Integer scoreSeconds) {}
+
+  @PutMapping("/organizations/{org}/learning-policy")
+  void learningPolicy(
+      Principal p, @PathVariable String org, @Valid @RequestBody LearningPolicy in) {
+    service.learningPolicy(
+        org,
+        p.getName(),
+        new OrganizationService.ManagementContext(in.contextNodeId(), null),
+        in.revision(),
+        in.sessionSeconds(),
+        in.scoreSeconds());
+  }
 }

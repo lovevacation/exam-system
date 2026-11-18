@@ -573,6 +573,18 @@ public class QuestionService {
   }
 
   @Transactional(readOnly = true)
+  public boolean canReadVersion(
+      String org, String actor, String space, String ref, String version) {
+    try {
+      read(org, actor, space, ref, version, false);
+      return true;
+    } catch (DomainException ex) {
+      if (ex.status() == 403 || ex.status() == 404) return false;
+      throw ex;
+    }
+  }
+
+  @Transactional(readOnly = true)
   public MaintenanceView maintenance(
       String org, String actor, String space, String ref, String version) {
     maintainer(org, actor);

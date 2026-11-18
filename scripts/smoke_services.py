@@ -49,23 +49,26 @@ def start_services(root, directory, env, log, cleanup):
         cleanup.callback(stop_process, p)
         return p
 
-    # Use the exact H2 version packaged with the application, over loopback TCP.
-    driver = Path(directory) / 'h2.jar'
-    with zipfile.ZipFile(jars['ORG']) as jar:
-        entry = next(n for n in jar.namelist() if n.startswith('BOOT-INF/lib/h2-'))
-        driver.write_bytes(jar.read(entry))
-    subprocess.run([java, '-cp', str(driver), 'org.h2.tools.Shell', '-url', env['EXAM_DB_URL'],
-                    '-user', env['EXAM_DB_USER'], '-password', env['EXAM_DB_PASSWORD'],
-                    '-sql', 'SELECT 1'], check=True, stdout=log, stderr=log)
-    db_port = free_port()
-    db = launch([java, '-cp', str(driver), 'org.h2.tools.Server', '-tcp', '-tcpPort',
-                 str(db_port), '-baseDir', directory], env)
-    wait_port(db, db_port)
+    db_url = env['EXAM_DB_URL']
+    if db_url.startswith('jdbc:h2:'):
+        # Use the exact H2 version packaged with the application, over loopback TCP.
+        driver = Path(directory) / 'h2.jar'
+        with zipfile.ZipFile(jars['ORG']) as jar:
+            entry = next(n for n in jar.namelist() if n.startswith('BOOT-INF/lib/h2-'))
+            driver.write_bytes(jar.read(entry))
+        subprocess.run([java, '-cp', str(driver), 'org.h2.tools.Shell', '-url', env['EXAM_DB_URL'],
+                        '-user', env['EXAM_DB_USER'], '-password', env['EXAM_DB_PASSWORD'],
+                        '-sql', 'SELECT 1'], check=True, stdout=log, stderr=log)
+        db_port = free_port()
+        db = launch([java, '-cp', str(driver), 'org.h2.tools.Server', '-tcp', '-tcpPort',
+                     str(db_port), '-baseDir', directory], env)
+        wait_port(db, db_port)
+        db_url = f'jdbc:h2:tcp://127.0.0.1:{db_port}/./db'
     endpoints = {}
     for key, jar in jars.items():
         port = free_port()
         settings = dict(env, PORT=str(port), SERVER_ADDRESS='127.0.0.1',
-                        EXAM_DB_URL=f'jdbc:h2:tcp://127.0.0.1:{db_port}/./db')
+                        EXAM_DB_URL=db_url)
         if key != 'ORG':
             settings.pop('EXAM_PLATFORM_LOGIN', None)
             settings.pop('EXAM_PLATFORM_PASSWORD', None)

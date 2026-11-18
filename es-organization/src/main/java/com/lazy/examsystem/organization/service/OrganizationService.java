@@ -395,6 +395,10 @@ public class OrganizationService {
   public Map<String, Object> view(String org, String actor) {
     member(org, actor);
     return Map.of(
+        "policyRevision",
+        db.lock(org).policyRevision(),
+        "learningPolicy",
+        Optional.ofNullable(db.learningPolicy(org)),
         "members",
         db.members(org),
         "nodes",
@@ -474,5 +478,16 @@ public class OrganizationService {
     db.deleteAccess(org, target, space);
     if (level != null) db.access(org, target, space, level);
     audit(org, actor, "SET_SPACE_ACCESS", target, space + "=" + level);
+  }
+
+  public void learningPolicy(
+      String org, String actor, ManagementContext context, long revision, int session, int score) {
+    var o = lock(org, actor);
+    context.managers(graph(org), member(org, actor).id(), o.rootNodeId());
+    require(o.policyRevision() == revision, 409, "机构策略已变化");
+    require(session > 0 && session <= 86400 && score >= session && score <= 31536000, 400, "期限无效");
+    db.clearLearningPolicy(org);
+    db.setLearningPolicy(org, session, score);
+    audit(org, actor, "SET_LEARNING_POLICY", org, session + "/" + score);
   }
 }

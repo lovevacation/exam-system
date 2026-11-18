@@ -1,0 +1,93 @@
+package com.lazy.examsystem.exam.web;
+
+import com.lazy.examsystem.exam.AttemptModel.Answer;
+import com.lazy.examsystem.exam.service.LearningService;
+import com.lazy.examsystem.exam.service.LearningService.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.security.Principal;
+import java.util.*;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/organizations/{org}/learning")
+public class LearningController {
+  private final LearningService service;
+
+  public LearningController(LearningService service) {
+    this.service = service;
+  }
+
+  public record Start(@NotEmpty List<Pick> items) {}
+
+  public record Patch(@NotNull @Min(0) Long revision, @NotNull Map<String, Answer> answers) {}
+
+  public record Submit(@NotNull @Min(0) Long revision) {}
+
+  public record Self(@NotNull @Min(0) Long revision, @NotEmpty List<SelfScore> scores) {}
+
+  @PostMapping("/self-tests")
+  Session start(Principal p, @PathVariable String org, @Valid @RequestBody Start in) {
+    return service.start(org, p.getName(), in.items());
+  }
+
+  @GetMapping("/sessions/{id}")
+  Session session(Principal p, @PathVariable String org, @PathVariable String id) {
+    return service.session(org, p.getName(), id);
+  }
+
+  @PatchMapping("/sessions/{id}/answers")
+  View save(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String id,
+      @Valid @RequestBody Patch in) {
+    return service.save(org, p.getName(), id, in.revision(), in.answers());
+  }
+
+  @PostMapping("/sessions/{id}/submit")
+  View submit(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String id,
+      @Valid @RequestBody Submit in) {
+    return service.submit(org, p.getName(), id, in.revision());
+  }
+
+  @PatchMapping("/records/{id}/self-scores")
+  View self(
+      Principal p, @PathVariable String org, @PathVariable String id, @Valid @RequestBody Self in) {
+    return service.selfScore(org, p.getName(), id, in.revision(), in.scores());
+  }
+
+  @GetMapping("/records")
+  List<View> records(
+      Principal p,
+      @PathVariable String org,
+      @RequestParam(defaultValue = "") String after,
+      @RequestParam(defaultValue = "20") int limit) {
+    return service.list(org, p.getName(), after, limit);
+  }
+
+  @GetMapping("/records/{id}")
+  View record(Principal p, @PathVariable String org, @PathVariable String id) {
+    return service.record(org, p.getName(), id);
+  }
+
+  @GetMapping("/records/{id}/items/{pos}/feedback")
+  Object feedback(
+      Principal p, @PathVariable String org, @PathVariable String id, @PathVariable String pos) {
+    return service.feedback(org, p.getName(), id, pos);
+  }
+
+  @GetMapping("/records/{id}/items/{pos}/source")
+  Object source(
+      Principal p, @PathVariable String org, @PathVariable String id, @PathVariable String pos) {
+    return service.source(org, p.getName(), id, pos);
+  }
+
+  @DeleteMapping("/records/{id}")
+  void delete(Principal p, @PathVariable String org, @PathVariable String id) {
+    service.delete(org, p.getName(), id);
+  }
+}

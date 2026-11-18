@@ -111,4 +111,17 @@ public interface OrgMapper {
       "INSERT INTO audit_event(id,org_id,actor_account_id,action,target_id,detail)"
           + " VALUES(#{id},#{org},#{actor},#{action},#{target},#{detail})")
   void audit(String id, String org, String actor, String action, String target, String detail);
+
+  record LearningPolicy(int sessionSeconds, int scoreSeconds) {}
+
+  @Select("SELECT session_seconds,score_seconds FROM learning_policy WHERE org_id=#{org}")
+  LearningPolicy learningPolicy(String org);
+
+  @Delete("DELETE FROM learning_policy WHERE org_id=#{org}")
+  void clearLearningPolicy(String org);
+
+  @Insert(
+      "INSERT INTO learning_policy(org_id,session_seconds,score_seconds)"
+          + " VALUES(#{org},#{session},#{score})")
+  void setLearningPolicy(String org, int session, int score);
 }

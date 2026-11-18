@@ -23,10 +23,11 @@ ROOT = Path(__file__).resolve().parents[1]
 JAR = ROOT / 'es-manage/target/es-manage-0.0.1-SNAPSHOT.jar'
 parser = argparse.ArgumentParser()
 parser.add_argument('--services', action='store_true', help='Run four service jars behind Caddy')
+parser.add_argument('--mysql', action='store_true', help='Use a disposable MySQL 8.4 Docker container')
 args = parser.parse_args()
 assert args.services or JAR.exists(), 'Run ./mvnw package first'
 
-with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
+with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary, ExitStack() as resources:
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
@@ -35,6 +36,26 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
     env = dict(os.environ, PORT=str(port), EXAM_PLATFORM_LOGIN='platform',
                EXAM_PLATFORM_PASSWORD=password, EXAM_DB_URL='jdbc:h2:file:' + temporary + '/db',
                EXAM_DB_USER='sa', EXAM_DB_PASSWORD='')
+    if args.mysql:
+        secret = Path(temporary) / 'mysql-password'
+        secret.touch(mode=0o600)
+        secret.write_text(secrets.token_hex(32))
+        container = subprocess.check_output([
+            'docker', 'run', '-d', '--rm', '-p', '127.0.0.1::3306',
+            '-v', f'{secret}:/run/secrets/mysql:ro', '-e', 'MYSQL_ROOT_PASSWORD_FILE=/run/secrets/mysql',
+            '-e', 'MYSQL_DATABASE=exam', 'mysql:8.4'], text=True).strip()
+        resources.callback(subprocess.run, ['docker', 'stop', container], stdout=subprocess.DEVNULL)
+        for _ in range(120):
+            probe = subprocess.run(['docker', 'exec', container, 'mysqladmin', 'ping',
+                                    '--protocol=tcp', '-h127.0.0.1'], capture_output=True)
+            if probe.returncode == 0:
+                break
+            time.sleep(.5)
+        else:
+            raise RuntimeError('MySQL startup timed out')
+        db_port = subprocess.check_output(['docker', 'port', container, '3306'], text=True).strip().split(':')[-1]
+        env.update(EXAM_DB_URL=f'jdbc:mysql://127.0.0.1:{db_port}/exam?allowPublicKeyRetrieval=true&useSSL=false',
+                   EXAM_DB_USER='root', EXAM_DB_PASSWORD=secret.read_text())
     url = f'http://127.0.0.1:{port}/api'
 
     def request(path, user, secret, body=None, method=None, request_key=None):

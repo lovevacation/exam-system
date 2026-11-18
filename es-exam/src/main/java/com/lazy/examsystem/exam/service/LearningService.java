@@ -1,0 +1,415 @@
+package com.lazy.examsystem.exam.service;
+
+import static com.lazy.examsystem.common.DomainException.require;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lazy.examsystem.common.*;
+import com.lazy.examsystem.exam.*;
+import com.lazy.examsystem.exam.AttemptModel.Answer;
+import com.lazy.examsystem.exam.persistence.LearningMapper;
+import com.lazy.examsystem.exam.persistence.LearningMapper.Run;
+import com.lazy.examsystem.identity.OrganizationAccess;
+import com.lazy.examsystem.paper.*;
+import com.lazy.examsystem.persistence.OrgMapper;
+import com.lazy.examsystem.question.*;
+import com.lazy.examsystem.question.service.QuestionService;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+@Service
+@Transactional
+public class LearningService {
+  public record Pick(String spaceId, String refId, String versionId, BigDecimal maxScore) {}
+
+  public record Source(
+      String position, String questionId, String versionId, String spaceId, String refId) {}
+
+  public record Mark(
+      String position, String leaf, BigDecimal maxScore, BigDecimal earnedScore, String method) {}
+
+  public record SelfScore(String position, String leaf, BigDecimal earnedScore) {}
+
+  public record View(
+      String id,
+      String state,
+      long revision,
+      LocalDateTime sessionEnd,
+      LocalDateTime scoreEnd,
+      List<Source> sources,
+      List<Mark> marks,
+      BigDecimal maximum,
+      BigDecimal partial,
+      BigDecimal total,
+      boolean detailsAvailable) {}
+
+  public record Session(
+      View record,
+      Map<String, QuestionContent.PublicContent> questions,
+      Map<String, Answer> answers) {}
+
+  private static final class Temporary {
+    final String owner;
+    final LocalDateTime end;
+    final List<PaperSnapshotModel.Item> items;
+    Map<String, Answer> answers = Map.of();
+    long revision;
+
+    Temporary(String owner, LocalDateTime end, List<PaperSnapshotModel.Item> items) {
+      this.owner = owner;
+      this.end = end;
+      this.items = List.copyOf(items);
+    }
+  }
+
+  private final Map<String, Temporary> memory = new ConcurrentHashMap<>();
+  private final OrganizationAccess access;
+  private final OrgMapper orgs;
+  private final LearningMapper db;
+  private final QuestionService questions;
+  private final QuestionCatalog catalog;
+  private final ObjectMapper json;
+  private final Clock clock;
+
+  public LearningService(
+      OrganizationAccess access,
+      OrgMapper orgs,
+      LearningMapper db,
+      QuestionService questions,
+      QuestionCatalog catalog,
+      ObjectMapper json,
+      Clock clock) {
+    this.access = access;
+    this.orgs = orgs;
+    this.db = db;
+    this.questions = questions;
+    this.catalog = catalog;
+    this.json = json;
+    this.clock = clock;
+  }
+
+  private LocalDateTime now() {
+    return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+  }
+
+  private String encode(Object value) {
+    try {
+      return json.writeValueAsString(value);
+    } catch (java.io.IOException ex) {
+      throw new IllegalStateException(ex);
+    }
+  }
+
+  private <T> T decode(String value, TypeReference<T> type) {
+    try {
+      return json.readValue(value, type);
+    } catch (java.io.IOException ex) {
+      throw new IllegalStateException(ex);
+    }
+  }
+
+  private Run own(String org, String actor, String id) {
+    require(orgs.lock(org) != null, 404, "机构不存在");
+    var r = db.own(org, access.member(org, actor).id(), id);
+    require(r != null, 404, "没有此学习记录");
+    return r;
+  }
+
+  private List<Source> sources(Run r) {
+    return decode(r.sourcesJson(), new TypeReference<>() {});
+  }
+
+  private Temporary live(Run r) {
+    require(now().isBefore(r.sessionEnd()), 410, "自测临时材料已到期");
+    var t = memory.get(r.id());
+    require(t != null, 410, "会话中断，请重新开始");
+    return t;
+  }
+
+  private void checkSource(String org, String actor, Source s) {
+    var v = questions.read(org, actor, s.spaceId(), s.refId(), s.versionId(), false);
+    require(v.questionId().equals(s.questionId()), 404, "来源不匹配");
+  }
+
+  public Session start(String org, String actor, List<Pick> picks) {
+    require(orgs.lock(org) != null, 404, "机构不存在");
+    var member = access.requireCapability(org, actor, null, Capability.SELF_LEARN);
+    var policy = db.policy(org);
+    require(policy != null, 409, "机构尚未配置自测期限");
+    require(picks != null && !picks.isEmpty() && picks.size() <= 50, 400, "每次自测须选择1至50题");
+    var start = now();
+    var end = start.plusSeconds(policy.sessionSeconds());
+    require(db.recent(org, member.id(), start.minusMinutes(1)) < 12, 429, "创建过于频繁");
+    List<Source> sources = new ArrayList<>();
+    List<PaperSnapshotModel.Item> items = new ArrayList<>();
+    Set<String> unique = new HashSet<>();
+    for (var pick : picks) {
+      require(
+          pick != null && pick.versionId() != null && !pick.versionId().isBlank(),
+          400,
+          "请选择明确题目版本");
+      var view = questions.read(org, actor, pick.spaceId(), pick.refId(), pick.versionId(), false);
+      require(unique.add(view.questionId()), 400, "题目重复");
+      String pos = Integer.toString(items.size() + 1);
+      var points =
+          PaperRules.grading(
+              new PaperModel.Group(
+                  pos,
+                  view.content().type(),
+                  1,
+                  PaperRules.score(pick.maxScore()),
+                  null,
+                  null,
+                  null,
+                  null),
+              view.content());
+      var selection =
+          new PaperModel.Selection(
+              view.questionId(),
+              view.versionId(),
+              pick.spaceId(),
+              pick.refId(),
+              PaperModel.Origin.MANUAL,
+              true,
+              null,
+              points);
+      items.add(new PaperSnapshotModel.Item(pos, selection, view.content(), false));
+      sources.add(
+          new Source(pos, view.questionId(), view.versionId(), pick.spaceId(), pick.refId()));
+    }
+    require(
+        encode(items).getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 262144,
+        413,
+        "自测卷面过大");
+    String id = UUID.randomUUID().toString();
+    var run =
+        new Run(
+            id,
+            org,
+            member.id(),
+            start,
+            end,
+            start.plusSeconds(policy.scoreSeconds()),
+            encode(sources),
+            null,
+            0);
+    db.insert(run);
+    synchronized (memory) {
+      memory.values().removeIf(t -> !start.isBefore(t.end));
+      require(
+          memory.size() < 256
+              && memory.values().stream().filter(t -> t.owner.equals(member.id())).count() < 4,
+          429,
+          "临时会话容量已满");
+      memory.put(id, new Temporary(member.id(), end, items));
+    }
+    TransactionSynchronizationManager.registerSynchronization(
+        new org.springframework.transaction.support.TransactionSynchronization() {
+          public void afterCompletion(int status) {
+            if (status != STATUS_COMMITTED) memory.remove(id);
+          }
+        });
+    return session(run, actor);
+  }
+
+  private View view(Run r) {
+    var now = now();
+    var temp = memory.get(r.id());
+    boolean live = temp != null && now.isBefore(r.sessionEnd());
+    String score = now.isBefore(r.scoreEnd()) ? db.items(r.id(), now) : null;
+    List<Mark> marks = score == null ? List.of() : decode(score, new TypeReference<>() {});
+    var max = marks.stream().map(Mark::maxScore).reduce(BigDecimal.ZERO, BigDecimal::add);
+    var partial =
+        marks.stream()
+            .map(Mark::earnedScore)
+            .filter(Objects::nonNull)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+    boolean complete = !marks.isEmpty() && marks.stream().allMatch(i -> i.earnedScore() != null);
+    String state =
+        !now.isBefore(r.scoreEnd())
+            ? "EXPIRED"
+            : r.submittedRevision() != null
+                ? "SUBMITTED"
+                : !now.isBefore(r.sessionEnd()) ? "EXPIRED" : live ? "ACTIVE" : "INTERRUPTED";
+    return new View(
+        r.id(),
+        state,
+        r.submittedRevision() == null && live ? temp.revision : r.revision(),
+        r.sessionEnd(),
+        r.scoreEnd(),
+        sources(r),
+        marks,
+        score == null ? null : max,
+        score == null ? null : partial,
+        complete ? partial : null,
+        live);
+  }
+
+  private Session session(Run r, String actor) {
+    var temp = live(r);
+    Map<String, QuestionContent.PublicContent> visible = new LinkedHashMap<>();
+    for (var source : sources(r)) checkSource(r.orgId(), actor, source);
+    temp.items.forEach(i -> visible.put(i.position(), i.content()));
+    return new Session(view(r), visible, temp.answers);
+  }
+
+  public Session session(String org, String actor, String id) {
+    return session(own(org, actor, id), actor);
+  }
+
+  public View save(
+      String org, String actor, String id, long revision, Map<String, Answer> changes) {
+    var r = own(org, actor, id);
+    var temp = live(r);
+    require(r.submittedRevision() == null && revision == temp.revision, 409, "会话状态或修订已变化");
+    require(changes != null && changes.size() <= temp.items.size(), 400, "作答题位无效");
+    var next = new HashMap<>(temp.answers);
+    for (var entry : changes.entrySet()) {
+      var item =
+          temp.items.stream()
+              .filter(i -> i.position().equals(entry.getKey()))
+              .findFirst()
+              .orElseThrow(() -> new DomainException(400, "题位无效"));
+      AnswerValidator.validate(item.content(), entry.getValue());
+      if (entry.getValue() == null) next.remove(entry.getKey());
+      else next.put(entry.getKey(), entry.getValue());
+    }
+    require(
+        encode(next).getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 65536,
+        413,
+        "作答超限");
+    temp.answers = Map.copyOf(next);
+    temp.revision++;
+    return view(r);
+  }
+
+  public View submit(String org, String actor, String id, long revision) {
+    var r = own(org, actor, id);
+    if (r.submittedRevision() != null) {
+      require(revision == r.submittedRevision(), 409, "提交版本不一致");
+      return view(r);
+    }
+    var temp = live(r);
+    require(revision == temp.revision, 409, "作答修订已变化");
+    List<Mark> marks = new ArrayList<>();
+    for (var item : temp.items) {
+      var s = item.source();
+      if (!questions.canReadVersion(org, actor, s.spaceId(), s.refId(), s.versionId())) {
+        s.gradingPoints()
+            .forEach(
+                (leaf, max) ->
+                    marks.add(new Mark(item.position(), leaf, max, null, "UNAVAILABLE")));
+        continue;
+      }
+      var version = catalog.version(org, s.questionId(), s.versionId());
+      QuestionContent.Answers answers = decode(version.answersJson(), new TypeReference<>() {});
+      var full = QuestionContent.combine(item.content(), answers);
+      for (var mark : AutoScorer.score(item, full, temp.answers.get(item.position()), false)) {
+        marks.add(
+            new Mark(
+                item.position(),
+                mark.leafKey(),
+                mark.maxScore(),
+                mark.earnedScore(),
+                mark.earnedScore() == null ? "PENDING" : "AUTO"));
+      }
+    }
+    require(now().isBefore(r.sessionEnd()) && db.submit(id, revision) == 1, 409, "会话已结束");
+    db.score(id, r.scoreEnd(), encode(marks));
+    return view(db.own(org, r.ownerId(), id));
+  }
+
+  public View selfScore(String org, String actor, String id, long revision, List<SelfScore> input) {
+    var r = own(org, actor, id);
+    live(r);
+    require(r.submittedRevision() != null && r.revision() == revision, 409, "成绩修订已变化");
+    var marks = new ArrayList<>(view(r).marks());
+    require(input != null && !input.isEmpty() && input.size() <= marks.size(), 400, "自评项无效");
+    for (var score : input) {
+      require(score != null, 400, "缺少自评项");
+      int index = -1;
+      for (int i = 0; i < marks.size(); i++) {
+        var m = marks.get(i);
+        if (m.position().equals(score.position()) && m.leaf().equals(score.leaf())) {
+          index = i;
+          break;
+        }
+      }
+      require(index >= 0, 400, "不是本次自测的题项");
+      var m = marks.get(index);
+      require(
+          m.method().equals("PENDING")
+              && PaperRules.score(score.earnedScore()).compareTo(m.maxScore()) <= 0,
+          400,
+          "题项不可自评或超过满分");
+      checkSource(
+          org,
+          actor,
+          sources(r).stream()
+              .filter(s -> s.position().equals(m.position()))
+              .findFirst()
+              .orElseThrow());
+      marks.set(index, new Mark(m.position(), m.leaf(), m.maxScore(), score.earnedScore(), "SELF"));
+    }
+    require(
+        db.update(id, encode(marks), now()) == 1 && db.advance(id, revision) == 1, 409, "成绩已变化");
+    return view(db.own(org, r.ownerId(), id));
+  }
+
+  public Object feedback(String org, String actor, String id, String position) {
+    var r = own(org, actor, id);
+    live(r);
+    require(r.submittedRevision() != null, 409, "须先提交");
+    var s = source(r, position);
+    checkSource(org, actor, s);
+    var v = catalog.version(org, s.questionId(), s.versionId());
+    return decode(v.answersJson(), new TypeReference<QuestionContent.Answers>() {});
+  }
+
+  private Source source(Run r, String pos) {
+    return sources(r).stream()
+        .filter(s -> s.position().equals(pos))
+        .findFirst()
+        .orElseThrow(() -> new DomainException(404, "题位不存在"));
+  }
+
+  public QuestionService.VersionView source(String org, String actor, String id, String pos) {
+    var s = source(own(org, actor, id), pos);
+    return questions.read(org, actor, s.spaceId(), s.refId(), s.versionId(), false);
+  }
+
+  public View record(String org, String actor, String id) {
+    return view(own(org, actor, id));
+  }
+
+  public List<View> list(String org, String actor, String after, int limit) {
+    require(limit > 0 && limit <= 100 && after.length() <= 36, 400, "分页参数无效");
+    return db.page(org, access.member(org, actor).id(), after, limit).stream()
+        .map(this::view)
+        .toList();
+  }
+
+  public void delete(String org, String actor, String id) {
+    var r = own(org, actor, id);
+    db.delete(org, r.ownerId(), id);
+    TransactionSynchronizationManager.registerSynchronization(
+        new org.springframework.transaction.support.TransactionSynchronization() {
+          public void afterCommit() {
+            memory.remove(id);
+          }
+        });
+  }
+
+  @Scheduled(fixedDelayString = "${exam.learning.cleanup-ms:60000}")
+  public void purge() {
+    var now = now();
+    memory.values().removeIf(t -> !now.isBefore(t.end));
+    db.purge(now);
+  }
+}
