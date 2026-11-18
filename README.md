@@ -24,30 +24,31 @@ java -jar es-manage/target/es-manage-0.0.1-SNAPSHOT.jar
 
 ## 操作入口
 
-私有请求需HTTP Basic，显式公开GET入口无需登录，变更请求JSON格式。UUID均从前一响应读取；`actorRole`必须是当前人明确持有的管理身份，不能随意填写。
+私有请求需HTTP Basic，显式公开GET入口无需登录，变更请求JSON格式。机构管理请求传入所选操作层级 `contextNodeId`。服务端在该机构、该层级内查找当前成员持有且启用本层 LEVEL_MANAGE 的身份。目标可以位于本层或其下级。任命或划分人员时，须有一个管理身份同时覆盖本次直接与间接产生的全部授权。已有客户端仍可单独传 `actorRole`，按该身份校验；两个字段同时传入或都省略返回 400。
 
 | 请求 | 输入／用途 |
 | --- | --- |
 | POST /api/platform/accounts | `{login,password}` 创建普通账号，仅平台管理 |
 | POST /api/platform/organizations | `{name,accountId}` 创建机构及首位根管理，仅平台管理 |
 | GET /api/organizations/{org} | 当前机构人员、层级、身份、任职目录 |
-| POST /api/organizations/{org}/members | `{actorRole,accountId,name}` 纳入机构人员 |
-| POST /api/organizations/{org}/nodes | `{actorRole,parentId,name}` 创建下级 |
-| POST /api/organizations/{org}/roles | `{actorRole,nodeId,parentRoleId?,name}` 创建身份，父身份可空 |
-| PUT /api/organizations/{org}/roles/{role}/capabilities/{code} | `{actorRole,allowed}`；true/false明确配置，null恢复继承 |
-| PUT /api/organizations/{org}/roles/{role}/members/{member} | `{actorRole,assigned}` 任命或解除；同组接任后可自退 |
-| POST /api/organizations/{org}/spaces | `{actorRole,name}` 根管理创建空间，自身取得该空间MANAGE |
-| PUT /api/organizations/{org}/roles/{role}/spaces/{space} | `{actorRole,level}`；0关闭、1读取、2维护、3管理；null恢复继承 |
+| POST /api/organizations/{org}/members | `{contextNodeId,accountId,name}` 纳入机构人员 |
+| POST /api/organizations/{org}/nodes | `{contextNodeId,parentId,name}` 创建下级 |
+| POST /api/organizations/{org}/roles | `{contextNodeId,nodeId,parentRoleId?,name}` 创建身份，父身份可空 |
+| PUT /api/organizations/{org}/roles/{role}/capabilities/{code} | `{contextNodeId,allowed}`；true/false明确配置，null恢复继承 |
+| PUT /api/organizations/{org}/roles/{role}/members/{member} | `{contextNodeId,assigned}` 任命或解除；同组接任后可自退 |
+| PUT /api/organizations/{org}/nodes/{node}/members/{member} | `{contextNodeId,assigned}` 调整目标层级的人员归属 |
+| POST /api/organizations/{org}/spaces | `{contextNodeId,name}` 根管理创建空间；有多个合格身份时按身份 ID 排序，第一个取得新空间 MANAGE |
+| PUT /api/organizations/{org}/roles/{role}/spaces/{space} | `{contextNodeId,level}`；0关闭、1读取、2维护、3管理；null恢复继承 |
 | GET /api/organizations/{org}/permissions?node={node}&space={space} | 当前人的能力；space可省略 |
-| GET /api/organizations/{org}/audit-events?actorRole={role} | 根范围管理分页读取配置日志，可选 limit（1–100，默认100）与 offset（非负，默认0） |
+| GET /api/organizations/{org}/audit-events?contextNodeId={node} | 根范围管理分页读取配置日志，可选 limit（1–100，默认100）与 offset（非负，默认0） |
 
-机构初始化的首位管理显式授予当前全部六项功能包，后续管理身份不自动全权。上下文能力LEVEL_MANAGE、EXAM_ORGANIZE仅本层明确任职有效；QUESTION_MAINTAIN、PAPER_ASSEMBLE、GRADE、SELF_LEARN可以逻辑继承。同路径覆盖，独立分支合并；明确授权不按授予来源回收。
+机构初始化的首位管理显式授予当前全部六项功能包，后续管理身份不自动全权。上下文能力LEVEL_MANAGE、EXAM_ORGANIZE按本层持有身份的本地配置判定；QUESTION_MAINTAIN、PAPER_ASSEMBLE、GRADE、SELF_LEARN可以逻辑继承。同路径覆盖，独立分支合并；明确授权不按授予来源回收。
 
 首批没有提供节点迁移／删除、人员解绑停用、身份继承修改、复杂日志检索接口。不能通过直接修改数据库绕过管理保护。
 
 ## 验证
 
-`./mvnw test`运行275项自动化测试，含认证、越权、事务回滚及两位管理员并发退出。测试不依赖外部MySQL或Redis。
+`./mvnw test`运行276项自动化测试，含认证、越权、事务回滚及两位管理员并发退出。测试不依赖外部MySQL或Redis。
 
 ```sh
 ./mvnw package

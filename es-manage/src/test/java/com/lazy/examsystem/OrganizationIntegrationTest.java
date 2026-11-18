@@ -45,6 +45,40 @@ class OrganizationIntegrationTest {
   }
 
   @Test
+  void selectedYearManagesChildAppointmentsWithOneQualifiedIdentity() throws Exception {
+    String year = service.addNode(org, admin, role, root, "2024级").id();
+    String child = service.addNode(org, admin, role, year, "一班").id();
+    String other = service.addNode(org, admin, role, root, "2023级").id();
+    String first = service.addRole(org, admin, role, year, null, "教务甲").id();
+    String second = service.addRole(org, admin, role, year, null, "教务乙").id();
+    for (String manager : List.of(first, second)) {
+      service.configure(org, admin, role, manager, Capability.LEVEL_MANAGE, true);
+      service.appointment(org, admin, role, manager, member, true);
+    }
+    service.configure(org, admin, role, first, Capability.GRADE, true);
+    service.configure(org, admin, role, second, Capability.SELF_LEARN, true);
+    String target = service.addRole(org, admin, role, child, null, "老师").id();
+    String sibling = service.addRole(org, admin, role, other, null, "老师").id();
+    service.configure(org, admin, role, target, Capability.GRADE, true);
+    service.configure(org, admin, role, target, Capability.SELF_LEARN, true);
+    String person =
+        service.createAccount(platform, UUID.randomUUID().toString(), "test-password-123");
+    String recipient = service.addMember(org, admin, role, person, "张老师").id();
+    String path = "/api/organizations/" + org + "/roles/{target}/members/" + recipient;
+    var auth = httpBasic(db.account(admin).loginKey(), "test-password-123");
+    String body = "{\"contextNodeId\":\"" + year + "\",\"assigned\":true}";
+    mvc.perform(put(path, target).with(auth).contentType("application/json").content(body))
+        .andExpect(status().isForbidden());
+    assertFalse(service.graph(org).explicitlyAssigned(recipient, target));
+    service.configure(org, admin, role, second, Capability.GRADE, true);
+    mvc.perform(put(path, target).with(auth).contentType("application/json").content(body))
+        .andExpect(status().isOk());
+    assertTrue(service.graph(org).explicitlyAssigned(recipient, target));
+    mvc.perform(put(path, sibling).with(auth).contentType("application/json").content(body))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
   void auditPaginationReadsPastDefaultWindow() throws Exception {
     for (int i = 0; i < 102; i++) {
       db.audit(UUID.randomUUID().toString(), org, admin, "TEST", org, "event " + i);
@@ -57,8 +91,12 @@ class OrganizationIntegrationTest {
     mvc.perform(get(url).with(credentials).param("actorRole", role))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(100));
-    mvc.perform(get(url).with(credentials).param("actorRole", role)
-            .param("limit", "1").param("offset", "100"))
+    mvc.perform(
+            get(url)
+                .with(credentials)
+                .param("actorRole", role)
+                .param("limit", "1")
+                .param("offset", "100"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(1))
         .andExpect(jsonPath("$[0].id").value(secondPage.getFirst().id()));

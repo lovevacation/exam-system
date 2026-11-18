@@ -101,15 +101,42 @@ public class OrganizationService {
     db.bump(org);
   }
 
-  private Role manager(String org, String actor, String actorRole, String target) {
-    return graph(org).manager(member(org, actor).id(), actorRole, target);
+  public record ManagementContext(String contextNodeId, String actorRole) {
+    public ManagementContext {
+      require((contextNodeId == null) != (actorRole == null), 400, "请选择一个操作层级或原管理身份");
+    }
+
+    List<Role> managers(PermissionGraph graph, String member, String targetNode) {
+      if (actorRole != null) return List.of(graph.manager(member, actorRole, targetNode));
+      require(graph.nodes.containsKey(contextNodeId), 404, "操作层级不存在");
+      require(graph.inside(targetNode, contextNodeId), 403, "目标超出操作层级");
+      var candidates =
+          graph.held(member).stream()
+              .filter(
+                  role ->
+                      role.nodeId().equals(contextNodeId)
+                          && graph.local(role.id(), Capability.LEVEL_MANAGE))
+              .toList();
+      require(!candidates.isEmpty(), 403, "操作层级内没有管理资格");
+      return candidates;
+    }
   }
 
   public Member addMember(
       String org, String actor, String actorRole, String accountId, String name) {
+    return addMember(org, actor, new ManagementContext(null, actorRole), accountId, name);
+  }
+
+  public Member addMember(
+      String org, String actor, ManagementContext context, String accountId, String name) {
     lock(org, actor);
     var g = graph(org);
-    g.manager(member(org, actor).id(), actorRole, g.role(actorRole).nodeId());
+    context.managers(
+        g,
+        member(org, actor).id(),
+        context.contextNodeId() != null
+            ? context.contextNodeId()
+            : g.role(context.actorRole()).nodeId());
     actor(accountId);
     require(db.members(org).stream().noneMatch(m -> m.accountId().equals(accountId)), 409, "人员已存在");
     var m = new Member(id(), org, accountId, name, true);
@@ -119,8 +146,13 @@ public class OrganizationService {
   }
 
   public Node addNode(String org, String actor, String actorRole, String parent, String name) {
+    return addNode(org, actor, new ManagementContext(null, actorRole), parent, name);
+  }
+
+  public Node addNode(
+      String org, String actor, ManagementContext context, String parent, String name) {
     lock(org, actor);
-    manager(org, actor, actorRole, parent);
+    context.managers(graph(org), member(org, actor).id(), parent);
     var n = new Node(id(), org, parent, name);
     db.insertNode(n);
     audit(org, actor, "CREATE_NODE", n.id(), parent);
@@ -129,18 +161,26 @@ public class OrganizationService {
 
   public Role addRole(
       String org, String actor, String actorRole, String node, String parent, String name) {
+    return addRole(org, actor, new ManagementContext(null, actorRole), node, parent, name);
+  }
+
+  public Role addRole(
+      String org,
+      String actor,
+      ManagementContext context,
+      String node,
+      String parent,
+      String name) {
     lock(org, actor);
     var g = graph(org);
-    var mgr = g.manager(member(org, actor).id(), actorRole, node);
+    var managers = context.managers(g, member(org, actor).id(), node);
     if (parent != null) {
       Role p = g.role(parent);
       require(g.inside(node, p.nodeId()), 400, "只能继承本组或上级身份");
-      for (Capability c : Capability.values())
-        if (!c.contextual && g.capability(parent, c))
-          require(g.capability(mgr.id(), c), 403, "不能通过继承授出未持有权限");
-      for (var x : db.accesses(org))
-        require(
-            g.level(parent, x.spaceId()) <= g.level(mgr.id(), x.spaceId()), 403, "继承空间档位超过管理身份");
+      require(
+          managers.stream().anyMatch(m -> canDelegate(org, g, m, parent, false)),
+          403,
+          "继承能力或空间档位超过管理身份");
     }
     var r = new Role(id(), org, node, parent, name, true);
     db.insertRole(r);
@@ -150,11 +190,21 @@ public class OrganizationService {
 
   public void configure(
       String org, String actor, String actorRole, String target, Capability code, Boolean allowed) {
+    configure(org, actor, new ManagementContext(null, actorRole), target, code, allowed);
+  }
+
+  public void configure(
+      String org,
+      String actor,
+      ManagementContext context,
+      String target,
+      Capability code,
+      Boolean allowed) {
     lock(org, actor);
     var g = graph(org);
     Role t = g.role(target);
-    Role mgr = g.manager(member(org, actor).id(), actorRole, t.nodeId());
-    require(g.capability(mgr.id(), code), 403, "管理身份未持有该权限");
+    var managers = context.managers(g, member(org, actor).id(), t.nodeId());
+    require(managers.stream().anyMatch(m -> g.capability(m.id(), code)), 403, "管理身份未持有该权限");
     db.deleteGrant(org, target, code.name());
     if (allowed != null) db.grant(org, target, code.name(), allowed);
     preserveSelfContexts(org, member(org, actor).id(), g);
@@ -176,10 +226,15 @@ public class OrganizationService {
   }
 
   public List<Audit> audits(String org, String actor, String actorRole, int limit, int offset) {
+    return audits(org, actor, new ManagementContext(null, actorRole), limit, offset);
+  }
+
+  public List<Audit> audits(
+      String org, String actor, ManagementContext context, int limit, int offset) {
     var m = member(org, actor);
     var o = db.lock(org);
     require(o != null, 404, "机构不存在");
-    graph(org).manager(m.id(), actorRole, o.rootNodeId());
+    context.managers(graph(org), m.id(), o.rootNodeId());
     require(limit >= 1 && limit <= 100 && offset >= 0, 400, "limit 须在 1 到 100 之间，offset 须为非负数");
     return db.auditPage(org, limit, offset);
   }
@@ -191,20 +246,28 @@ public class OrganizationService {
       String target,
       String targetMember,
       boolean assign) {
+    appointment(org, actor, new ManagementContext(null, actorRole), target, targetMember, assign);
+  }
+
+  public void appointment(
+      String org,
+      String actor,
+      ManagementContext context,
+      String target,
+      String targetMember,
+      boolean assign) {
     lock(org, actor);
     var g = graph(org);
     var t = g.role(target);
     var own = member(org, actor);
-    var mgr = g.manager(own.id(), actorRole, t.nodeId());
+    var managers = context.managers(g, own.id(), t.nodeId());
     require(
         db.members(org).stream().anyMatch(m -> m.id().equals(targetMember) && m.active()),
         404,
         "人员不存在");
     if (assign) {
-      for (Capability c : Capability.values())
-        if (g.capability(target, c)) require(g.capability(mgr.id(), c), 403, "无权授出该身份能力");
-      for (var x : db.accesses(org))
-        require(g.level(target, x.spaceId()) <= g.level(mgr.id(), x.spaceId()), 403, "无权授出身份空间档位");
+      managers = managers.stream().filter(m -> canDelegate(org, g, m, target, true)).toList();
+      require(!managers.isEmpty(), 403, "无权授出该身份能力或空间档位");
       if (g.assignments.stream()
           .noneMatch(a -> a.roleId().equals(target) && a.memberId().equals(targetMember)))
         db.assign(org, target, targetMember);
@@ -214,31 +277,53 @@ public class OrganizationService {
       if (own.id().equals(targetMember) && g.local(target, Capability.LEVEL_MANAGE))
         require(hasManager(org, t.nodeId(), own.id()), 409, "自退前需要同组接任管理");
     }
-    validatePersonChange(org, mgr, targetMember, g, graph(org));
+    validatePersonChange(org, managers, targetMember, g, graph(org));
     preserveSelfContexts(org, own.id(), g);
     preserveManagers(org);
     audit(org, actor, assign ? "APPOINT" : "REMOVE_APPOINTMENT", target, targetMember);
   }
 
+  private boolean canDelegate(
+      String org, PermissionGraph g, Role manager, String target, boolean includeContextual) {
+    for (Capability c : Capability.values())
+      if ((includeContextual || !c.contextual)
+          && g.capability(target, c)
+          && !g.capability(manager.id(), c)) return false;
+    return db.accesses(org).stream()
+        .allMatch(a -> g.level(target, a.spaceId()) <= g.level(manager.id(), a.spaceId()));
+  }
+
   private void validatePersonChange(
+      String org,
+      List<Role> managers,
+      String member,
+      PermissionGraph before,
+      PermissionGraph after) {
+    require(
+        managers.stream().anyMatch(m -> permitsPersonChange(org, m, member, before, after)),
+        403,
+        "人员变更将间接授出超出管理身份的权限或空间档位");
+  }
+
+  private boolean permitsPersonChange(
       String org, Role manager, String member, PermissionGraph before, PermissionGraph after) {
     for (Capability c : Capability.values()) {
-      if (!c.contextual && after.allowed(member, "", c) && !before.allowed(member, "", c))
-        require(before.capability(manager.id(), c), 403, "人员变更将间接授出管理身份未持有的权限");
+      if (!c.contextual
+          && after.allowed(member, "", c)
+          && !before.allowed(member, "", c)
+          && !before.capability(manager.id(), c)) return false;
       if (c.contextual)
         for (Role r : after.held(member))
-          if (after.local(r.id(), c) && !before.allowed(member, r.nodeId(), c))
-            require(
-                before.inside(r.nodeId(), manager.nodeId()) && before.capability(manager.id(), c),
-                403,
-                "人员变更将间接授出无权配置的上下文权限");
+          if (after.local(r.id(), c)
+              && !before.allowed(member, r.nodeId(), c)
+              && (!before.inside(r.nodeId(), manager.nodeId())
+                  || !before.capability(manager.id(), c))) return false;
     }
     for (var a : db.accesses(org))
-      if (after.memberLevel(member, a.spaceId()) > before.memberLevel(member, a.spaceId()))
-        require(
-            after.memberLevel(member, a.spaceId()) <= before.level(manager.id(), a.spaceId()),
-            403,
-            "人员变更将恢复或授出过高空间档位");
+      if (after.memberLevel(member, a.spaceId()) > before.memberLevel(member, a.spaceId())
+          && after.memberLevel(member, a.spaceId()) > before.level(manager.id(), a.spaceId()))
+        return false;
+    return true;
   }
 
   public void nodeMembership(
@@ -248,10 +333,21 @@ public class OrganizationService {
       String node,
       String targetMember,
       boolean assigned) {
+    nodeMembership(
+        org, actor, new ManagementContext(null, actorRole), node, targetMember, assigned);
+  }
+
+  public void nodeMembership(
+      String org,
+      String actor,
+      ManagementContext context,
+      String node,
+      String targetMember,
+      boolean assigned) {
     lock(org, actor);
     var before = graph(org);
     var own = member(org, actor);
-    var manager = before.manager(own.id(), actorRole, node);
+    var manager = context.managers(before, own.id(), node);
     require(
         db.members(org).stream().anyMatch(m -> m.active() && m.id().equals(targetMember)),
         404,
@@ -345,20 +441,34 @@ public class OrganizationService {
   }
 
   public String createSpace(String org, String actor, String actorRole, String name) {
+    return createSpace(org, actor, new ManagementContext(null, actorRole), name);
+  }
+
+  public String createSpace(String org, String actor, ManagementContext context, String name) {
     var o = lock(org, actor);
-    manager(org, actor, actorRole, o.rootNodeId());
+    var manager = context.managers(graph(org), member(org, actor).id(), o.rootNodeId()).getFirst();
     String s = id();
     db.insertSpace(s, org, name);
-    db.access(org, actorRole, s, 3);
+    db.access(org, manager.id(), s, 3);
     audit(org, actor, "CREATE_SPACE", s, name);
     return s;
   }
 
   public void configureSpace(
       String org, String actor, String actorRole, String target, String space, Integer level) {
+    configureSpace(org, actor, new ManagementContext(null, actorRole), target, space, level);
+  }
+
+  public void configureSpace(
+      String org,
+      String actor,
+      ManagementContext context,
+      String target,
+      String space,
+      Integer level) {
     lock(org, actor);
     var g = graph(org);
-    var mgr = g.manager(member(org, actor).id(), actorRole, g.role(target).nodeId());
+    var managers = context.managers(g, member(org, actor).id(), g.role(target).nodeId());
     require(
         db.spaceExists(org, space) == 1
             && spaceMapper.space(org, space).status()
@@ -371,7 +481,11 @@ public class OrganizationService {
             : (g.role(target).parentRoleId() == null
                 ? 0
                 : g.level(g.role(target).parentRoleId(), space));
-    require(g.level(mgr.id(), space) > 0 && desired <= g.level(mgr.id(), space), 403, "空间档位不能超授");
+    require(
+        managers.stream()
+            .anyMatch(m -> g.level(m.id(), space) > 0 && desired <= g.level(m.id(), space)),
+        403,
+        "空间档位不能超授");
     db.deleteAccess(org, target, space);
     if (level != null) db.access(org, target, space, level);
     audit(org, actor, "SET_SPACE_ACCESS", target, space + "=" + level);
