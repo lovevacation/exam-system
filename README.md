@@ -39,7 +39,7 @@ java -jar es-manage/target/es-manage-0.0.1-SNAPSHOT.jar
 | POST /api/organizations/{org}/spaces | `{actorRole,name}` 根管理创建空间，自身取得该空间MANAGE |
 | PUT /api/organizations/{org}/roles/{role}/spaces/{space} | `{actorRole,level}`；0关闭、1读取、2维护、3管理；null恢复继承 |
 | GET /api/organizations/{org}/permissions?node={node}&space={space} | 当前人的能力；space可省略 |
-| GET /api/organizations/{org}/audit-events?actorRole={role} | 根范围管理读取最近100条配置日志 |
+| GET /api/organizations/{org}/audit-events?actorRole={role} | 根范围管理分页读取配置日志，可选 limit（1–100，默认100）与 offset（非负，默认0） |
 
 机构初始化的首位管理显式授予当前全部六项功能包，后续管理身份不自动全权。上下文能力LEVEL_MANAGE、EXAM_ORGANIZE仅本层明确任职有效；QUESTION_MAINTAIN、PAPER_ASSEMBLE、GRADE、SELF_LEARN可以逻辑继承。同路径覆盖，独立分支合并；明确授权不按授予来源回收。
 

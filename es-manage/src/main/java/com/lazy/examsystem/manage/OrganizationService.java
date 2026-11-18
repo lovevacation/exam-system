@@ -172,11 +172,16 @@ public class OrganizationService {
   }
 
   public List<Audit> audits(String org, String actor, String actorRole) {
+    return audits(org, actor, actorRole, 100, 0);
+  }
+
+  public List<Audit> audits(String org, String actor, String actorRole, int limit, int offset) {
     var m = member(org, actor);
     var o = db.lock(org);
     require(o != null, 404, "机构不存在");
     graph(org).manager(m.id(), actorRole, o.rootNodeId());
-    return db.audits(org);
+    require(limit >= 1 && limit <= 100 && offset >= 0, 400, "limit 须在 1 到 100 之间，offset 须为非负数");
+    return db.auditPage(org, limit, offset);
   }
 
   public void appointment(

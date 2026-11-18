@@ -45,6 +45,28 @@ class OrganizationIntegrationTest {
   }
 
   @Test
+  void auditPaginationReadsPastDefaultWindow() throws Exception {
+    for (int i = 0; i < 102; i++) {
+      db.audit(UUID.randomUUID().toString(), org, admin, "TEST", org, "event " + i);
+    }
+    var firstPage = db.audits(org);
+    var secondPage = service.audits(org, admin, role, 1, 100);
+    assertFalse(firstPage.contains(secondPage.getFirst()));
+    String url = "/api/organizations/" + org + "/audit-events";
+    var credentials = httpBasic(db.account(admin).loginKey(), "test-password-123");
+    mvc.perform(get(url).with(credentials).param("actorRole", role))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(100));
+    mvc.perform(get(url).with(credentials).param("actorRole", role)
+            .param("limit", "1").param("offset", "100"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].id").value(secondPage.getFirst().id()));
+    mvc.perform(get(url).with(credentials).param("actorRole", role).param("limit", "101"))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
   void initializationAndRealAuthentication() throws Exception {
     assertTrue((boolean) service.permissions(org, admin, root, null).get("LEVEL_MANAGE"));
     mvc.perform(get("/api/organizations/" + org)).andExpect(status().isUnauthorized());

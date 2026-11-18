@@ -132,8 +132,12 @@ public class OrganizationController {
 
   @GetMapping("/organizations/{org}/audit-events")
   java.util.List<Audit> audits(
-      Principal p, @PathVariable String org, @RequestParam String actorRole) {
-    return service.audits(org, p.getName(), actorRole);
+      Principal p,
+      @PathVariable String org,
+      @RequestParam String actorRole,
+      @RequestParam(defaultValue = "100") int limit,
+      @RequestParam(defaultValue = "0") int offset) {
+    return service.audits(org, p.getName(), actorRole, limit, offset);
   }
 
   @GetMapping("/organizations/{org}/permissions")

@@ -100,8 +100,12 @@ public interface OrgMapper {
 
   @Select(
       "SELECT id,actor_account_id,action,target_id,detail,occurred_at FROM audit_event WHERE"
-          + " org_id=#{org} ORDER BY occurred_at DESC,id LIMIT 100")
-  List<Audit> audits(String org);
+          + " org_id=#{org} ORDER BY occurred_at DESC,id LIMIT #{limit} OFFSET #{offset}")
+  List<Audit> auditPage(String org, int limit, int offset);
+
+  default List<Audit> audits(String org) {
+    return auditPage(org, 100, 0);
+  }
 
   @Insert(
       "INSERT INTO audit_event(id,org_id,actor_account_id,action,target_id,detail)"
