@@ -103,17 +103,7 @@ public class OrganizationService {
 
     List<Role> managers(PermissionGraph graph, String member, String targetNode) {
       if (actorRole != null) return List.of(graph.manager(member, actorRole, targetNode));
-      require(graph.nodes.containsKey(contextNodeId), 404, "操作层级不存在");
-      require(graph.inside(targetNode, contextNodeId), 403, "目标超出操作层级");
-      var candidates =
-          graph.held(member).stream()
-              .filter(
-                  role ->
-                      role.nodeId().equals(contextNodeId)
-                          && graph.local(role.id(), Capability.LEVEL_MANAGE))
-              .toList();
-      require(!candidates.isEmpty(), 403, "操作层级内没有管理资格");
-      return candidates;
+      return graph.managersAt(member, contextNodeId, targetNode);
     }
   }
 
@@ -422,15 +412,15 @@ public class OrganizationService {
     var g = graph(org);
     require(g.nodes.containsKey(node), 404, "节点不存在");
     Map<String, Object> out = new LinkedHashMap<>();
-    for (Capability c : Capability.values()) out.put(c.name(), g.allowed(m.id(), node, c));
+    for (Capability c : Capability.values()) out.put(c.name(), g.allowsOperation(m.id(), node, c));
     if (space != null) {
+      var target = spaceMapper.space(org, space);
       require(
-          db.spaceExists(org, space) == 1
-              && spaceMapper.space(org, space).status()
-                  != com.lazy.examsystem.persistence.SpaceRows.Status.DELETED,
+          target != null
+              && target.status() != com.lazy.examsystem.persistence.SpaceRows.Status.DELETED,
           404,
           "空间不存在");
-      out.put("spaceLevel", spaceAccess.effectiveLevel(spaceMapper.space(org, space), actor));
+      out.put("spaceLevel", spaceAccess.effectiveLevel(target, g.memberLevel(m.id(), space)));
     }
     return out;
   }

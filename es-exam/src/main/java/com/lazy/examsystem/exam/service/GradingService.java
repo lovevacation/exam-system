@@ -97,7 +97,7 @@ public class GradingService {
 
   private boolean owner(Member m, ExamModel.Row e) {
     return e.ownerMemberId().equals(m.id())
-        && graph(e.orgId()).allowed(m.id(), e.contextId(), Capability.EXAM_ORGANIZE);
+        && graph(e.orgId()).allowsOperation(m.id(), e.contextId(), Capability.EXAM_ORGANIZE);
   }
 
   private ExamModel.Row owned(String org, String actor, String id) {
@@ -210,14 +210,9 @@ public class GradingService {
   }
 
   private boolean eligible(PermissionGraph g, Member m, ExamModel.Row e) {
-    var a = orgs.account(m.accountId());
     return m.active()
-        && a != null
-        && a.active()
-        && g.inPopulation(m.id(), e.contextId())
-        && g.branches(m.id()).stream()
-            .filter(r -> g.inside(r.nodeId(), e.contextId()))
-            .anyMatch(r -> g.capability(r.id(), Capability.GRADE));
+        && organization.activeAccount(m.accountId())
+        && g.allowsOperation(m.id(), e.contextId(), Capability.GRADE);
   }
 
   private void page(String after, int limit) {

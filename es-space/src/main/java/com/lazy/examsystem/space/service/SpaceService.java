@@ -71,10 +71,7 @@ public class SpaceService {
     for (Space s : rows) {
       cursor = s.id();
       int configured = levels.applyAsInt(s.id());
-      int effective =
-          publicOnly
-              ? (s.status() == Status.ACTIVE && s.publicRead() ? 1 : 0)
-              : s.status() == Status.ACTIVE ? Math.max(s.publicRead() ? 1 : 0, configured) : 0;
+      int effective = access.effectiveLevel(s, configured);
       if (s.status() != Status.DELETED && (effective > 0 || !publicOnly && configured == 3))
         out.add(new SpaceView(s, effective, configured));
       if (out.size() == limit) return new Page<>(List.copyOf(out), cursor);
@@ -92,7 +89,7 @@ public class SpaceService {
     organization.member(org, actor);
     require(s != null && s.status() != Status.DELETED, 404, "空间不存在或不可访问");
     int configured = access.configuredLevel(org, actor, space);
-    int effective = access.effectiveLevel(s, actor);
+    int effective = access.effectiveLevel(s, configured);
     require(effective >= 1 || configured == 3, 404, "空间不存在或不可访问");
     return new SpaceView(s, effective, configured);
   }

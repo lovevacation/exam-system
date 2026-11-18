@@ -369,6 +369,8 @@ class GradingIntegrationTest {
     orgs.configure(org, admin, manager, role.id(), Capability.GRADE, true);
     orgs.appointment(org, admin, manager, role.id(), m.id(), true);
     orgs.nodeMembership(org, admin, manager, clazz, m.id(), true);
+    assertEquals(true, orgs.permissions(org, outside, branch, null).get("GRADE"));
+    assertEquals(false, orgs.permissions(org, outside, clazz, null).get("GRADE"));
     error(
         404,
         () ->

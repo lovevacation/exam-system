@@ -2,10 +2,12 @@ package com.lazy.examsystem.identity;
 
 import static com.lazy.examsystem.common.DomainException.require;
 
+import com.lazy.examsystem.common.Capability;
 import com.lazy.examsystem.common.DomainException;
 import com.lazy.examsystem.common.PermissionGraph;
 import com.lazy.examsystem.persistence.OrgMapper;
 import com.lazy.examsystem.persistence.Rows.Member;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -17,12 +19,25 @@ public class OrganizationAccess {
   }
 
   public Member member(String org, String actor) {
-    var account = actor == null ? null : orgs.account(actor);
-    require(account != null && account.active(), 403, "账号无效");
+    return activeMember(org, actor).orElseThrow(() -> new DomainException(403, "需要有效账号和机构成员身份"));
+  }
+
+  public Optional<Member> activeMember(String org, String actor) {
+    if (!activeAccount(actor)) return Optional.empty();
     return orgs.members(org).stream()
         .filter(m -> m.active() && m.accountId().equals(actor))
-        .findFirst()
-        .orElseThrow(() -> new DomainException(403, "不是本机构有效人员"));
+        .findFirst();
+  }
+
+  public boolean activeAccount(String actor) {
+    var account = actor == null ? null : orgs.account(actor);
+    return account != null && account.active();
+  }
+
+  public Member requireCapability(String org, String actor, String node, Capability capability) {
+    Member member = member(org, actor);
+    require(graph(org).allowsOperation(member.id(), node, capability), 403, "缺少操作权限 " + capability);
+    return member;
   }
 
   public PermissionGraph graph(String org) {

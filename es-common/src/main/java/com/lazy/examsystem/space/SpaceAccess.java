@@ -11,23 +11,15 @@ import org.springframework.stereotype.Service;
 @Service
 public class SpaceAccess {
   private final OrganizationAccess organization;
-  private final OrgMapper orgs;
   private final SpaceMapper spaces;
 
-  public SpaceAccess(OrganizationAccess organization, OrgMapper orgs, SpaceMapper spaces) {
+  public SpaceAccess(OrganizationAccess organization, SpaceMapper spaces) {
     this.organization = organization;
-    this.orgs = orgs;
     this.spaces = spaces;
   }
 
   public java.util.function.ToIntFunction<String> configuredLevels(String org, String actor) {
-    if (actor == null) return ignored -> 0;
-    var account = orgs.account(actor);
-    if (account == null || !account.active()) return ignored -> 0;
-    var member =
-        orgs.members(org).stream()
-            .filter(m -> m.active() && m.accountId().equals(actor))
-            .findFirst();
+    var member = organization.activeMember(org, actor);
     if (member.isEmpty()) return ignored -> 0;
     var g = organization.graph(org);
     return space -> g.memberLevel(member.get().id(), space);
@@ -38,9 +30,11 @@ public class SpaceAccess {
   }
 
   public int effectiveLevel(Space s, String actor) {
-    return s.status() != Status.ACTIVE
-        ? 0
-        : Math.max(s.publicRead() ? 1 : 0, configuredLevel(s.orgId(), actor, s.id()));
+    return effectiveLevel(s, configuredLevel(s.orgId(), actor, s.id()));
+  }
+
+  public int effectiveLevel(Space s, int configured) {
+    return s.status() == Status.ACTIVE ? Math.max(s.publicRead() ? 1 : 0, configured) : 0;
   }
 
   public Space requireLevel(String org, String actor, String space, int level, boolean recovery) {
@@ -48,7 +42,7 @@ public class SpaceAccess {
     Space s = spaces.space(org, space);
     require(s != null && s.status() != Status.DELETED, 404, "空间不存在或不可访问");
     int configured = configuredLevel(org, actor, space);
-    int effective = s.status() == Status.ACTIVE ? Math.max(s.publicRead() ? 1 : 0, configured) : 0;
+    int effective = effectiveLevel(s, configured);
     boolean allowed = effective >= level || (recovery && level == 3 && configured == 3);
     require(allowed, 404, "空间不存在或不可访问");
     return s;

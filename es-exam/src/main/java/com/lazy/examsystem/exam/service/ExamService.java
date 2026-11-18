@@ -107,9 +107,7 @@ public class ExamService {
   }
 
   private Member organizer(String org, String actor, String context) {
-    Member m = member(org, actor);
-    require(graph(org).allowed(m.id(), context, Capability.EXAM_ORGANIZE), 403, "没有本场上下文的考试组织资格");
-    return m;
+    return organization.requireCapability(org, actor, context, Capability.EXAM_ORGANIZE);
   }
 
   private Row visible(String org, String id) {
@@ -285,11 +283,7 @@ public class ExamService {
   private Preview resolve(Row e) {
     var eligible =
         orgs.members(e.orgId()).stream()
-            .filter(
-                m -> {
-                  var a = orgs.account(m.accountId());
-                  return a != null && a.active();
-                })
+            .filter(m -> organization.activeAccount(m.accountId()))
             .toList();
     var candidates =
         PeopleSelector.resolve(
@@ -353,7 +347,7 @@ public class ExamService {
     var rows = db.list(org, m.id(), after, limit);
     return new Page<>(
         rows.stream()
-            .filter(e -> g.allowed(m.id(), e.contextId(), Capability.EXAM_ORGANIZE))
+            .filter(e -> g.allowsOperation(m.id(), e.contextId(), Capability.EXAM_ORGANIZE))
             .toList(),
         rows.size() == limit ? rows.getLast().id() : null);
   }

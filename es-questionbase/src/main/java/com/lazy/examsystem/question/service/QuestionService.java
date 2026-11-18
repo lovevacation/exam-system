@@ -163,9 +163,7 @@ public class QuestionService {
   }
 
   private void maintainer(String org, String actor) {
-    var m = member(org, actor);
-    var g = organization.graph(org);
-    require(g.allowed(m.id(), "", Capability.QUESTION_MAINTAIN), 403, "缺少题目维护资格");
+    organization.requireCapability(org, actor, null, Capability.QUESTION_MAINTAIN);
   }
 
   private void audit(String org, String actor, String action, String target, String detail) {

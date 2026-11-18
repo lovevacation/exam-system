@@ -153,9 +153,7 @@ public class PaperService {
   }
 
   private Member assembler(String org, String actor) {
-    var member = member(org, actor);
-    require(graph(org).allowed(member.id(), "", Capability.PAPER_ASSEMBLE), 403, "缺少组卷资格");
-    return member;
+    return organization.requireCapability(org, actor, null, Capability.PAPER_ASSEMBLE);
   }
 
   private void lock(String org) {
@@ -892,11 +890,9 @@ public class PaperService {
             .filter(m -> m.active() && m.id().equals(member))
             .findFirst()
             .orElseThrow(() -> new DomainException(404, "接收人员不存在"));
-    var account = orgs.account(receiver.accountId());
     require(
-        account != null
-            && account.active()
-            && graph(org).allowed(member, "", Capability.PAPER_ASSEMBLE),
+        organization.activeAccount(receiver.accountId())
+            && graph(org).allowsOperation(member, null, Capability.PAPER_ASSEMBLE),
         403,
         "接收人没有有效组卷资格");
     if (member.equals(p.ownerMemberId())) return;

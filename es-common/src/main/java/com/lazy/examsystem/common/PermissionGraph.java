@@ -155,6 +155,34 @@ public final class PermissionGraph {
     return branches(member).stream().mapToInt(r -> level(r.id(), space)).max().orElse(0);
   }
 
+  /**
+   * Business-use decision. Grant configuration still compares the identity's capability directly.
+   */
+  public boolean allowsOperation(String member, String node, Capability capability) {
+    if (capability == Capability.GRADE) {
+      return nodes.containsKey(node)
+          && inPopulation(member, node)
+          && branches(member).stream()
+              .filter(role -> inside(role.nodeId(), node))
+              .anyMatch(role -> capability(role.id(), Capability.GRADE));
+    }
+    return allowed(member, node, capability);
+  }
+
+  public List<Role> managersAt(String member, String contextNodeId, String targetNode) {
+    require(nodes.containsKey(contextNodeId), 404, "操作层级不存在");
+    require(inside(targetNode, contextNodeId), 403, "目标超出操作层级");
+    var candidates =
+        held(member).stream()
+            .filter(
+                role ->
+                    role.nodeId().equals(contextNodeId)
+                        && local(role.id(), Capability.LEVEL_MANAGE))
+            .toList();
+    require(!candidates.isEmpty(), 403, "操作层级内没有管理资格");
+    return candidates;
+  }
+
   public Role manager(String member, String actorRole, String targetNode) {
     Role r = role(actorRole);
     require(

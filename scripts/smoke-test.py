@@ -289,6 +289,20 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
                            {'assignments': [{'resultId': result['id'], 'resultRevision': 0, 'assignmentRevision': 0,
                                              'graderMemberId': grader_member, 'kind': 'CORRECTION', 'reason': 'Review scoring'}]})[0]
             task_url = '/organizations/' + org['id'] + '/grading/tasks/' + task['id']
+            grant_url = f"/organizations/{org['id']}/roles/{grader_role}/capabilities/GRADE"
+            permission_url = f"/organizations/{org['id']}/permissions?node={node}"
+            request(grant_url, 'org-admin', admin_password,
+                    {'contextNodeId': org['rootNodeId'], 'allowed': False}, method='PUT')
+            assert request(permission_url, 'smoke-grader', admin_password)['GRADE'] is False
+            try:
+                request(task_url, 'smoke-grader', admin_password)
+            except urllib.error.HTTPError as denied:
+                assert denied.code == 403
+            else:
+                raise AssertionError('Revoked grader could still read assigned work')
+            request(grant_url, 'org-admin', admin_password,
+                    {'contextNodeId': org['rootNodeId'], 'allowed': True}, method='PUT')
+            assert request(permission_url, 'smoke-grader', admin_password)['GRADE'] is True
             work = request(task_url, 'smoke-grader', admin_password)
             assert work['references']['single:1']['solution']['optionId'] == 'a'
             completion = {'assignmentRevision': 1, 'resultRevision': 0,
