@@ -3,6 +3,9 @@
 Usage: JAVA=/path/to/java python3 scripts/smoke-test.py
 No existing database or fixed bootstrap credentials are used.
 """
+from contextlib import ExitStack
+import argparse
+from smoke_services import start_services, stop_process
 from datetime import datetime, timedelta, timezone
 import base64
 import json
@@ -18,7 +21,10 @@ import urllib.error
 
 ROOT = Path(__file__).resolve().parents[1]
 JAR = ROOT / 'es-manage/target/es-manage-0.0.1-SNAPSHOT.jar'
-assert JAR.exists(), 'Run ./mvnw package first'
+parser = argparse.ArgumentParser()
+parser.add_argument('--services', action='store_true', help='Run four service jars behind Caddy')
+args = parser.parse_args()
+assert args.services or JAR.exists(), 'Run ./mvnw package first'
 
 with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
     with socket.socket() as sock:
@@ -43,26 +49,37 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
             return json.loads(value) if value else None
 
     def start(log):
-        process = subprocess.Popen([os.environ.get('JAVA', 'java'), '-jar', str(JAR)],
-                                   cwd=temporary, env=env, stdout=log, stderr=log)
-        for _ in range(120):
-            if process.poll() is not None:
-                raise RuntimeError('Server exited; inspect smoke log')
-            try:
-                with socket.create_connection(('127.0.0.1', port), timeout=.2):
-                    # A successful authenticated request also waits for bootstrap completion.
+        with ExitStack() as cleanup:
+            if args.services:
+                endpoints = start_services(ROOT, temporary, env, log, cleanup)
+            else:
+                process = subprocess.Popen([os.environ.get('JAVA', 'java'), '-jar', str(JAR)],
+                                           cwd=temporary, env=env, stdout=log, stderr=log)
+                cleanup.callback(stop_process, process)
+            for _ in range(120):
+                if not args.services and process.poll() is not None:
+                    raise RuntimeError('Server exited before startup')
+                try:
                     request('/platform/accounts', 'platform', password,
                             {'login': 'readiness-' + secrets.token_hex(4), 'password': admin_password})
-                    return process
-            except (OSError, urllib.error.URLError):
-                time.sleep(.25)
-        process.terminate()
-        process.wait(timeout=15)
-        raise RuntimeError('Server startup timed out')
-
-    def stop(process):
-        process.terminate()
-        process.wait(timeout=20)
+                    break
+                except (OSError, urllib.error.URLError):
+                    time.sleep(.25)
+            else:
+                raise RuntimeError('Server startup timed out')
+            if args.services:
+                # Authenticated POST with a missing payload returns 400 only from the owner.
+                token = base64.b64encode(f'platform:{password}'.encode()).decode()
+                for key, endpoint in endpoints.items():
+                    probe = urllib.request.Request(endpoint + '/platform/accounts', method='POST',
+                                                   headers={'Authorization': 'Basic ' + token})
+                    try:
+                        urllib.request.urlopen(probe, timeout=5).close()
+                    except urllib.error.HTTPError as error:
+                        assert error.code == (400 if key == 'ORG' else 404), (key, error.code)
+                    else:
+                        raise AssertionError(f'Unexpected response from {key}')
+            return cleanup.pop_all()
 
     with open(temporary + '/server.log', 'w+') as log:
         process = None
@@ -179,7 +196,7 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
             assert saved_attempt['accepted'] is True and saved_attempt['attempt']['revision'] == 1
 
             original = request('/organizations/' + org['id'], 'org-admin', admin_password)
-            stop(process)
+            process.close()
             process = None
             process = start(log)
             restored = request('/organizations/' + org['id'], 'org-admin', admin_password)
@@ -283,7 +300,7 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
             corrected = request(record_url, 'smoke-grader', admin_password)
             assert corrected['id'] == result['id'] and corrected['totalScore'] == 1 and corrected['corrected'] is True
             assert all(i['sourceSpaceId'] == space and i['sourceRefId'] for i in corrected['items'])
-            stop(process)
+            process.close()
             process = None
             process = start(log)
             assert request(record_url, 'smoke-grader', admin_password) == corrected
@@ -295,5 +312,5 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary:
             print(log.read())
             raise
         finally:
-            if process is not None and process.poll() is None:
-                stop(process)
+            if process is not None:
+                process.close()

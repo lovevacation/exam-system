@@ -6,7 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.lazy.examsystem.common.*;
-import com.lazy.examsystem.manage.OrganizationService;
+import com.lazy.examsystem.organization.service.OrganizationService;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.Rows.*;
 import java.util.*;

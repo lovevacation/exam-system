@@ -1,0 +1,760 @@
+package com.lazy.examsystem.exam.service;
+
+import static com.lazy.examsystem.common.DomainException.require;
+import static com.lazy.examsystem.exam.GradingModel.*;
+
+import com.fasterxml.jackson.databind.*;
+import com.lazy.examsystem.common.*;
+import com.lazy.examsystem.common.PeopleSelector.*;
+import com.lazy.examsystem.exam.*;
+import com.lazy.examsystem.exam.ExamModel.Page;
+import com.lazy.examsystem.exam.GradingModel.Record;
+import com.lazy.examsystem.exam.persistence.AttemptMapper;
+import com.lazy.examsystem.exam.persistence.ExamMapper;
+import com.lazy.examsystem.exam.persistence.GradingMapper;
+import com.lazy.examsystem.identity.OrganizationAccess;
+import com.lazy.examsystem.paper.*;
+import com.lazy.examsystem.paper.service.PaperSnapshotStore;
+import com.lazy.examsystem.persistence.*;
+import com.lazy.examsystem.persistence.Rows.*;
+import com.lazy.examsystem.question.*;
+import com.lazy.examsystem.question.QuestionRows.Attachment;
+import com.lazy.examsystem.question.service.QuestionService;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional
+public class GradingService {
+  private final OrganizationAccess organization;
+  private final OrgMapper orgs;
+  private final ExamMapper exams;
+  private final GradingMapper db;
+  private final AttemptMapper attempts;
+  private final AttemptService lifecycle;
+  private final ResultStore store;
+  private final PaperSnapshotStore snapshots;
+  private final SpaceMapper resources;
+  private final ObjectMapper json;
+  private final Clock clock;
+  private final com.lazy.examsystem.space.SpaceAccess spaces;
+
+  public GradingService(
+      OrganizationAccess organization,
+      OrgMapper orgs,
+      ExamMapper exams,
+      GradingMapper db,
+      AttemptMapper attempts,
+      AttemptService lifecycle,
+      ResultStore store,
+      PaperSnapshotStore snapshots,
+      SpaceMapper resources,
+      ObjectMapper json,
+      Clock clock,
+      com.lazy.examsystem.space.SpaceAccess spaces) {
+    this.organization = organization;
+    this.spaces = spaces;
+    this.orgs = orgs;
+    this.exams = exams;
+    this.db = db;
+    this.attempts = attempts;
+    this.lifecycle = lifecycle;
+    this.store = store;
+    this.snapshots = snapshots;
+    this.resources = resources;
+    this.json = json.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+    this.clock = clock;
+  }
+
+  private String id() {
+    return UUID.randomUUID().toString();
+  }
+
+  private LocalDateTime now() {
+    return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+  }
+
+  private void lock(String org) {
+    require(orgs.lock(org) != null, 404, "机构不存在");
+  }
+
+  private Member member(String org, String actor) {
+    return organization.member(org, actor);
+  }
+
+  private PermissionGraph graph(String org) {
+    return organization.graph(org);
+  }
+
+  private ExamModel.Row exam(String org, String id) {
+    var e = exams.exam(org, id);
+    require(e != null && !e.state().equals("DISCARDED"), 404, "考试不存在或不可访问");
+    return e;
+  }
+
+  private boolean owner(Member m, ExamModel.Row e) {
+    return e.ownerMemberId().equals(m.id())
+        && graph(e.orgId()).allowed(m.id(), e.contextId(), Capability.EXAM_ORGANIZE);
+  }
+
+  private ExamModel.Row owned(String org, String actor, String id) {
+    var m = member(org, actor);
+    var e = exam(org, id);
+    require(owner(m, e), 404, "没有本场组织资格与负责关系");
+    return e;
+  }
+
+  public ExamMapper.Archive archive(
+      String org, String actor, String exam, long revision, String space) {
+    lock(org);
+    var e = owned(org, actor, exam);
+    var destination = spaces.requireLevel(org, actor, space, 2, false);
+    require(!destination.publicRead(), 409, "正式考试归档需要私有空间");
+    require(e.revision() == revision, 409, "考试修订已变化");
+    var existing = exams.archive(org, exam);
+    if (existing != null) {
+      require(existing.spaceId().equals(space), 409, "本场已归档到其他空间");
+      return existing;
+    }
+    require(e.state().equals("PUBLISHED") && !now().isBefore(e.endAt()), 409, "考试尚不可归档");
+    lifecycle.reconcileExam(org, exam);
+    var archive = new ExamMapper.Archive(id(), org, exam, space, revision);
+    exams.insertArchive(archive);
+    exams.addRosterRef(archive.id());
+    for (var candidate : attempts.candidates(org, exam)) {
+      var r = db.byCandidate(org, candidate.id());
+      require(
+          r != null && r.gradingState().equals("FINAL") && r.activeTaskId() == null,
+          409,
+          "阅卷或纠错尚未完成");
+      handoff(org, space, r.id());
+      if (r.attemptId() != null) handoff(org, space, r.attemptId());
+    }
+    String snapshot = e.snapshotId();
+    snapshots.validate(snapshots.get(org, exams.snapshotPaper(org, snapshot), snapshot));
+    if (resources.resourceRef(org, space, snapshot) == null) addRef(org, space, snapshot);
+    if (exams.remainingBindings(org, snapshot) == 0)
+      require(resources.handoff(org, snapshot) == 1, 409, "快照交接失败");
+    orgs.audit(id(), org, actor, "ARCHIVE_EXAM", exam, "space=" + space);
+    return archive;
+  }
+
+  private void addRef(String org, String space, String resource) {
+    resources.insertRef(new SpaceRows.Ref(id(), org, space, null, resource));
+  }
+
+  private void handoff(String org, String space, String resource) {
+    require(resources.handoff(org, resource) == 1, 409, "资源不可归档");
+    addRef(org, space, resource);
+  }
+
+  private void archivedRead(ExamMapper.Archive archive, String actor, String resource) {
+    String org = archive.orgId(), space = archive.spaceId();
+    String ref = resources.resourceRef(org, space, resource);
+    spaces.requireReference(org, actor, space, ref, 1);
+  }
+
+  public Page<ExamMapper.Archive> archivedRosters(
+      String org, String actor, String space, String after, int limit) {
+    page(after, limit);
+    spaces.requireLevel(org, actor, space, 1, false);
+    var rows = exams.rosters(org, space, after, limit);
+    return new Page<>(rows, rows.size() == limit ? rows.getLast().id() : null);
+  }
+
+  public void removeRosterReference(String org, String actor, String space, String id) {
+    lock(org);
+    spaces.requireLevel(org, actor, space, 2, false);
+    var archive = exams.archiveById(org, id);
+    require(archive != null && archive.spaceId().equals(space), 404, "归档名单不可访问");
+    require(exams.removeRosterRef(id) == 1, 409, "名单引用已变化");
+    orgs.audit(id(), org, actor, "REMOVE_ROSTER_REFERENCE", id, "space=" + space);
+  }
+
+  public Page<ExamModel.Candidate> archivedRoster(
+      String org, String actor, String space, String archiveId, String after, int limit) {
+    page(after, limit);
+    spaces.requireLevel(org, actor, space, 1, false);
+    var archive = exams.archiveById(org, archiveId);
+    require(archive != null && archive.spaceId().equals(space), 404, "归档名单不可访问");
+    var rows = exams.candidates(org, archive.examId(), after, limit);
+    return new Page<>(rows, rows.size() == limit ? rows.getLast().id() : null);
+  }
+
+  public Object archivedBody(String org, String actor, String space, String ref) {
+    member(org, actor);
+    var f = spaces.requireReference(org, actor, space, ref, 1);
+    String resource = f.resourceId();
+    return switch (resources.resource(org, resource).type()) {
+      case "RESULT" -> store.view(store.requireRow(org, resource, "SPACE"));
+      case "ATTEMPT" -> {
+        var attempt = attempts.byId(org, resource);
+        require(attempt != null, 404, "答卷不可用");
+        yield store.answers(attempt);
+      }
+      case "SNAPSHOT" ->
+          snapshots.view(snapshots.get(org, exams.snapshotPaper(org, resource), resource, "SPACE"));
+      default -> throw new DomainException(404, "没有该类型的考试归档正文");
+    };
+  }
+
+  public Attachment archivedFile(
+      String org, String actor, String space, String ref, String position, String file) {
+    member(org, actor);
+    String resource = spaces.requireReference(org, actor, space, ref, 1).resourceId();
+    var row = snapshots.get(org, exams.snapshotPaper(org, resource), resource, "SPACE");
+    return snapshots.file(row, position, file, false);
+  }
+
+  private boolean eligible(PermissionGraph g, Member m, ExamModel.Row e) {
+    var a = orgs.account(m.accountId());
+    return m.active()
+        && a != null
+        && a.active()
+        && g.inPopulation(m.id(), e.contextId())
+        && g.branches(m.id()).stream()
+            .filter(r -> g.inside(r.nodeId(), e.contextId()))
+            .anyMatch(r -> g.capability(r.id(), Capability.GRADE));
+  }
+
+  private void page(String after, int limit) {
+    require(after != null && after.length() <= 36 && limit >= 1 && limit <= 100, 400, "分页参数不合法");
+  }
+
+  private void reason(String s, boolean needed) {
+    require(
+        s != null && s.length() <= 2000 && (!needed || !s.isBlank()), 400, "评分或纠错理由必填且不超过2000字");
+  }
+
+  private String optional(String s) {
+    return s == null ? "" : s;
+  }
+
+  private String hash(Update in) {
+    try {
+      return QuestionService.hash(json.writeValueAsBytes(in));
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private TaskView taskView(Task t) {
+    return new TaskView(
+        t.id(),
+        t.examId(),
+        t.resultId(),
+        t.kind(),
+        t.state(),
+        t.assignmentRevision(),
+        t.graderMemberId());
+  }
+
+  public Page<View> results(String org, String actor, String exam, String after, int limit) {
+    lock(org);
+    page(after, limit);
+    owned(org, actor, exam);
+    lifecycle.reconcileExam(org, exam);
+    var rows = db.results(org, exam, after, limit);
+    return new Page<>(
+        rows.stream().map(r -> store.view(store.requireRow(org, r.id()))).toList(),
+        rows.size() == limit ? rows.getLast().id() : null);
+  }
+
+  public View result(String org, String actor, String exam, String result) {
+    lock(org);
+    owned(org, actor, exam);
+    lifecycle.reconcileExam(org, exam);
+    Row r = store.requireRow(org, result);
+    require(r.examId().equals(exam), 404, "成绩不属于本场");
+    return store.view(r);
+  }
+
+  public List<Person> candidates(
+      String org, String actor, String exam, List<Coordinate> selectors, String result) {
+    lock(org);
+    var e = owned(org, actor, exam);
+    require(e.state().equals("PUBLISHED"), 409, "考试不允许分派");
+    var archive = exams.archive(org, exam);
+    if (archive != null) spaces.requireLevel(org, actor, archive.spaceId(), 1, false);
+    Row target = result == null ? null : examResultRow(org, exam, result);
+    if (archive != null && target != null) archivedRead(archive, actor, target.id());
+    if (target != null) require(target.examId().equals(exam), 404, "成绩不属于本场");
+    var g = graph(org);
+    var eligibleMembers =
+        orgs.members(org).stream()
+            .filter(m -> eligible(g, m, e))
+            .filter(m -> target == null || !target.ownerMemberId().equals(m.id()))
+            .toList();
+    return PeopleSelector.resolve(g, e.contextId(), selectors, eligibleMembers, 1000);
+  }
+
+  public List<TaskView> assign(String org, String actor, String exam, List<Assign> input) {
+    lock(org);
+    var e = owned(org, actor, exam);
+    require(e.state().equals("PUBLISHED"), 409, "考试不允许分派");
+    require(input != null && !input.isEmpty() && input.size() <= 100, 400, "每批分派1至100份答卷");
+    var g = graph(org);
+    var members = new HashMap<String, Member>();
+    orgs.members(org).forEach(m -> members.put(m.id(), m));
+    Set<String> seen = new HashSet<>();
+    List<Row> rows = new ArrayList<>();
+    for (Assign in : input) {
+      require(in != null && seen.add(in.resultId()), 400, "分派项缺失或重复");
+      Row r = examResultRow(org, exam, in.resultId());
+      require(
+          r.examId().equals(exam) && r.outcome().equals("NORMAL") && r.attemptId() != null,
+          404,
+          "不是本场可分派答卷");
+      require(
+          r.revision() == in.resultRevision() && r.assignmentRevision() == in.assignmentRevision(),
+          409,
+          "成绩或分派已变化");
+      require("GRADE".equals(in.kind()) || "CORRECTION".equals(in.kind()), 400, "分派类型非法");
+      require(!in.kind().equals("GRADE") || !r.gradingState().equals("FINAL"), 409, "已完成成绩请创建纠错任务");
+      require(
+          !in.kind().equals("CORRECTION") || r.gradingState().equals("FINAL"), 409, "纠错只针对已完成成绩");
+      reason(optional(in.reason()), in.kind().equals("CORRECTION"));
+      Member grader = members.get(in.graderMemberId());
+      require(
+          grader != null && eligible(g, grader, e) && !grader.id().equals(r.ownerMemberId()),
+          404,
+          "阅卷人不在本场有效候选中或正在批改本人答卷");
+      var archive = exams.archive(org, exam);
+      if (archive != null) {
+        require("CORRECTION".equals(in.kind()), 409, "归档后仅能分派纠错");
+        correctionRead(archive, actor, r);
+        correctionRead(archive, grader.accountId(), r);
+      }
+      rows.add(r);
+    }
+    List<TaskView> out = new ArrayList<>();
+    for (int i = 0; i < input.size(); i++) {
+      Assign in = input.get(i);
+      Row r = rows.get(i);
+      if (r.activeTaskId() != null)
+        require(db.taskState(org, r.activeTaskId(), "REPLACED", null, null) == 1, 409, "旧分派已变化");
+      Task t =
+          new Task(
+              id(),
+              org,
+              exam,
+              r.id(),
+              in.graderMemberId(),
+              in.kind(),
+              "ACTIVE",
+              r.assignmentRevision() + 1,
+              r.revision(),
+              optional(in.reason()),
+              null,
+              null,
+              null);
+      db.insertTask(t);
+      require(db.assign(org, r.id(), r.assignmentRevision(), t.id()) == 1, 409, "分派已变化");
+      out.add(taskView(t));
+    }
+    orgs.audit(id(), org, actor, "ASSIGN_GRADING", exam, "count=" + out.size());
+    return out;
+  }
+
+  private record Gate(Member member, ExamModel.Row exam, Task task, Row result) {}
+
+  private Gate gate(String org, String actor, String task, boolean active) {
+    Member m = member(org, actor);
+    Task t = db.task(org, task);
+    require(t != null && t.graderMemberId().equals(m.id()), 404, "阅卷任务不存在或不可访问");
+    var archive = exams.archive(org, t.examId());
+    Row r = examResultRow(org, t.examId(), t.resultId());
+    if (archive != null) {
+      require(t.kind().equals("CORRECTION"), 409, "原阅卷任务已结束");
+      correctionRead(archive, actor, r);
+    }
+    var e = exam(org, t.examId());
+    require(e.state().equals("PUBLISHED") && r.outcome().equals("NORMAL"), 409, "考试或成绩不允许阅卷");
+    require(eligible(graph(org), m, e) && !r.ownerMemberId().equals(m.id()), 403, "当前已无本场阅卷资格");
+    if (active) {
+      require(
+          t.state().equals("ACTIVE")
+              && t.id().equals(r.activeTaskId())
+              && t.assignmentRevision() == r.assignmentRevision(),
+          409,
+          "任务已改派或关闭");
+      attempt(r);
+      snapshot(r);
+    }
+    return new Gate(m, e, t, r);
+  }
+
+  private void correctionRead(ExamMapper.Archive archive, String actor, Row r) {
+    archivedRead(archive, actor, r.id());
+    archivedRead(archive, actor, r.attemptId());
+    archivedRead(archive, actor, r.snapshotId());
+  }
+
+  private PaperSnapshotStore.Saved snapshot(Row r) {
+    String paper = exams.snapshotPaper(r.orgId(), r.snapshotId());
+    require(paper != null, 404, "评分参考不可用");
+    var source = resources.resource(r.orgId(), r.snapshotId());
+    require(source != null, 404, "试卷不可用");
+    String stage = exams.archive(r.orgId(), r.examId()) == null ? "BUSINESS" : source.stage();
+    return snapshots.load(snapshots.get(r.orgId(), paper, r.snapshotId(), stage));
+  }
+
+  private AttemptModel.Row attempt(Row r) {
+    var resource = resources.resource(r.orgId(), r.attemptId());
+    require(
+        resource != null
+            && resource.available()
+            && resource
+                .stage()
+                .equals(exams.archive(r.orgId(), r.examId()) == null ? "BUSINESS" : "SPACE"),
+        404,
+        "答卷不可用");
+    var a = attempts.attempt(r.orgId(), r.candidateId());
+    require(
+        a != null
+            && a.id().equals(r.attemptId())
+            && (a.state().equals("SUBMITTED") || a.state().equals("AUTO_SUBMITTED")),
+        409,
+        "答卷尚未提交");
+    return a;
+  }
+
+  public Work work(String org, String actor, String task) {
+    lock(org);
+    var gate = gate(org, actor, task, true);
+    Row r = gate.result();
+    var saved = snapshot(r);
+    Map<String, QuestionContent> refs = new LinkedHashMap<>();
+    for (var item : saved.body().items())
+      refs.put(item.position(), snapshots.content(saved, item.position()));
+    return new Work(
+        taskView(gate.task()),
+        store.view(r),
+        store.answers(attempt(r)),
+        refs,
+        gate.task().reason());
+  }
+
+  public Work ownerWork(String org, String actor, String exam, String result) {
+    lock(org);
+    owned(org, actor, exam);
+    Row r = store.requireRow(org, result);
+    require(r.examId().equals(exam), 404, "成绩不属于本场");
+    var saved = snapshot(r);
+    Map<String, QuestionContent> refs = new LinkedHashMap<>();
+    for (var item : saved.body().items())
+      refs.put(item.position(), snapshots.content(saved, item.position()));
+    return new Work(
+        null,
+        store.view(r),
+        r.attemptId() == null ? Map.of() : store.answers(attempt(r)),
+        refs,
+        "");
+  }
+
+  public Page<TaskView> examTasks(String org, String actor, String exam, String after, int limit) {
+    page(after, limit);
+    owned(org, actor, exam);
+    require(exams.archive(org, exam) == null, 409, "考试已归档");
+    var rows = db.examTasks(org, exam, after, limit);
+    return new Page<>(
+        rows.stream().map(this::taskView).toList(),
+        rows.size() == limit ? rows.getLast().id() : null);
+  }
+
+  @Transactional(noRollbackFor = ResultNotOpen.class)
+  public Attachment personalFile(
+      String org, String actor, String exam, String position, String file) {
+    var p = personal(org, actor, exam);
+    require(p.access().equals("DETAILS"), 403, "未开放作答详情");
+    var r = examResultRow(org, exam, p.result().id());
+    return snapshots.file(snapshot(r), position, file, false);
+  }
+
+  public Attachment file(
+      String org, String actor, String task, String position, String file, boolean answer) {
+    lock(org);
+    var g = gate(org, actor, task, true);
+    attempt(g.result());
+    var saved = snapshot(g.result());
+    return snapshots.file(saved, position, file, answer);
+  }
+
+  public Page<TaskView> tasks(String org, String actor, String after, int limit) {
+    page(after, limit);
+    var m = member(org, actor);
+    var rows = db.tasks(org, m.id(), after, limit);
+    return new Page<>(
+        rows.stream().map(this::taskView).toList(),
+        rows.size() == limit ? rows.getLast().id() : null);
+  }
+
+  private View update(Gate gate, Update in, boolean complete) {
+    require(in != null && in.scores() != null && in.scores().size() <= 5000, 400, "评分批次缺失或过多");
+    Row r = gate.result();
+    Task task = gate.task();
+    require(
+        in.assignmentRevision() == task.assignmentRevision() && in.resultRevision() == r.revision(),
+        409,
+        "任务或成绩修订已变化");
+    reason(optional(in.reason()), task.kind().equals("CORRECTION"));
+    List<Item> original = store.items(r);
+    var byKey = new HashMap<List<String>, Item>();
+    for (Item i : original) byKey.put(List.of(i.position(), i.leafKey()), i);
+    Map<List<String>, Item> changed = new HashMap<>();
+    for (Score score : in.scores()) {
+      require(score != null && score.position() != null && score.leafKey() != null, 400, "计分项必填");
+      var key = List.of(score.position(), score.leafKey());
+      Item old = byKey.get(key);
+      require(old != null && !changed.containsKey(key), 400, "计分项不存在或重复");
+      BigDecimal value = PaperRules.score(score.earnedScore());
+      require(value.compareTo(old.maxScore()) <= 0, 400, "得分超过满分");
+      String comment = optional(score.comment());
+      require(comment.length() <= 2000, 400, "评语过长");
+      boolean different =
+          old.earnedScore() == null
+              || value.compareTo(old.earnedScore()) != 0
+              || !old.comment().equals(comment);
+      if (different && old.earnedScore() != null) reason(optional(in.reason()), true);
+      changed.put(
+          key,
+          different
+              ? new Item(
+                  old.position(),
+                  old.leafKey(),
+                  old.questionType(),
+                  old.sourceQuestionId(),
+                  old.sourceVersionId(),
+                  old.sourceSpaceId(),
+                  old.sourceRefId(),
+                  old.maxScore(),
+                  value,
+                  "MANUAL",
+                  comment)
+              : old);
+    }
+    var items =
+        original.stream()
+            .map(i -> changed.getOrDefault(List.of(i.position(), i.leafKey()), i))
+            .toList();
+    var totals = store.totals(items, r.outcome());
+    if (complete) require(totals.state().equals("FINAL"), 422, "尚有未评分项，不能完成阅卷");
+    else if (task.kind().equals("GRADE") && totals.state().equals("FINAL"))
+      totals = new ResultStore.Totals("PARTIAL", totals.partial(), null);
+    boolean corrected = r.corrected();
+    for (int i = 0; i < items.size(); i++) {
+      Item old = original.get(i), fresh = items.get(i);
+      if (!old.equals(fresh)) {
+        if (old.earnedScore() != null) corrected = true;
+        db.change(
+            r.orgId(),
+            id(),
+            r.id(),
+            task.id(),
+            old.position(),
+            old.leafKey(),
+            old.earnedScore(),
+            fresh.earnedScore(),
+            old.comment(),
+            fresh.comment(),
+            optional(in.reason()),
+            r.revision() + 1);
+      }
+    }
+    require(
+        db.score(
+                r.orgId(),
+                r.id(),
+                r.revision(),
+                totals.state(),
+                totals.partial(),
+                totals.total(),
+                store.encode(items),
+                corrected,
+                totals.state().equals("FINAL") ? now() : null)
+            == 1,
+        409,
+        "成绩已变化");
+    return store.view(db.result(r.orgId(), r.id()));
+  }
+
+  public View save(String org, String actor, String task, Update input) {
+    lock(org);
+    var gate = gate(org, actor, task, true);
+    require(gate.task().kind().equals("GRADE"), 409, "纠错请一次提交完成，不分批改动正式成绩");
+    var result = update(gate, input, false);
+    orgs.audit(
+        id(),
+        org,
+        actor,
+        "SAVE_GRADING",
+        task,
+        "result=" + result.id() + "; revision=" + result.revision());
+    return result;
+  }
+
+  public Record complete(String org, String actor, String task, Update input) {
+    lock(org);
+    var gate = gate(org, actor, task, false);
+    require(input != null, 400, "评分请求必填");
+    String hash = hash(input);
+    if (gate.task().state().equals("COMPLETED")) {
+      require(hash.equals(gate.task().completionHash()), 409, "与已完成的阅卷请求不同");
+      return db.recordByTask(org, task);
+    }
+    gate = gate(org, actor, task, true);
+    var result = update(gate, input, true);
+    require(
+        db.taskState(org, task, "COMPLETED", hash, now()) == 1
+            && db.close(org, result.id(), task) == 1,
+        409,
+        "任务已变化");
+    db.insertRecord(
+        org,
+        id(),
+        gate.exam().id(),
+        result.id(),
+        task,
+        gate.member().id(),
+        result.revision(),
+        gate.task().kind());
+    orgs.audit(
+        id(),
+        org,
+        actor,
+        "COMPLETE_GRADING",
+        task,
+        "result=" + result.id() + "; revision=" + result.revision());
+    return db.recordByTask(org, task);
+  }
+
+  public Page<Record> records(String org, String actor, String after, int limit) {
+    page(after, limit);
+    var m = member(org, actor);
+    var rows = db.records(org, m.id(), after, limit);
+    return new Page<>(rows, rows.size() == limit ? rows.getLast().id() : null);
+  }
+
+  public View recordResult(String org, String actor, String record) {
+    lock(org);
+    var m = member(org, actor);
+    Record rec = db.record(org, record);
+    require(
+        rec != null
+            && (rec.graderMemberId().equals(m.id())
+                || db.wasOrganizer(org, rec.examId(), m.id()) > 0),
+        404,
+        "记录不存在或不可访问");
+    var archive = exams.archive(org, rec.examId());
+    if (archive != null) {
+      archivedRead(archive, actor, rec.resultId());
+      return store.view(store.requireRow(org, rec.resultId(), "SPACE"));
+    }
+    var e = exam(org, rec.examId());
+    require(
+        owner(m, e) || (rec.graderMemberId().equals(m.id()) && eligible(graph(org), m, e)),
+        403,
+        "记录不授予永久成绩读取资格");
+    return store.view(store.requireRow(org, rec.resultId()));
+  }
+
+  public Page<Change> changes(
+      String org, String actor, String exam, String result, String after, int limit) {
+    lock(org);
+    page(after, limit);
+    owned(org, actor, exam);
+    Row r = store.requireRow(org, result);
+    require(r.examId().equals(exam), 404, "成绩不属于本场");
+    var rows = db.changes(org, result, after, limit);
+    return new Page<>(rows, rows.size() == limit ? rows.getLast().id() : null);
+  }
+
+  public Policy policy(String org, String actor, String exam) {
+    owned(org, actor, exam);
+    var archive = exams.archive(org, exam);
+    if (archive != null) spaces.requireLevel(org, actor, archive.spaceId(), 1, false);
+    var p = db.policy(org, exam);
+    return p == null ? new Policy("HIDDEN", 0) : p;
+  }
+
+  public Policy policy(String org, String actor, String exam, long revision, String mode) {
+    lock(org);
+    var e = owned(org, actor, exam);
+    require(e.state().equals("PUBLISHED") && !now().isBefore(e.endAt()), 409, "考试结束后才可开放成绩");
+    require(mode != null && Set.of("HIDDEN", "SCORE", "DETAILS").contains(mode), 400, "成绩访问档位非法");
+    var archive = exams.archive(org, exam);
+    if (archive != null) spaces.requireLevel(org, actor, archive.spaceId(), 2, false);
+    var current = policy(org, actor, exam);
+    require(current.revision() == revision, 409, "开放策略已变化");
+    if (db.policy(org, exam) == null) db.insertPolicy(org, exam, mode);
+    else require(db.policyUpdate(org, exam, revision, mode) == 1, 409, "开放策略已变化");
+    orgs.audit(id(), org, actor, "SET_RESULT_POLICY", exam, "mode=" + mode);
+    return db.policy(org, exam);
+  }
+
+  private Row examResultRow(String org, String exam, String id) {
+    var row = store.requireRow(org, id, exams.archive(org, exam) == null ? "BUSINESS" : "SPACE");
+    require(row.examId().equals(exam), 404, "成绩不属于本场");
+    return row;
+  }
+
+  public static final class ResultNotOpen extends DomainException {
+    public ResultNotOpen(int status, String message) {
+      super(status, message);
+    }
+  }
+
+  @Transactional(noRollbackFor = ResultNotOpen.class)
+  public Personal personal(String org, String actor, String exam) {
+    lock(org);
+    Member m = member(org, actor);
+    var e = exam(org, exam);
+    var c = exams.candidate(org, exam, m.id());
+    require(c != null, 404, "没有本人的考试成绩");
+    lifecycle.reconcileMember(org, exam, m.id());
+    var policy = db.policy(org, exam);
+    if (!(e.state().equals("PUBLISHED")
+        && !now().isBefore(e.endAt())
+        && policy != null
+        && !policy.mode().equals("HIDDEN"))) throw new ResultNotOpen(403, "本场成绩尚未开放");
+    var found = db.byCandidate(org, c.id());
+    require(found != null, 404, "成绩尚未生成");
+    Row r = examResultRow(org, exam, found.id());
+    require(r.ownerMemberId().equals(m.id()) && r.examId().equals(exam), 404, "成绩归属不符");
+    if (!r.gradingState().equals("FINAL")) throw new ResultNotOpen(409, "本人成绩仍待评分");
+    var projection =
+        new PersonalResult(
+            r.id(),
+            r.examId(),
+            r.examTitle(),
+            r.outcome(),
+            r.gradingState(),
+            r.maxScore(),
+            r.totalScore(),
+            store.items(r),
+            r.revision(),
+            r.corrected());
+    if (policy.mode().equals("SCORE")) return new Personal(projection, "SCORE", null, null);
+    if (exams.archive(org, exam) != null) {
+      var source = resources.resource(org, r.snapshotId());
+      var answer = resources.resource(org, r.attemptId());
+      if (source == null
+          || !source.available()
+          || (r.attemptId() != null && (answer == null || !answer.available())))
+        return new Personal(projection, "SCORE", null, null);
+    }
+    var saved = snapshot(r);
+    var questions =
+        saved.body().items().stream()
+            .map(i -> new AttemptModel.Item(i.position(), i.source().gradingPoints(), i.content()))
+            .toList();
+    return new Personal(
+        projection,
+        "DETAILS",
+        r.attemptId() == null ? Map.of() : store.answers(attempt(r)),
+        questions);
+  }
+}

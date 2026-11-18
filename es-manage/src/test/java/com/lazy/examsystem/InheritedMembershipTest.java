@@ -3,9 +3,10 @@ package com.lazy.examsystem;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.lazy.examsystem.common.*;
-import com.lazy.examsystem.manage.*;
+import com.lazy.examsystem.organization.service.OrganizationService;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.Rows.*;
+import com.lazy.examsystem.space.service.SpaceService;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;

@@ -1,0 +1,25 @@
+{
+	admin off
+	auto_https off
+}
+
+:{$GATEWAY_PORT:8080} {
+	bind 127.0.0.1
+
+	@createSpace {
+		method POST
+		path_regexp createSpace ^/api/organizations/[^/]+/spaces$
+	}
+	@questions path_regexp questions ^/api/(public/)?organizations/[^/]+/(question-drafts|questions|spaces/[^/]+/questions)(/|$)
+	@exams path_regexp exams ^/api/organizations/[^/]+/(exams|papers|grading|spaces/[^/]+/(exam-archives|refs/[^/]+/exam-content))(/|$)
+	@spaces path_regexp spaces ^/api/(public/)?organizations/[^/]+/spaces(/|$)
+
+	route {
+		reverse_proxy @createSpace {$ORG_UPSTREAM:127.0.0.1:8081}
+		reverse_proxy @questions {$QUESTION_UPSTREAM:127.0.0.1:8082}
+		reverse_proxy @exams {$EXAM_UPSTREAM:127.0.0.1:8083}
+		reverse_proxy @spaces {$SPACE_UPSTREAM:127.0.0.1:8084}
+		reverse_proxy /api/* {$ORG_UPSTREAM:127.0.0.1:8081}
+		respond 404
+	}
+}

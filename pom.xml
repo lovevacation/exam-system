@@ -2,6 +2,6 @@
  <modelVersion>4.0.0</modelVersion><parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>3.5.13</version></parent>
  <groupId>com.lazy</groupId><artifactId>exam-system</artifactId><version>0.0.1-SNAPSHOT</version><packaging>pom</packaging>
  <properties><java.version>21</java.version><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding></properties>
- <modules><module>es-common</module><module>es-api</module><module>es-auth</module><module>es-questionbase</module><module>es-exam</module><module>es-manage</module><module>es-gateway</module></modules>
+ <modules><module>es-common</module><module>es-api</module><module>es-auth</module><module>es-runtime</module><module>es-organization</module><module>es-space</module><module>es-questionbase</module><module>es-exam</module><module>es-manage</module><module>es-gateway</module></modules>
  <dependencyManagement><dependencies><dependency><groupId>com.baomidou</groupId><artifactId>mybatis-plus-spring-boot3-starter</artifactId><version>3.5.7</version></dependency></dependencies></dependencyManagement>
 </project>

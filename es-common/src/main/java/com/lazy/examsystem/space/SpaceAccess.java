@@ -2,7 +2,7 @@ package com.lazy.examsystem.space;
 
 import static com.lazy.examsystem.common.DomainException.require;
 
-import com.lazy.examsystem.common.PermissionGraph;
+import com.lazy.examsystem.identity.OrganizationAccess;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.SpaceRows.*;
 import org.springframework.stereotype.Service;
@@ -10,10 +10,12 @@ import org.springframework.stereotype.Service;
 /** Shared gate. Resource bodies still require their type-specific business projection. */
 @Service
 public class SpaceAccess {
+  private final OrganizationAccess organization;
   private final OrgMapper orgs;
   private final SpaceMapper spaces;
 
-  public SpaceAccess(OrgMapper orgs, SpaceMapper spaces) {
+  public SpaceAccess(OrganizationAccess organization, OrgMapper orgs, SpaceMapper spaces) {
+    this.organization = organization;
     this.orgs = orgs;
     this.spaces = spaces;
   }
@@ -27,14 +29,7 @@ public class SpaceAccess {
             .filter(m -> m.active() && m.accountId().equals(actor))
             .findFirst();
     if (member.isEmpty()) return ignored -> 0;
-    var g =
-        new PermissionGraph(
-            orgs.roles(org),
-            orgs.nodes(org),
-            orgs.assignments(org),
-            orgs.grants(org),
-            orgs.accesses(org),
-            orgs.memberships(org));
+    var g = organization.graph(org);
     return space -> g.memberLevel(member.get().id(), space);
   }
 
