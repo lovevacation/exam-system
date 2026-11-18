@@ -45,6 +45,103 @@ class OrganizationIntegrationTest {
   }
 
   @Test
+  void orgCreateReceiptReplaysAndRejectsDivergentPayload() throws Exception {
+    var auth = httpBasic(db.account(admin).loginKey(), "test-password-123");
+    String path = "/api/organizations/" + org + "/nodes",
+        payload =
+            "{\"name\":\"a\",\"contextNodeId\":\"" + root + "\",\"parentId\":\"" + root + "\"}";
+    var rev = db.lock(org).policyRevision();
+    for (int i = 0; i < 2; i++)
+      mvc.perform(
+              post(path)
+                  .with(auth)
+                  .header("X-Policy-Revision", rev)
+                  .header("Idempotency-Key", "same")
+                  .contentType("application/json")
+                  .content(payload))
+          .andExpect(status().isOk());
+    assertEquals(2, db.nodes(org).size());
+    mvc.perform(
+            post(path)
+                .with(auth)
+                .header("Idempotency-Key", "same")
+                .contentType("application/json")
+                .content(payload.replace("\"a\"", "\"b\"")))
+        .andExpect(status().isConflict());
+    mvc.perform(
+            post(path)
+                .with(auth)
+                .header("X-Policy-Revision", rev)
+                .contentType("application/json")
+                .content(payload))
+        .andExpect(status().isConflict());
+    mvc.perform(get("/api/me/organizations").with(auth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].id").value(org));
+  }
+
+  @Test
+  void categoriesAndLifecycleRespectContextAndRetainPersonId() {
+    var ctx = new OrganizationService.ManagementContext(root, null);
+    var child = service.addNode(org, admin, role, root, "下级").id();
+    String account =
+        service.createAccount(platform, UUID.randomUUID().toString(), "test-password-123");
+    String person = service.addMember(org, admin, role, account, "成员").id();
+    for (var c : List.of(OrgMapper.Category.STAFF, OrgMapper.Category.STUDENT))
+      service.affiliation(org, admin, ctx, child, person, c, true);
+    service.affiliation(org, admin, ctx, child, person, OrgMapper.Category.STAFF, false);
+    assertTrue(service.graph(org).inPopulation(person, child));
+    service.affiliation(org, admin, ctx, child, person, OrgMapper.Category.STUDENT, false);
+    assertFalse(service.graph(org).inPopulation(person, child));
+    assertThrows(
+        DomainException.class,
+        () ->
+            service.memberState(
+                org,
+                admin,
+                ctx,
+                member,
+                OrganizationService.MemberAction.UNBIND,
+                db.lock(org).policyRevision()));
+    service.memberState(
+        org,
+        admin,
+        ctx,
+        person,
+        OrganizationService.MemberAction.UNBIND,
+        db.lock(org).policyRevision());
+    assertNull(
+        db.members(org).stream()
+            .filter(m -> m.id().equals(person))
+            .findFirst()
+            .orElseThrow()
+            .accountId());
+    assertThrows(DomainException.class, () -> service.member(org, account));
+    assertThrows(DomainException.class, () -> service.claimPreviousBinding(org, admin, person));
+    service.claimPreviousBinding(org, account, person);
+    assertThrows(DomainException.class, () -> service.member(org, account));
+    service.memberState(
+        org,
+        admin,
+        ctx,
+        person,
+        OrganizationService.MemberAction.ENABLE,
+        db.lock(org).policyRevision());
+    assertEquals(person, service.member(org, account).id());
+    var r = service.addRole(org, admin, role, child, null, "身份").id();
+    var rev = db.lock(org).policyRevision();
+    service.roleState(org, admin, ctx, r, null, false, false, rev);
+    assertThrows(
+        DomainException.class, () -> service.roleState(org, admin, ctx, r, null, true, false, rev));
+    assertThrows(
+        DomainException.class,
+        () -> service.nodeState(org, admin, ctx, child, null, true, db.lock(org).policyRevision()));
+    service.roleState(org, admin, ctx, r, null, false, true, db.lock(org).policyRevision());
+    service.nodeState(org, admin, ctx, child, null, true, db.lock(org).policyRevision());
+    assertFalse(service.graph(org).nodes.containsKey(child));
+  }
+
+  @Test
   void selectedYearManagesChildAppointmentsWithOneQualifiedIdentity() throws Exception {
     String year = service.addNode(org, admin, role, root, "2024级").id();
     String child = service.addNode(org, admin, role, year, "一班").id();

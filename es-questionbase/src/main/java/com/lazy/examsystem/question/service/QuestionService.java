@@ -38,6 +38,9 @@ public class QuestionService {
   @Value("${exam.questions.max-draft-attachments:20}")
   private int maxAttachments;
 
+  @Value("${exam.questions.max-org-attachment-bytes:268435456}")
+  private long maxOrgBytes;
+
   @Value("${exam.questions.max-active-drafts:100}")
   private int maxDrafts;
 
@@ -732,6 +735,7 @@ public class QuestionService {
         "附件名称非法");
     require(validFile(mime, bytes), 400, "仅接受签名匹配的PNG/JPEG/GIF/WebP图片或PDF");
     require(db.draftLinks(org, draft).size() < maxAttachments, 400, "草稿附件数量超限");
+    require(bytes.length <= maxOrgBytes - db.storedBytes(org), 413, "机构附件容量已满");
     Attachment a =
         new Attachment(
             id(), org, member(org, actor).id(), name, mime, bytes.length, hash(bytes), bytes);

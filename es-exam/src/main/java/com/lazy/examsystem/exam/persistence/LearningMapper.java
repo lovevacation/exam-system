@@ -15,7 +15,9 @@ public interface LearningMapper {
       LocalDateTime scoreEnd,
       String sourcesJson,
       Long submittedRevision,
-      long revision) {}
+      long revision,
+      String mode,
+      LocalDateTime finishedAt) {}
 
   record Policy(int sessionSeconds, int scoreSeconds) {}
 
@@ -23,9 +25,18 @@ public interface LearningMapper {
   Policy policy(String org);
 
   @Insert(
-      "INSERT INTO learning_run(id,org_id,owner_id,started_at,session_end,score_end,sources_json)"
-          + " VALUES(#{id},#{orgId},#{ownerId},#{startedAt},#{sessionEnd},#{scoreEnd},#{sourcesJson})")
+      "INSERT INTO"
+          + " learning_run(id,org_id,owner_id,started_at,session_end,score_end,sources_json,mode)"
+          + " VALUES(#{id},#{orgId},#{ownerId},#{startedAt},#{sessionEnd},#{scoreEnd},#{sourcesJson},#{mode})")
   void insert(Run run);
+
+  @Insert(
+      "INSERT INTO learning_creation(id,org_id,owner_id,started_at)"
+          + " VALUES(#{id},#{orgId},#{ownerId},#{startedAt})")
+  void countCreation(Run run);
+
+  @Delete("DELETE FROM learning_creation WHERE started_at<#{cutoff}")
+  void purgeCreations(LocalDateTime cutoff);
 
   @Select("SELECT * FROM learning_run WHERE org_id=#{org} AND owner_id=#{owner} AND id=#{id}")
   Run own(String org, String owner, String id);
@@ -36,14 +47,14 @@ public interface LearningMapper {
   List<Run> page(String org, String owner, String after, int limit);
 
   @Select(
-      "SELECT COUNT(*) FROM learning_run WHERE org_id=#{org} AND owner_id=#{owner} AND"
+      "SELECT COUNT(*) FROM learning_creation WHERE org_id=#{org} AND owner_id=#{owner} AND"
           + " started_at>=#{since}")
   int recent(String org, String owner, LocalDateTime since);
 
   @Update(
-      "UPDATE learning_run SET submitted_revision=#{answerRevision},revision=1 WHERE id=#{id} AND"
-          + " submitted_revision IS NULL")
-  int submit(String id, long answerRevision);
+      "UPDATE learning_run SET submitted_revision=#{answerRevision},revision=1,finished_at=#{now}"
+          + " WHERE id=#{id} AND submitted_revision IS NULL")
+  int submit(String id, long answerRevision, LocalDateTime now);
 
   @Update("UPDATE learning_run SET revision=revision+1 WHERE id=#{id} AND revision=#{revision}")
   int advance(String id, long revision);

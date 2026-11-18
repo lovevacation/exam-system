@@ -14,7 +14,12 @@ import org.springframework.web.bind.annotation.*;
 public class OrganizationController {
   private final OrganizationService service;
 
-  public OrganizationController(OrganizationService service) {
+  private final com.lazy.examsystem.organization.service.OrganizationCommands commands;
+
+  public OrganizationController(
+      OrganizationService service,
+      com.lazy.examsystem.organization.service.OrganizationCommands commands) {
+    this.commands = commands;
     this.service = service;
   }
 
@@ -79,25 +84,89 @@ public class OrganizationController {
     return service.create(p.getName(), in.name(), in.accountId());
   }
 
+  @GetMapping("/me/organizations")
+  java.util.List<Organization> organizations(
+      Principal p,
+      @RequestParam(defaultValue = "") String after,
+      @RequestParam(defaultValue = "50") int limit) {
+    return service.organizations(p.getName(), after, limit);
+  }
+
+  @GetMapping("/organizations/{org}/directory/{directory}")
+  java.util.List<?> directory(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable OrganizationService.Directory directory,
+      @RequestParam(defaultValue = "") String after,
+      @RequestParam(defaultValue = "50") int limit) {
+    return service.directory(org, p.getName(), directory, after, limit);
+  }
+
   @GetMapping("/organizations/{org}")
   Map<String, Object> view(Principal p, @PathVariable String org) {
     return service.view(org, p.getName());
   }
 
   @PostMapping("/organizations/{org}/members")
-  Member member(Principal p, @PathVariable String org, @Valid @RequestBody MemberInput in) {
-    return service.addMember(org, p.getName(), in.context(), in.accountId(), in.name());
+  Member member(
+      Principal p,
+      @PathVariable String org,
+      @RequestHeader(value = "Idempotency-Key", required = false) String key,
+      @RequestHeader(value = "X-Policy-Revision", required = false) Long revision,
+      @Valid @RequestBody MemberInput in) {
+    return commands.create(
+        org,
+        p.getName(),
+        in.context(),
+        null,
+        "member",
+        key,
+        revision,
+        in,
+        Member.class,
+        () -> service.addMember(org, p.getName(), in.context(), in.accountId(), in.name()));
   }
 
   @PostMapping("/organizations/{org}/nodes")
-  Node node(Principal p, @PathVariable String org, @Valid @RequestBody NodeInput in) {
-    return service.addNode(org, p.getName(), in.context(), in.parentId(), in.name());
+  Node node(
+      Principal p,
+      @PathVariable String org,
+      @RequestHeader(value = "Idempotency-Key", required = false) String key,
+      @RequestHeader(value = "X-Policy-Revision", required = false) Long revision,
+      @Valid @RequestBody NodeInput in) {
+    return commands.create(
+        org,
+        p.getName(),
+        in.context(),
+        in.parentId(),
+        "node",
+        key,
+        revision,
+        in,
+        Node.class,
+        () -> service.addNode(org, p.getName(), in.context(), in.parentId(), in.name()));
   }
 
   @PostMapping("/organizations/{org}/roles")
-  Role role(Principal p, @PathVariable String org, @Valid @RequestBody RoleInput in) {
-    return service.addRole(
-        org, p.getName(), in.context(), in.nodeId(), in.parentRoleId(), in.name());
+  Role role(
+      Principal p,
+      @PathVariable String org,
+      @RequestHeader(value = "Idempotency-Key", required = false) String key,
+      @RequestHeader(value = "X-Policy-Revision", required = false) Long revision,
+      @Valid @RequestBody RoleInput in) {
+    return commands.create(
+        org,
+        p.getName(),
+        in.context(),
+        in.nodeId(),
+        "role",
+        key,
+        revision,
+        in,
+        Role.class,
+        () ->
+            service.addRole(
+                org, p.getName(), in.context(), in.nodeId(), in.parentRoleId(), in.name()));
   }
 
   @PutMapping("/organizations/{org}/roles/{role}/capabilities/{code}")
@@ -130,6 +199,88 @@ public class OrganizationController {
     service.nodeMembership(org, p.getName(), in.context(), node, member, in.assigned());
   }
 
+  @PutMapping("/organizations/{org}/nodes/{node}/members/{member}/categories/{category}")
+  void category(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String node,
+      @PathVariable String member,
+      @PathVariable com.lazy.examsystem.persistence.OrgMapper.Category category,
+      @Valid @RequestBody AppointmentInput in) {
+    service.affiliation(org, p.getName(), in.context(), node, member, category, in.assigned());
+  }
+
+  record MemberState(
+      @NotBlank String contextNodeId,
+      @NotNull OrganizationService.MemberAction action,
+      @NotNull Long revision) {}
+
+  @PutMapping("/organizations/{org}/members/{member}/state")
+  void memberState(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String member,
+      @Valid @RequestBody MemberState in) {
+    service.memberState(
+        org,
+        p.getName(),
+        new OrganizationService.ManagementContext(in.contextNodeId(), null),
+        member,
+        in.action(),
+        in.revision());
+  }
+
+  @PostMapping("/organizations/{org}/members/{member}/reclaim")
+  void reclaim(Principal p, @PathVariable String org, @PathVariable String member) {
+    service.claimPreviousBinding(org, p.getName(), member);
+  }
+
+  record RoleState(
+      @NotBlank String contextNodeId,
+      String parentRoleId,
+      @NotNull Boolean enabled,
+      @NotNull Boolean deleted,
+      @NotNull Long revision) {}
+
+  @PutMapping("/organizations/{org}/roles/{role}/state")
+  void roleState(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String role,
+      @Valid @RequestBody RoleState in) {
+    service.roleState(
+        org,
+        p.getName(),
+        new OrganizationService.ManagementContext(in.contextNodeId(), null),
+        role,
+        in.parentRoleId(),
+        in.enabled(),
+        in.deleted(),
+        in.revision());
+  }
+
+  record NodeState(
+      @NotBlank String contextNodeId,
+      String parentId,
+      @NotNull Boolean deleted,
+      @NotNull Long revision) {}
+
+  @PutMapping("/organizations/{org}/nodes/{node}/state")
+  void nodeState(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String node,
+      @Valid @RequestBody NodeState in) {
+    service.nodeState(
+        org,
+        p.getName(),
+        new OrganizationService.ManagementContext(in.contextNodeId(), null),
+        node,
+        in.parentId(),
+        in.deleted(),
+        in.revision());
+  }
+
   @GetMapping("/organizations/{org}/roles/{role}/members")
   java.util.List<OrganizationService.IdentityMember> identityMembers(
       Principal p, @PathVariable String org, @PathVariable String role) {
@@ -138,8 +289,24 @@ public class OrganizationController {
 
   @PostMapping("/organizations/{org}/spaces")
   Map<String, String> space(
-      Principal p, @PathVariable String org, @Valid @RequestBody SpaceInput in) {
-    return Map.of("id", service.createSpace(org, p.getName(), in.context(), in.name()));
+      Principal p,
+      @PathVariable String org,
+      @RequestHeader(value = "Idempotency-Key", required = false) String key,
+      @RequestHeader(value = "X-Policy-Revision", required = false) Long revision,
+      @Valid @RequestBody SpaceInput in) {
+    return Map.of(
+        "id",
+        commands.create(
+            org,
+            p.getName(),
+            in.context(),
+            null,
+            "space",
+            key,
+            revision,
+            in,
+            String.class,
+            () -> service.createSpace(org, p.getName(), in.context(), in.name())));
   }
 
   @PutMapping("/organizations/{org}/roles/{role}/spaces/{space}")
@@ -159,13 +326,19 @@ public class OrganizationController {
       @RequestParam(required = false) String contextNodeId,
       @RequestParam(required = false) String actorRole,
       @RequestParam(defaultValue = "100") int limit,
-      @RequestParam(defaultValue = "0") int offset) {
+      @RequestParam(defaultValue = "0") int offset,
+      @RequestParam(required = false) String action,
+      @RequestParam(required = false) String target,
+      @RequestParam(required = false) String by) {
     return service.audits(
         org,
         p.getName(),
         new OrganizationService.ManagementContext(contextNodeId, actorRole),
         limit,
-        offset);
+        offset,
+        action,
+        target,
+        by);
   }
 
   @GetMapping("/organizations/{org}/permissions")

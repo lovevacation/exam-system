@@ -242,6 +242,7 @@ public class SpaceService {
     Ref f = db.ref(org, ref);
     require(f != null && f.spaceId().equals(space), 404, "引用不存在");
     require(db.deleteRef(org, space, ref) == 1, 409, "引用已变化");
+    db.restartGrace(org, f.resourceId());
     audit(org, actor, "REMOVE_REFERENCE", ref, "resource=" + f.resourceId() + "; space=" + space);
   }
 }

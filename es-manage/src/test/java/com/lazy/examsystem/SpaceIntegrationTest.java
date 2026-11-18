@@ -79,6 +79,25 @@ class SpaceIntegrationTest {
     return ref;
   }
 
+  @Autowired com.lazy.examsystem.space.persistence.RetirementMapper retirement;
+  @Autowired org.springframework.transaction.support.TransactionTemplate tx;
+
+  @Test
+  void retireOnlyUnheldNonPermanentBodiesAfterGrace() {
+    var sweep = new com.lazy.examsystem.space.service.ResourceRetirement(retirement, db, tx, 0);
+    var released = reference(space, "ATTEMPT", "SPACE");
+    var id = spaces.ref(org, released).resourceId();
+    var keep = reference(space, "RESULT", "SPACE");
+    var score = spaces.ref(org, keep).resourceId();
+    service.removeRef(org, admin, space, released);
+    service.removeRef(org, admin, space, keep);
+    sweep.sweep();
+    assertTrue(spaces.resource(org, id).available());
+    sweep.sweep();
+    assertFalse(spaces.resource(org, id).available());
+    assertTrue(spaces.resource(org, score).available());
+  }
+
   @Test
   void privateListFiltersNoAccessAndListsReadable() {
     assertTrue(service.list(org, person, false, "", 20).items().isEmpty());

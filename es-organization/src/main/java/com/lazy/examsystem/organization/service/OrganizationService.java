@@ -123,7 +123,7 @@ public class OrganizationService {
             ? context.contextNodeId()
             : g.role(context.actorRole()).nodeId());
     actor(accountId);
-    require(db.members(org).stream().noneMatch(m -> m.accountId().equals(accountId)), 409, "人员已存在");
+    require(db.members(org).stream().noneMatch(m -> accountId.equals(m.accountId())), 409, "人员已存在");
     var m = new Member(id(), org, accountId, name, true);
     db.insertMember(m);
     audit(org, actor, "ADD_MEMBER", m.id(), name);
@@ -216,12 +216,24 @@ public class OrganizationService {
 
   public List<Audit> audits(
       String org, String actor, ManagementContext context, int limit, int offset) {
+    return audits(org, actor, context, limit, offset, null, null, null);
+  }
+
+  public List<Audit> audits(
+      String org,
+      String actor,
+      ManagementContext context,
+      int limit,
+      int offset,
+      String action,
+      String target,
+      String by) {
     var m = member(org, actor);
     var o = db.lock(org);
     require(o != null, 404, "机构不存在");
     context.managers(graph(org), m.id(), o.rootNodeId());
     require(limit >= 1 && limit <= 100 && offset >= 0, 400, "limit 须在 1 到 100 之间，offset 须为非负数");
-    return db.auditPage(org, limit, offset);
+    return db.filteredAudit(org, action, target, by, limit, offset);
   }
 
   public void appointment(
@@ -329,6 +341,17 @@ public class OrganizationService {
       String node,
       String targetMember,
       boolean assigned) {
+    affiliation(org, actor, context, node, targetMember, null, assigned);
+  }
+
+  public void affiliation(
+      String org,
+      String actor,
+      ManagementContext context,
+      String node,
+      String targetMember,
+      OrgMapper.Category category,
+      boolean assigned) {
     lock(org, actor);
     var before = graph(org);
     var own = member(org, actor);
@@ -340,12 +363,225 @@ public class OrganizationService {
     boolean exists =
         db.memberships(org).stream()
             .anyMatch(m -> m.nodeId().equals(node) && m.memberId().equals(targetMember));
-    if (assigned && !exists) db.joinNode(org, node, targetMember);
-    if (!assigned && exists) db.leaveNode(org, node, targetMember);
+    if (category == null && !assigned) db.leaveCategories(org, node, targetMember);
+    else {
+      var value = category == null ? OrgMapper.Category.OTHER : category;
+      db.removeCategory(org, node, targetMember, value);
+      db.category(org, node, targetMember, value, assigned);
+    }
+    boolean current =
+        db.affiliations(org).stream()
+            .anyMatch(
+                a -> a.active() && a.nodeId().equals(node) && a.memberId().equals(targetMember));
+    if (current && !exists) db.joinNode(org, node, targetMember);
+    if (!current && exists) db.leaveNode(org, node, targetMember);
     validatePersonChange(org, manager, targetMember, before, graph(org));
     preserveSelfContexts(org, own.id(), before);
     preserveManagers(org);
     audit(org, actor, assigned ? "JOIN_NODE" : "LEAVE_NODE", node, targetMember);
+  }
+
+  public enum MemberAction {
+    ENABLE,
+    DISABLE,
+    UNBIND
+  }
+
+  public void memberState(
+      String org,
+      String actor,
+      ManagementContext context,
+      String target,
+      MemberAction action,
+      long revision) {
+    var o = lock(org, actor);
+    require(o.policyRevision() == revision, 409, "机构策略已变化");
+    var g = graph(org);
+    var own = member(org, actor);
+    var managers = context.managers(g, own.id(), o.rootNodeId());
+    var m =
+        db.members(org).stream()
+            .filter(x -> x.id().equals(target))
+            .findFirst()
+            .orElseThrow(() -> new DomainException(404, "人员不存在"));
+    boolean enabled = action == MemberAction.ENABLE;
+    if (enabled) {
+      require(m.accountId() != null && db.account(m.accountId()).active(), 409, "需要有效绑定账号");
+      require(
+          managers.stream()
+              .anyMatch(
+                  manager ->
+                      g.held(target).stream()
+                          .allMatch(r -> canDelegate(org, g, manager, r.id(), true))),
+          403,
+          "无权恢复该人员的权限");
+    }
+    if (action == MemberAction.UNBIND && m.accountId() != null)
+      db.rememberBinding(org, target, m.accountId());
+    db.memberState(org, target, action == MemberAction.UNBIND ? null : m.accountId(), enabled);
+    if (!enabled && own.id().equals(target))
+      for (var r : g.held(target))
+        if (g.local(r.id(), Capability.LEVEL_MANAGE))
+          require(hasManager(org, r.nodeId(), target), 409, "自退需要同组接任者");
+    preserveManagers(org);
+    audit(org, actor, "MEMBER_" + action, target, m.name());
+  }
+
+  public void claimPreviousBinding(String org, String actor, String member) {
+    require(db.lock(org) != null, 404, "机构不存在");
+    actor(actor);
+    require(db.claimPreviousBinding(org, member, actor) == 1, 403, "需要原绑定账号本人验证");
+    require(db.members(org).stream().noneMatch(m -> actor.equals(m.accountId())), 409, "账号已绑定其他人员");
+    db.memberState(org, member, actor, false);
+    audit(org, actor, "RECLAIM_BINDING", member, "原账号确认，等待恢复人员资格");
+  }
+
+  public void roleState(
+      String org,
+      String actor,
+      ManagementContext context,
+      String role,
+      String parent,
+      boolean enabled,
+      boolean deleted,
+      long revision) {
+    var o = lock(org, actor);
+    require(o.policyRevision() == revision, 409, "机构策略已变化");
+    var before = graph(org);
+    var own = member(org, actor);
+    var r = before.role(role);
+    var managers = context.managers(before, own.id(), r.nodeId());
+    if (parent != null) {
+      var p = before.role(parent);
+      require(
+          before.inside(r.nodeId(), p.nodeId())
+              && before.chain(parent).stream().noneMatch(x -> x.id().equals(role)),
+          409,
+          "父身份层级非法或形成环");
+    }
+    if (deleted)
+      require(
+          before.assignments.stream().noneMatch(a -> a.roleId().equals(role))
+              && before.roles.values().stream().noneMatch(x -> role.equals(x.parentRoleId())),
+          409,
+          "请先处理任命及子身份引用");
+    db.roleState(org, role, parent, enabled, deleted);
+    if (deleted) {
+      db.clearGrants(org, role);
+      db.clearAccess(org, role);
+    }
+    var after = graph(org);
+    var candidates =
+        managers.stream()
+            .filter(
+                manager ->
+                    after.roles.values().stream()
+                        .filter(
+                            x -> after.chain(x.id()).stream().anyMatch(y -> y.id().equals(role)))
+                        .allMatch(
+                            x -> {
+                              for (var c : Capability.values())
+                                if (after.capability(x.id(), c)
+                                    && !before.capability(x.id(), c)
+                                    && !before.capability(manager.id(), c)) return false;
+                              return db.accesses(org).stream()
+                                  .allMatch(
+                                      a ->
+                                          after.level(x.id(), a.spaceId())
+                                              <= Math.max(
+                                                  before.level(x.id(), a.spaceId()),
+                                                  before.level(manager.id(), a.spaceId())));
+                            }))
+            .filter(
+                manager ->
+                    db.members(org).stream()
+                        .allMatch(m -> permitsPersonChange(org, manager, m.id(), before, after)))
+            .toList();
+    require(!candidates.isEmpty(), 403, "身份变化超出可授范围");
+    preserveSelfContexts(org, own.id(), before);
+    preserveManagers(org);
+    audit(org, actor, "SET_ROLE_STATE", role, "enabled=" + enabled + ",deleted=" + deleted);
+  }
+
+  public void nodeState(
+      String org,
+      String actor,
+      ManagementContext context,
+      String node,
+      String parent,
+      boolean deleted,
+      long revision) {
+    var o = lock(org, actor);
+    require(o.policyRevision() == revision, 409, "机构策略已变化");
+    var before = graph(org);
+    var own = member(org, actor);
+    var n = before.nodes.get(node);
+    require(n != null, 404, "节点不存在");
+    var managers =
+        context.managers(before, own.id(), node).stream()
+            .filter(m -> !node.equals(m.nodeId()))
+            .toList();
+    require(!managers.isEmpty(), 403, "只能操作严格下级");
+    if (deleted) {
+      require(
+          before.nodes.values().stream().noneMatch(x -> node.equals(x.parentId()))
+              && before.roles.values().stream().noneMatch(x -> node.equals(x.nodeId()))
+              && db.memberships(org).stream().noneMatch(x -> node.equals(x.nodeId())),
+          409,
+          "请先处理下级、身份及人员归属");
+      parent = n.parentId();
+    } else {
+      require(before.nodes.containsKey(parent) && !before.inside(parent, node), 409, "目标节点不存在或形成环");
+      String dest = parent;
+      managers = managers.stream().filter(m -> before.inside(dest, m.nodeId())).toList();
+    }
+    db.nodeState(org, node, parent, deleted);
+    var after = graph(org);
+    require(
+        after.roles.values().stream()
+            .allMatch(
+                r ->
+                    r.parentRoleId() == null
+                        || after.inside(r.nodeId(), after.role(r.parentRoleId()).nodeId())),
+        409,
+        "移动将破坏身份继承层级");
+    require(
+        managers.stream()
+            .anyMatch(
+                m ->
+                    db.members(org).stream()
+                        .allMatch(x -> permitsPersonChange(org, m, x.id(), before, after))),
+        403,
+        "节点变化超出管理范围或可授权限");
+    preserveSelfContexts(org, own.id(), before);
+    preserveManagers(org);
+    audit(org, actor, "SET_NODE_STATE", node, "parent=" + parent + ",deleted=" + deleted);
+  }
+
+  public enum Directory {
+    MEMBERS,
+    NODES,
+    ROLES
+  }
+
+  private void page(String after, int limit) {
+    require(after != null && after.length() <= 36 && limit >= 1 && limit <= 100, 400, "分页参数无效");
+  }
+
+  public List<Organization> organizations(String actor, String after, int limit) {
+    actor(actor);
+    page(after, limit);
+    return db.organizations(actor, after, limit);
+  }
+
+  public List<?> directory(String org, String actor, Directory directory, String after, int limit) {
+    member(org, actor);
+    page(after, limit);
+    return switch (directory) {
+      case MEMBERS -> db.memberPage(org, after, limit);
+      case NODES -> db.nodePage(org, after, limit);
+      case ROLES -> db.rolePage(org, after, limit);
+    };
   }
 
   public record IdentityMember(
@@ -407,6 +643,8 @@ public class OrganizationService {
         db.roles(org),
         "assignments",
         db.assignments(org),
+        "affiliations",
+        db.affiliations(org),
         "nodeMemberships",
         db.memberships(org));
   }

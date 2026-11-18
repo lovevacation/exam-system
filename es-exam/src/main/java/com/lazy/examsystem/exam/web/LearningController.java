@@ -31,6 +31,22 @@ public class LearningController {
     return service.start(org, p.getName(), in.items());
   }
 
+  @PostMapping("/practice")
+  Session practice(Principal p, @PathVariable String org, @RequestBody Pick item) {
+    return service.practice(org, p.getName(), item);
+  }
+
+  @GetMapping("/records/{id}/items/{pos}/feedback/attachments/{file}")
+  org.springframework.http.ResponseEntity<byte[]> feedbackFile(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String id,
+      @PathVariable String pos,
+      @PathVariable String file) {
+    return com.lazy.examsystem.question.web.AttachmentResponse.download(
+        service.feedbackFile(org, p.getName(), id, pos, file));
+  }
+
   @GetMapping("/sessions/{id}")
   Session session(Principal p, @PathVariable String org, @PathVariable String id) {
     return service.session(org, p.getName(), id);
@@ -82,8 +98,13 @@ public class LearningController {
 
   @GetMapping("/records/{id}/items/{pos}/source")
   Object source(
-      Principal p, @PathVariable String org, @PathVariable String id, @PathVariable String pos) {
-    return service.source(org, p.getName(), id, pos);
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String id,
+      @PathVariable String pos,
+      @RequestParam(required = false) String space,
+      @RequestParam(required = false) String ref) {
+    return service.source(org, p.getName(), id, pos, space, ref);
   }
 
   @DeleteMapping("/records/{id}")

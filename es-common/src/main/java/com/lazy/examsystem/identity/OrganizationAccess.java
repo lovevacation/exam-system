@@ -25,7 +25,7 @@ public class OrganizationAccess {
   public Optional<Member> activeMember(String org, String actor) {
     if (!activeAccount(actor)) return Optional.empty();
     return orgs.members(org).stream()
-        .filter(m -> m.active() && m.accountId().equals(actor))
+        .filter(m -> m.active() && actor.equals(m.accountId()))
         .findFirst();
   }
 

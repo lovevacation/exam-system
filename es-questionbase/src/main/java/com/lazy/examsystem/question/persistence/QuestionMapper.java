@@ -195,6 +195,11 @@ public interface QuestionMapper extends QuestionCatalog {
           + " org_id=#{org} AND attachment_id=#{file})")
   int fileHolds(String org, String file);
 
+  @Select(
+      "SELECT COALESCE(SUM(byte_size),0) FROM question_attachment WHERE org_id=#{org} AND file_data"
+          + " IS NOT NULL")
+  long storedBytes(String org);
+
   @Update("UPDATE question_attachment SET file_data=NULL WHERE org_id=#{org} AND id=#{file}")
   void purgeFile(String org, String file);
 }

@@ -39,6 +39,9 @@ public class LearningService {
   public record View(
       String id,
       String state,
+      String mode,
+      LocalDateTime startedAt,
+      LocalDateTime finishedAt,
       long revision,
       LocalDateTime sessionEnd,
       LocalDateTime scoreEnd,
@@ -138,6 +141,14 @@ public class LearningService {
   }
 
   public Session start(String org, String actor, List<Pick> picks) {
+    return create(org, actor, picks, "SELF_TEST");
+  }
+
+  public Session practice(String org, String actor, Pick pick) {
+    return create(org, actor, List.of(pick), "PRACTICE");
+  }
+
+  private Session create(String org, String actor, List<Pick> picks, String mode) {
     require(orgs.lock(org) != null, 404, "机构不存在");
     var member = access.requireCapability(org, actor, null, Capability.SELF_LEARN);
     var policy = db.policy(org);
@@ -198,8 +209,11 @@ public class LearningService {
             start.plusSeconds(policy.scoreSeconds()),
             encode(sources),
             null,
-            0);
+            0,
+            mode,
+            null);
     db.insert(run);
+    db.countCreation(run);
     synchronized (memory) {
       memory.values().removeIf(t -> !start.isBefore(t.end));
       require(
@@ -240,6 +254,9 @@ public class LearningService {
     return new View(
         r.id(),
         state,
+        r.mode(),
+        r.startedAt(),
+        r.finishedAt(),
         r.submittedRevision() == null && live ? temp.revision : r.revision(),
         r.sessionEnd(),
         r.scoreEnd(),
@@ -320,7 +337,7 @@ public class LearningService {
                 mark.earnedScore() == null ? "PENDING" : "AUTO"));
       }
     }
-    require(now().isBefore(r.sessionEnd()) && db.submit(id, revision) == 1, 409, "会话已结束");
+    require(now().isBefore(r.sessionEnd()) && db.submit(id, revision, now()) == 1, 409, "会话已结束");
     db.score(id, r.scoreEnd(), encode(marks));
     return view(db.own(org, r.ownerId(), id));
   }
@@ -372,6 +389,23 @@ public class LearningService {
     return decode(v.answersJson(), new TypeReference<QuestionContent.Answers>() {});
   }
 
+  public QuestionRows.Attachment feedbackFile(
+      String org, String actor, String id, String position, String file) {
+    var r = own(org, actor, id);
+    live(r);
+    require(r.submittedRevision() != null, 409, "须先提交");
+    var s = source(r, position);
+    checkSource(org, actor, s);
+    require(
+        catalog.versionLinks(org, s.versionId()).stream()
+            .anyMatch(l -> file.equals(l.attachmentId()) && "ANSWER".equals(l.purpose())),
+        404,
+        "附件不存在");
+    var attachment = catalog.attachment(org, file);
+    require(attachment != null && attachment.fileData() != null, 404, "附件已过期");
+    return attachment;
+  }
+
   private Source source(Run r, String pos) {
     return sources(r).stream()
         .filter(s -> s.position().equals(pos))
@@ -379,9 +413,20 @@ public class LearningService {
         .orElseThrow(() -> new DomainException(404, "题位不存在"));
   }
 
-  public QuestionService.VersionView source(String org, String actor, String id, String pos) {
+  public QuestionService.VersionView source(
+      String org, String actor, String id, String pos, String space, String ref) {
     var s = source(own(org, actor, id), pos);
-    return questions.read(org, actor, s.spaceId(), s.refId(), s.versionId(), false);
+    require((space == null) == (ref == null), 400, "须同时指定来源空间及引用");
+    var v =
+        questions.read(
+            org,
+            actor,
+            space == null ? s.spaceId() : space,
+            ref == null ? s.refId() : ref,
+            s.versionId(),
+            false);
+    require(v.questionId().equals(s.questionId()), 404, "来源不匹配");
+    return v;
   }
 
   public View record(String org, String actor, String id) {
@@ -411,5 +456,6 @@ public class LearningService {
     var now = now();
     memory.values().removeIf(t -> !now.isBefore(t.end));
     db.purge(now);
+    db.purgeCreations(now.minusMinutes(1));
   }
 }

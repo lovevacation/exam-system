@@ -85,6 +85,9 @@ public interface SpaceMapper {
   @Delete("DELETE FROM resource_ref WHERE org_id=#{org} AND space_id=#{space} AND id=#{ref}")
   int deleteRef(String org, String space, String ref);
 
+  @Delete("DELETE FROM resource_retirement WHERE org_id=#{org} AND resource_id=#{resource}")
+  void restartGrace(String org, String resource);
+
   @Update(
       "UPDATE resource SET stage='SPACE' WHERE org_id=#{org} AND id=#{id} AND stage='BUSINESS' AND"
           + " available=TRUE")

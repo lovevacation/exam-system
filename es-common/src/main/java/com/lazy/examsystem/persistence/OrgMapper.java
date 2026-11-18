@@ -34,14 +34,16 @@ public interface OrgMapper {
           + " VALUES(#{id},#{orgId},#{accountId},#{name},#{active})")
   void insertMember(Member m);
 
-  @Select("SELECT * FROM org_node WHERE org_id=#{org}")
+  @Select("SELECT id,org_id,parent_id,name FROM org_node WHERE org_id=#{org} AND deleted=FALSE")
   List<Node> nodes(String org);
 
   @Insert(
       "INSERT INTO org_node(id,org_id,parent_id,name) VALUES(#{id},#{orgId},#{parentId},#{name})")
   void insertNode(Node n);
 
-  @Select("SELECT * FROM org_role WHERE org_id=#{org}")
+  @Select(
+      "SELECT id,org_id,node_id,parent_role_id,name,enabled FROM org_role WHERE org_id=#{org} AND"
+          + " deleted=FALSE")
   List<Role> roles(String org);
 
   @Insert(
@@ -58,6 +60,47 @@ public interface OrgMapper {
   @Delete(
       "DELETE FROM node_membership WHERE org_id=#{org} AND node_id=#{node} AND member_id=#{member}")
   void leaveNode(String org, String node, String member);
+
+  enum Category {
+    STUDENT,
+    STAFF,
+    OTHER
+  }
+
+  record Affiliation(String nodeId, String memberId, Category category, boolean active) {}
+
+  @Select("SELECT node_id,member_id,category,active FROM membership_category WHERE org_id=#{org}")
+  List<Affiliation> affiliations(String org);
+
+  @Delete(
+      "DELETE FROM membership_category WHERE org_id=#{org} AND node_id=#{node} AND"
+          + " member_id=#{member} AND category=#{category}")
+  void removeCategory(String org, String node, String member, Category category);
+
+  @Insert(
+      "INSERT INTO membership_category(org_id,node_id,member_id,category,active)"
+          + " VALUES(#{org},#{node},#{member},#{category},#{active})")
+  void category(String org, String node, String member, Category category, boolean active);
+
+  @Update(
+      "UPDATE membership_category SET active=FALSE WHERE org_id=#{org} AND node_id=#{node} AND"
+          + " member_id=#{member}")
+  void leaveCategories(String org, String node, String member);
+
+  @Update(
+      "UPDATE org_member SET active=#{active},account_id=#{account} WHERE org_id=#{org} AND"
+          + " id=#{member}")
+  void memberState(String org, String member, String account, boolean active);
+
+  @Update(
+      "UPDATE org_node SET parent_id=#{parent},deleted=#{deleted} WHERE org_id=#{org} AND"
+          + " id=#{node}")
+  void nodeState(String org, String node, String parent, boolean deleted);
+
+  @Update(
+      "UPDATE org_role SET enabled=#{enabled},parent_role_id=#{parent},deleted=#{deleted} WHERE"
+          + " org_id=#{org} AND id=#{role}")
+  void roleState(String org, String role, String parent, boolean enabled, boolean deleted);
 
   @Select("SELECT role_id,member_id FROM role_assignment WHERE org_id=#{org}")
   List<Assignment> assignments(String org);
@@ -111,6 +154,75 @@ public interface OrgMapper {
       "INSERT INTO audit_event(id,org_id,actor_account_id,action,target_id,detail)"
           + " VALUES(#{id},#{org},#{actor},#{action},#{target},#{detail})")
   void audit(String id, String org, String actor, String action, String target, String detail);
+
+  @Insert(
+      "INSERT INTO previous_member_binding(org_id,member_id,account_id)"
+          + " VALUES(#{org},#{member},#{account})")
+  void rememberBinding(String org, String member, String account);
+
+  @Delete(
+      "DELETE FROM previous_member_binding WHERE org_id=#{org} AND member_id=#{member} AND"
+          + " account_id=#{actor}")
+  int claimPreviousBinding(String org, String member, String actor);
+
+  @Delete("DELETE FROM role_capability WHERE org_id=#{org} AND role_id=#{role}")
+  void clearGrants(String org, String role);
+
+  @Delete("DELETE FROM role_space_access WHERE org_id=#{org} AND role_id=#{role}")
+  void clearAccess(String org, String role);
+
+  record Receipt(String requestHash, String responseJson) {}
+
+  @Select(
+      "SELECT request_hash,response_json FROM org_command_receipt WHERE org_id=#{org} AND"
+          + " actor_id=#{actor} AND operation=#{operation} AND request_key=#{key}")
+  Receipt receipt(String org, String actor, String operation, String key);
+
+  @Insert(
+      "INSERT INTO"
+          + " org_command_receipt(org_id,actor_id,operation,request_key,request_hash,response_json,expires_at)"
+          + " VALUES(#{org},#{actor},#{operation},#{key},#{hash},#{response},#{end})")
+  void insertReceipt(
+      String org,
+      String actor,
+      String operation,
+      String key,
+      String hash,
+      String response,
+      java.time.LocalDateTime end);
+
+  @Delete("DELETE FROM org_command_receipt WHERE org_id=#{org} AND expires_at<=CURRENT_TIMESTAMP")
+  void expireReceipts(String org);
+
+  @Select(
+      "SELECT id,name,root_node_id,policy_revision FROM organization WHERE id IN (SELECT org_id"
+          + " FROM org_member WHERE account_id=#{actor} AND active=TRUE) AND id>#{after} ORDER BY"
+          + " id LIMIT #{limit}")
+  List<Organization> organizations(String actor, String after, int limit);
+
+  @Select("SELECT * FROM org_member WHERE org_id=#{org} AND id>#{after} ORDER BY id LIMIT #{limit}")
+  List<Member> memberPage(String org, String after, int limit);
+
+  @Select(
+      "SELECT id,org_id,parent_id,name FROM org_node WHERE org_id=#{org} AND deleted=FALSE AND"
+          + " id>#{after} ORDER BY id LIMIT #{limit}")
+  List<Node> nodePage(String org, String after, int limit);
+
+  @Select(
+      "SELECT id,org_id,node_id,parent_role_id,name,enabled FROM org_role WHERE org_id=#{org} AND"
+          + " deleted=FALSE AND id>#{after} ORDER BY id LIMIT #{limit}")
+  List<Role> rolePage(String org, String after, int limit);
+
+  @Select(
+      """
+<script>SELECT id,actor_account_id,action,target_id,detail,occurred_at FROM audit_event WHERE org_id=#{org}
+<if test='action!=null'> AND action=#{action}</if>
+<if test='target!=null'> AND target_id=#{target}</if>
+<if test='by!=null'> AND actor_account_id=#{by}</if>
+ORDER BY occurred_at DESC,id LIMIT #{limit} OFFSET #{offset}</script>
+""")
+  List<Audit> filteredAudit(
+      String org, String action, String target, String by, int limit, int offset);
 
   record LearningPolicy(int sessionSeconds, int scoreSeconds) {}
 
