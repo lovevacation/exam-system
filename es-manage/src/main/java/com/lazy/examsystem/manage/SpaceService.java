@@ -110,7 +110,10 @@ public class SpaceService {
     Space old = access.requireLevel(org, actor, space, 3, true);
     require(old.revision() == revision, 409, "空间版本已变化");
     require(status != Status.DELETED, 400, "请使用删除命令");
-    require(!publicRead || db.privateCount(org, space) == 0, 409, "包含个人答卷或成绩的空间不能公开");
+    require(
+        !publicRead || (db.privateCount(org, space) == 0 && db.archiveCount(org, space) == 0),
+        409,
+        "包含个人答卷或成绩的空间不能公开");
     Space next = new Space(space, org, name, description, status, publicRead, revision);
     require(db.update(next) == 1, 409, "空间版本已变化");
     audit(org, actor, "UPDATE_SPACE", space, "before=" + summary(old) + "; after=" + summary(next));
@@ -123,7 +126,9 @@ public class SpaceService {
     Space old = access.requireLevel(org, actor, space, 3, true);
     require(old.revision() == revision, 409, "空间版本已变化");
     require(
-        db.refCount(org, space) == 0 && db.directories(org, space, 1, 0).isEmpty(),
+        db.refCount(org, space) == 0
+            && db.archiveCount(org, space) == 0
+            && db.directories(org, space, 1, 0).isEmpty(),
         409,
         "请先清理引用和目录，不会级联删除资源");
     require(

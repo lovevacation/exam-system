@@ -47,7 +47,7 @@ java -jar es-manage/target/es-manage-0.0.1-SNAPSHOT.jar
 
 ## 验证
 
-`./mvnw test`运行267项自动化测试（此前208项，新增36项阅卷成绩集成及23项自动评分），含认证、越权、事务回滚及两位管理员并发退出。测试不依赖外部MySQL或Redis。
+`./mvnw test`运行275项自动化测试，含认证、越权、事务回滚及两位管理员并发退出。测试不依赖外部MySQL或Redis。
 
 ```sh
 ./mvnw package
@@ -66,4 +66,4 @@ python3 scripts/smoke-test.py
 
 [组卷接口与权重规则](doc/development/组卷业务实现.md)：保留手工填充，默认只补空位，显式重填保留锁定题。权重影响合格候选的选择偏好，不能放宽题型、去重和权限约束。
 
-组卷已支持[完整整卷快照保存](doc/development/试卷结构与整卷快照.md)：浏览器整卷提交，保存时核验所有来源；考试发布选择并绑定既有快照，不再从原题拼装。参见[考试创建与发布](doc/development/考试创建与发布.md)，[考生作答与交卷](doc/development/考生作答与交卷.md)已实现；[自动评分与阅卷成绩](doc/development/自动评分与阅卷成绩.md)也已实现，归档仍待开发。
+组卷已支持[完整整卷快照保存](doc/development/试卷结构与整卷快照.md)：浏览器整卷提交，保存时核验所有来源；考试发布选择并绑定既有快照，不再从原题拼装。参见[考试创建与发布](doc/development/考试创建与发布.md)，[考生作答与交卷](doc/development/考生作答与交卷.md)已实现；[自动评分与阅卷成绩](doc/development/自动评分与阅卷成绩.md)和[正式考试归档与权限核查](doc/development/正式考试归档与权限核查.md)均已实现。

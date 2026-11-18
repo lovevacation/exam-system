@@ -122,6 +122,7 @@ public class ExamService {
 
   private Row owned(String org, String actor, String id) {
     Row e = visible(org, id);
+    require(db.archive(org, id) == null, 409, "考试已归档");
     Member m = organizer(org, actor, e.contextId());
     require(e.ownerMemberId().equals(m.id()), 404, "考试不存在或不可访问");
     return e;
@@ -209,30 +210,8 @@ public class ExamService {
             && r.stage().equals("BUSINESS"),
         404,
         "没有此快照的用卷资格");
-    if (complete) validateSnapshot(row);
+    if (complete) snapshots.validate(row);
     return row;
-  }
-
-  private void validateSnapshot(PaperSnapshotModel.Row row) {
-    var saved = snapshots.load(row.orgId(), row.paperId(), row.id());
-    var positions = PaperRules.positions(saved.body().structure());
-    require(
-        !positions.isEmpty()
-            && positions.size() == saved.items().size()
-            && row.maxScore().signum() > 0,
-        409,
-        "快照不完整");
-    for (var pos : positions) {
-      var item = saved.items().get(pos.key());
-      require(item != null && saved.answers().containsKey(pos.key()), 409, "快照题项或答案缺失");
-      var full = snapshots.content(saved, pos.key());
-      var points = PaperRules.grading(pos.group(), item.content());
-      require(points.equals(item.source().gradingPoints()), 409, "快照分值不一致");
-      for (var entry : full.attachmentIds().entrySet())
-        for (String file : entry.getValue())
-          snapshots.file(saved, pos.key(), file, entry.getKey() == QuestionContent.Purpose.ANSWER);
-    }
-    require(PaperRules.total(positions).compareTo(row.maxScore()) == 0, 409, "快照总分不一致");
   }
 
   private Row configured(Row e, Config c) {
@@ -451,6 +430,7 @@ public class ExamService {
   public View takeover(String org, String actor, String exam, long revision, String reason) {
     lock(org);
     Row e = visible(org, exam);
+    require(db.archive(org, exam) == null, 409, "考试已归档");
     var m = organizer(org, actor, e.contextId());
     require(e.revision() == revision, 409, "考试已变化");
     require(reason != null && !reason.isBlank() && reason.length() <= 2000, 400, "接管理由必填且不超过2000字");

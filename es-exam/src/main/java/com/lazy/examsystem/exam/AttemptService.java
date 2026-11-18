@@ -97,6 +97,7 @@ public class AttemptService {
             .findFirst()
             .orElseThrow(() -> new DomainException(403, "不是有效机构人员"));
     var e = exams.exam(org, exam);
+    require(exams.archive(org, exam) == null, 409, "考试已归档，请使用个人成绩入口");
     var c = exams.candidate(org, exam, member.id());
     require(
         e != null && c != null && (e.state().equals("PUBLISHED") || e.state().equals("CANCELLED")),

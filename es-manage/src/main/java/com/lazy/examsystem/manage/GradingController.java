@@ -21,6 +21,64 @@ public class GradingController {
     this.service = service;
   }
 
+  public record ArchiveRequest(@NotNull @Min(0) Long revision, @NotBlank String spaceId) {}
+
+  @PostMapping("/exams/{exam}/archive")
+  com.lazy.examsystem.persistence.ExamMapper.Archive archive(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String exam,
+      @Valid @RequestBody ArchiveRequest in) {
+    return service.archive(org, p.getName(), exam, in.revision(), in.spaceId());
+  }
+
+  @GetMapping("/spaces/{space}/exam-archives")
+  Page<com.lazy.examsystem.persistence.ExamMapper.Archive> rosters(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String space,
+      @RequestParam(defaultValue = "") String after,
+      @RequestParam(defaultValue = "20") int limit) {
+    return service.archivedRosters(org, p.getName(), space, after, limit);
+  }
+
+  @DeleteMapping("/spaces/{space}/exam-archives/{archive}/roster")
+  void removeRoster(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String space,
+      @PathVariable String archive) {
+    service.removeRosterReference(org, p.getName(), space, archive);
+  }
+
+  @GetMapping("/spaces/{space}/exam-archives/{archive}/roster")
+  Page<ExamModel.Candidate> roster(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String space,
+      @PathVariable String archive,
+      @RequestParam(defaultValue = "") String after,
+      @RequestParam(defaultValue = "20") int limit) {
+    return service.archivedRoster(org, p.getName(), space, archive, after, limit);
+  }
+
+  @GetMapping("/spaces/{space}/refs/{ref}/exam-content")
+  Object archivedBody(
+      Principal p, @PathVariable String org, @PathVariable String space, @PathVariable String ref) {
+    return service.archivedBody(org, p.getName(), space, ref);
+  }
+
+  @GetMapping("/spaces/{space}/refs/{ref}/exam-content/items/{position}/attachments/{file}")
+  ResponseEntity<byte[]> archivedFile(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String space,
+      @PathVariable String ref,
+      @PathVariable String position,
+      @PathVariable String file) {
+    return attachment(service.archivedFile(org, p.getName(), space, ref, position, file));
+  }
+
   public record Candidates(@NotNull List<Coordinate> selectors, String resultId) {}
 
   public record Assignments(@NotNull List<Assign> assignments) {}
@@ -101,7 +159,11 @@ public class GradingController {
       @PathVariable String exam,
       @PathVariable String position,
       @PathVariable String file) {
-    var a = service.personalFile(org, p.getName(), exam, position, file);
+    return attachment(service.personalFile(org, p.getName(), exam, position, file));
+  }
+
+  private ResponseEntity<byte[]> attachment(
+      com.lazy.examsystem.question.QuestionRows.Attachment a) {
     return ResponseEntity.ok()
         .contentType(MediaType.parseMediaType(a.mimeType()))
         .header(HttpHeaders.CACHE_CONTROL, "no-store")

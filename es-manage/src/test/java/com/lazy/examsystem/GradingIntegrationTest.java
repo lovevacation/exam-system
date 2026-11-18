@@ -818,4 +818,226 @@ class GradingIntegrationTest {
       pool.shutdownNow();
     }
   }
+
+  @Autowired SpaceMapper archiveSpaces;
+
+  long examRevision() {
+    return exams.read(org, admin, exam).revision();
+  }
+
+  @Test
+  void handoffChecksBothAuthoritiesAndHandsOffOriginalResources() throws Exception {
+    var record = finish();
+    time.set(end);
+    long revision = examRevision();
+    grades.policy(org, admin, exam, 0, "DETAILS");
+    error(404, () -> grades.archive(org, graderAccount, exam, revision, space));
+    String readOnly = orgs.createSpace(org, admin, manager, "只读目标");
+    orgs.configureSpace(org, admin, manager, manager, readOnly, 1);
+    error(404, () -> grades.archive(org, admin, exam, revision, readOnly));
+    var archive = grades.archive(org, admin, exam, revision, space);
+    assertEquals(archive, grades.archive(org, admin, exam, revision, space));
+    assertTrue(grades.archivedRosters(org, admin, space, "", 10).items().contains(archive));
+    String resultRef = archiveSpaces.resourceRef(org, space, record.resultId());
+    String snapshotRef = archiveSpaces.resourceRef(org, space, snapshot);
+    var result = (View) grades.archivedBody(org, admin, space, resultRef);
+    assertEquals(record.resultId(), result.id());
+    String attemptId = gdb.result(org, result.id()).attemptId();
+    assertTrue(
+        ((Map<?, ?>)
+                grades.archivedBody(
+                    org, admin, space, archiveSpaces.resourceRef(org, space, attemptId)))
+            .containsKey("t:1"));
+    assertEquals(
+        student,
+        grades
+            .archivedRoster(org, admin, space, archive.id(), "", 10)
+            .items()
+            .getFirst()
+            .memberId());
+    error(404, () -> grades.archivedRoster(org, graderAccount, space, archive.id(), "", 10));
+    error(404, () -> grades.archivedBody(org, graderAccount, space, resultRef));
+    assertNotNull(grades.archivedFile(org, admin, space, snapshotRef, "s:1", bodyFile));
+    error(404, () -> grades.archivedFile(org, graderAccount, space, snapshotRef, "s:1", bodyFile));
+    error(404, () -> grades.archivedFile(org, admin, space, snapshotRef, "s:1", answerFile));
+    error(409, () -> exams.file(org, admin, exam, "s:1", bodyFile, false));
+    error(409, () -> exams.candidates(org, admin, exam, "", 10));
+    error(404, () -> grades.ownerWork(org, admin, exam, result.id()));
+    assertTrue(grades.records(org, graderAccount, "", 10).items().contains(record));
+    error(404, () -> grades.recordResult(org, graderAccount, record.id()));
+    assertEquals(record.resultId(), grades.recordResult(org, admin, record.id()).id());
+    assertEquals("回答一", grades.personal(org, studentAccount, exam).answers().get("t:1").text());
+    assertNotNull(grades.personalFile(org, studentAccount, exam, "s:1", bodyFile));
+    error(404, () -> grades.personalFile(org, studentAccount, exam, "s:1", answerFile));
+    error(409, () -> attempts.current(org, studentAccount, exam));
+    var assignment =
+        List.of(
+            new Assign(
+                result.id(),
+                result.revision(),
+                result.assignmentRevision(),
+                grader,
+                "CORRECTION",
+                "核查"));
+    error(404, () -> grades.assign(org, admin, exam, assignment));
+    orgs.configureSpace(org, admin, manager, teachers, space, 1);
+    var task = grades.assign(org, admin, exam, assignment).getFirst();
+    orgs.configureSpace(org, admin, manager, teachers, space, 0);
+    error(404, () -> grades.work(org, graderAccount, task.id()));
+    orgs.configureSpace(org, admin, manager, teachers, space, 1);
+    var corrected =
+        grades.complete(
+            org,
+            graderAccount,
+            task.id(),
+            update(task, result.revision(), List.of(new Score("t:1", "item", n("3"), "复核")), "核实"));
+    assertEquals(record.resultId(), corrected.resultId());
+    assertTrue(grades.recordResult(org, graderAccount, record.id()).corrected());
+    sql.update("UPDATE resource SET available=FALSE WHERE id=?", snapshot);
+    var score = grades.personal(org, studentAccount, exam);
+    assertEquals("SCORE", score.access());
+    assertNull(score.answers());
+    assertEquals(record.resultId(), score.result().id());
+    assertEquals(0, n("4.50").compareTo(score.result().totalScore()));
+    error(404, () -> grades.removeRosterReference(org, graderAccount, space, archive.id()));
+    grades.removeRosterReference(org, admin, space, archive.id());
+    error(404, () -> grades.archivedRoster(org, admin, space, archive.id(), "", 10));
+    assertEquals(archive, grades.archive(org, admin, exam, revision, space));
+    assertEquals(score.result(), grades.personal(org, studentAccount, exam).result());
+  }
+
+  @Test
+  void archiveRejectsUnfinishedGradeAndActiveCorrectionAtomically() {
+    var task = task();
+    long revision = examRevision();
+    error(409, () -> grades.archive(org, admin, exam, revision, space));
+    time.set(end);
+    error(409, () -> grades.archive(org, admin, exam, revision, space));
+    var record = grades.complete(org, graderAccount, task.id(), update(task, 0, full(), ""));
+    var result = grades.result(org, admin, exam, record.resultId());
+    grades.assign(
+        org,
+        admin,
+        exam,
+        List.of(
+            new Assign(
+                result.id(),
+                result.revision(),
+                result.assignmentRevision(),
+                grader,
+                "CORRECTION",
+                "核查")));
+    error(409, () -> grades.archive(org, admin, exam, revision, space));
+    assertNull(archiveSpaces.resourceRef(org, space, result.id()));
+    assertEquals("BUSINESS", archiveSpaces.resource(org, result.id()).stage());
+  }
+
+  @Test
+  void sharedSnapshotWaitsForBothExamsAndActivatesOriginalSnapshot() {
+    var other =
+        exams.create(
+            org,
+            admin,
+            clazz,
+            new ExamModel.Config(
+                "后场",
+                snapshot,
+                local(end),
+                local(end.plusSeconds(3600)),
+                30,
+                List.of(new Coordinate(clazz, studentRole))),
+            id());
+    exams.publish(org, admin, other.id(), 0, exams.preview(org, admin, other.id(), 0).digest());
+    finish();
+    time.set(end);
+    grades.policy(org, admin, exam, 0, "SCORE");
+    grades.archive(org, admin, exam, examRevision(), space);
+    assertEquals("SCORE", grades.personal(org, studentAccount, exam).access());
+    error(403, () -> grades.personalFile(org, studentAccount, exam, "s:1", bodyFile));
+    String ref = archiveSpaces.resourceRef(org, space, snapshot);
+    error(404, () -> grades.archivedBody(org, admin, space, ref));
+    attempts.start(org, studentAccount, other.id());
+    assertNotNull(attempts.paper(org, studentAccount, other.id()));
+    time.set(end.plusSeconds(3600));
+    grades.archive(org, admin, other.id(), exams.read(org, admin, other.id()).revision(), space);
+    assertEquals(ref, archiveSpaces.resourceRef(org, space, snapshot));
+    assertNotNull(grades.archivedBody(org, admin, space, ref));
+  }
+
+  @Test
+  void selfLearnFlagFollowsGrantAndRevocation() {
+    assertEquals(false, orgs.permissions(org, studentAccount, clazz, null).get("SELF_LEARN"));
+    orgs.configure(org, admin, manager, studentRole, Capability.SELF_LEARN, true);
+    assertEquals(true, orgs.permissions(org, studentAccount, clazz, null).get("SELF_LEARN"));
+    orgs.configure(org, admin, manager, studentRole, Capability.SELF_LEARN, false);
+    assertEquals(false, orgs.permissions(org, studentAccount, clazz, null).get("SELF_LEARN"));
+  }
+
+  @Test
+  void archiveHttpRequiresOwnerAndPrivateDestination() throws Exception {
+    var record = finish();
+    time.set(end);
+    long revision = examRevision();
+    String url = "/api/organizations/" + org + "/exams/" + exam + "/archive";
+    String payload = json.writeValueAsString(Map.of("revision", revision, "spaceId", space));
+    var owner = httpBasic(db.account(admin).loginKey(), "test-password-123");
+    var other = httpBasic(db.account(graderAccount).loginKey(), "test-password-123");
+    mvc.perform(post(url).contentType("application/json").content(payload))
+        .andExpect(status().isUnauthorized());
+    mvc.perform(post(url).with(other).contentType("application/json").content(payload))
+        .andExpect(status().isNotFound());
+    sql.update("UPDATE space SET public_read=TRUE WHERE id=?", space);
+    mvc.perform(post(url).with(owner).contentType("application/json").content(payload))
+        .andExpect(status().isConflict());
+    sql.update("UPDATE space SET public_read=FALSE WHERE id=?", space);
+    mvc.perform(post(url).with(owner).contentType("application/json").content(payload))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.examId").value(exam));
+    String resultUrl =
+        "/api/organizations/"
+            + org
+            + "/spaces/"
+            + space
+            + "/refs/"
+            + archiveSpaces.resourceRef(org, space, record.resultId())
+            + "/exam-content";
+    mvc.perform(get(resultUrl).with(other)).andExpect(status().isNotFound());
+    mvc.perform(get(resultUrl).with(owner))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(record.resultId()));
+  }
+
+  @Test
+  void archivedRecordFollowsCurrentSpaceGrantAfterOrganizerTakeover() {
+    var rec = finish();
+    var role =
+        db.roles(org).stream()
+            .filter(r -> r.nodeId().equals(clazz) && r.name().equals("教务"))
+            .findFirst()
+            .orElseThrow();
+    orgs.appointment(org, admin, manager, role.id(), second, true);
+    exams.takeover(org, secondAccount, exam, 1, "交接");
+    orgs.configureSpace(org, admin, manager, teachers, space, 2);
+    time.set(end);
+    grades.archive(
+        org, secondAccount, exam, exams.read(org, secondAccount, exam).revision(), space);
+    assertEquals(rec.resultId(), grades.recordResult(org, admin, rec.id()).id());
+    orgs.configureSpace(org, admin, manager, manager, space, 0);
+    assertTrue(grades.records(org, admin, "", 10).items().contains(rec));
+    error(404, () -> grades.recordResult(org, admin, rec.id()));
+  }
+
+  @Test
+  void concurrentArchivesReturnOneReceiptAndKeepOnlyOneSetOfReferences() throws Exception {
+    var rec = finish();
+    time.set(end);
+    long revision = examRevision();
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      Callable<ExamMapper.Archive> action = () -> grades.archive(org, admin, exam, revision, space);
+      var results = pool.invokeAll(List.of(action, action));
+      assertEquals(results.getFirst().get(), results.getLast().get());
+      assertEquals(1, archiveSpaces.duplicate(org, space, rec.resultId(), null));
+      assertEquals(1, archiveSpaces.duplicate(org, space, snapshot, null));
+    }
+  }
 }

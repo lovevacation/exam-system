@@ -120,4 +120,37 @@ public interface ExamMapper {
       "INSERT INTO exam_request(org_id,actor_account_id,request_key,request_hash,exam_id)"
           + " VALUES(#{org},#{actor},#{key},#{hash},#{exam})")
   void receiptInsert(String org, String actor, String key, String hash, String exam);
+
+  record Archive(String id, String orgId, String examId, String spaceId, long examRevision) {}
+
+  @Select("SELECT * FROM exam_archive WHERE org_id=#{org} AND exam_id=#{exam}")
+  Archive archive(String org, String exam);
+
+  @Select(
+      "SELECT a.* FROM exam_archive a JOIN exam_roster_ref r ON r.archive_id=a.id WHERE"
+          + " a.org_id=#{org} AND a.id=#{id}")
+  Archive archiveById(String org, String id);
+
+  @Insert(
+      "INSERT INTO exam_archive(id,org_id,exam_id,space_id,exam_revision)"
+          + " VALUES(#{id},#{orgId},#{examId},#{spaceId},#{examRevision})")
+  void insertArchive(Archive archive);
+
+  @Select(
+      "SELECT COUNT(*) FROM exam_snapshot_binding b WHERE b.org_id=#{org} AND"
+          + " b.snapshot_id=#{snapshot} AND NOT EXISTS (SELECT 1 FROM exam_archive a WHERE"
+          + " a.org_id=b.org_id AND a.exam_id=b.exam_id)")
+  int remainingBindings(String org, String snapshot);
+
+  @Select(
+      "SELECT a.* FROM exam_archive a JOIN exam_roster_ref r ON r.archive_id=a.id WHERE"
+          + " a.org_id=#{org} AND a.space_id=#{space} AND a.id>#{after} ORDER BY a.id LIMIT"
+          + " #{limit}")
+  List<Archive> rosters(String org, String space, String after, int limit);
+
+  @Insert("INSERT INTO exam_roster_ref(archive_id) VALUES(#{id})")
+  void addRosterRef(String id);
+
+  @Delete("DELETE FROM exam_roster_ref WHERE archive_id=#{id}")
+  int removeRosterRef(String id);
 }

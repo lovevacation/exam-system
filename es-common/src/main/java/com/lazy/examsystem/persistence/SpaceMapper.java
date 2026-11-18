@@ -84,4 +84,19 @@ public interface SpaceMapper {
 
   @Delete("DELETE FROM resource_ref WHERE org_id=#{org} AND space_id=#{space} AND id=#{ref}")
   int deleteRef(String org, String space, String ref);
+
+  @Update(
+      "UPDATE resource SET stage='SPACE' WHERE org_id=#{org} AND id=#{id} AND stage='BUSINESS' AND"
+          + " available=TRUE")
+  int handoff(String org, String id);
+
+  @Select(
+      "SELECT MIN(id) FROM resource_ref WHERE org_id=#{org} AND space_id=#{space} AND"
+          + " resource_id=#{resource}")
+  String resourceRef(String org, String space, String resource);
+
+  @Select(
+      "SELECT COUNT(*) FROM exam_archive a JOIN exam_roster_ref r ON r.archive_id=a.id WHERE"
+          + " a.org_id=#{org} AND a.space_id=#{space}")
+  int archiveCount(String org, String space);
 }

@@ -64,4 +64,7 @@ public interface AttemptMapper {
       "SELECT id,exam_id,member_id,member_name,snapshot_id,participation,sources_json FROM"
           + " exam_candidate WHERE org_id=#{org} AND exam_id=#{exam} ORDER BY id")
   List<com.lazy.examsystem.exam.ExamModel.Candidate> candidates(String org, String exam);
+
+  @Select("SELECT * FROM exam_attempt WHERE org_id=#{org} AND id=#{id}")
+  Row byId(String org, String id);
 }

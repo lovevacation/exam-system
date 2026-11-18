@@ -81,13 +81,17 @@ public class ResultStore {
   }
 
   public Row requireRow(String org, String id) {
+    return requireRow(org, id, "BUSINESS");
+  }
+
+  public Row requireRow(String org, String id, String stage) {
     Row r = db.result(org, id);
     var resource = resources.resource(org, id);
     require(
         r != null
             && resource != null
             && resource.available()
-            && resource.stage().equals("BUSINESS")
+            && resource.stage().equals(stage)
             && resource.type().equals("RESULT"),
         404,
         "成绩不存在或不可访问");

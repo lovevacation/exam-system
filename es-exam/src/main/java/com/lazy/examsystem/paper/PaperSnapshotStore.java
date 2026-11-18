@@ -66,6 +66,10 @@ public class PaperSnapshotStore {
   }
 
   public Row get(String org, String paper, String id) {
+    return get(org, paper, id, "BUSINESS");
+  }
+
+  public Row get(String org, String paper, String id, String stage) {
     Row row = db.snapshot(org, paper, id);
     var resource = spaces.resource(org, id);
     require(
@@ -73,16 +77,41 @@ public class PaperSnapshotStore {
             && resource != null
             && resource.available()
             && resource.type().equals("SNAPSHOT")
-            && resource.stage().equals("BUSINESS"),
+            && resource.stage().equals(stage),
         404,
         "快照不存在或不可访问");
     return row;
   }
 
+  public void validate(Row row) {
+    var saved = load(row);
+    var positions = PaperRules.positions(saved.body().structure());
+    require(
+        !positions.isEmpty()
+            && positions.size() == saved.items().size()
+            && row.maxScore().signum() > 0,
+        409,
+        "快照不完整");
+    for (var pos : positions) {
+      var item = saved.items().get(pos.key());
+      require(item != null && saved.answers().containsKey(pos.key()), 409, "快照题项或答案缺失");
+      var full = content(saved, pos.key());
+      var points = PaperRules.grading(pos.group(), item.content());
+      require(points.equals(item.source().gradingPoints()), 409, "快照分值不一致");
+      for (var entry : full.attachmentIds().entrySet())
+        for (String file : entry.getValue())
+          file(saved, pos.key(), file, entry.getKey() == QuestionContent.Purpose.ANSWER);
+    }
+    require(PaperRules.total(positions).compareTo(row.maxScore()) == 0, 409, "快照总分不一致");
+  }
+
   public record Saved(Row row, Body body, Map<String, Answers> answers, Map<String, Item> items) {}
 
   public Saved load(String org, String paper, String id) {
-    Row row = get(org, paper, id);
+    return load(get(org, paper, id));
+  }
+
+  public Saved load(Row row) {
     Body body = decode(row.bodyJson(), Body.class);
     try {
       Map<String, Answers> answers =
