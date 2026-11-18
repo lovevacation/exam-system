@@ -1,8 +1,8 @@
 # Exam System rebuild
 
-沿用 Java 21、Spring Boot 3.5.13、Maven 多模块、MyBatis-Plus 与 Spring Security。当前已实现第一批后端：账号认证、机构初始化、人员、层级、横向身份、权限配置、空间档位及管理员交接；空间资料、公开读取、启停、目录及引用分享也已实现。题库草稿、版本、空间检索、答案投影和附件已实现API；手工组卷、结构随机填充及空间加权也已实现；考试创建与发布、固定名单和个人考试条目已实现；考生作答、保存、交卷与超时处理已实现；自动评分、阅卷分派、人工评分、纠错与成绩开放已实现；自测尚未实现，不应当作完整考试产品。
+后端采用 Java 21、Spring Boot、Spring Security 和 MyBatis-Plus。支持独立业务服务和聚合服务两种运行方式。
 
-四个业务服务可以分别启动，通过网关沿用现有 HTTP API。模块职责、共享数据库边界及多进程验证命令见[服务拆分与启动](doc/development/服务拆分与启动.md)。
+[接口参数与示例](doc/api/README.md) · [OpenAPI JSON](doc/api/openapi.json) · [模块与代码包](doc/development/模块与代码包.md) · [设计讨论索引](doc/讨论方案索引.md) · [服务拆分与启动](doc/development/服务拆分与启动.md)
 
 ## 本地运行
 
@@ -46,11 +46,11 @@ java -jar es-manage/target/es-manage-0.0.1-SNAPSHOT.jar
 
 机构初始化的首位管理显式授予当前全部六项功能包，后续管理身份不自动全权。上下文能力LEVEL_MANAGE、EXAM_ORGANIZE按本层持有身份的本地配置判定；QUESTION_MAINTAIN、PAPER_ASSEMBLE、GRADE、SELF_LEARN可以逻辑继承。同路径覆盖，独立分支合并；明确授权不按授予来源回收。
 
-首批没有提供节点迁移／删除、人员解绑停用、身份继承修改、复杂日志检索接口。不能通过直接修改数据库绕过管理保护。
+层级移动及删除、人员状态及绑定、身份状态及继承、审计筛选和自测策略见 OpenAPI。
 
 ## 验证
 
-`./mvnw test`运行276项自动化测试，含认证、越权、事务回滚及两位管理员并发退出。测试不依赖外部MySQL或Redis。
+`./mvnw test`运行自动化测试，含认证、越权、事务回滚及两位管理员并发退出。测试不依赖外部MySQL或Redis。
 
 ```sh
 ./mvnw package

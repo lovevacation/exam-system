@@ -1,0 +1,298 @@
+"""Add business rules and examples to Spring MVC's exported OpenAPI document."""
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = 'com.lazy.examsystem.'
+COMPONENTS = '#/components/schemas/'
+MODULES = {
+    'organization': ('机构与权限', 'es-organization', '管理请求按本机构和所选层级鉴权。'),
+    'space': ('空间与引用', 'es-space', '空间档位为关闭、读取、维护和管理。目录只负责分类。'),
+    'public-space': ('公开空间', 'es-space', '匿名仅可读取启用且开放的空间及公开引用。'),
+    'question': ('题库与附件', 'es-questionbase', '题库读取校验实际空间引用。草稿写入、维护答案还需题库维护能力和对应空间档位。'),
+    'public-question': ('公开题库', 'es-questionbase', '匿名读取公开空间的题面、版本和题面附件。'),
+    'paper': ('组卷与快照', 'es-exam', '编辑需要组卷资格和试卷业务关系。写入校验修订号和来源，快照保存后不可变。'),
+    'exam': ('考试与发布', 'es-exam', '组织操作检查上下文的本层考试组织能力及负责人关系。个人入口校验冻结名单。'),
+    'attempt': ('正式作答', 'es-exam', '仅冻结名单中的本人可作答。服务端计算截止时间，校验修订和题位。'),
+    'grading': ('阅卷、成绩与归档', 'es-exam', '阅卷校验考试范围和任务分派。归档访问检查当前空间权限，个人成绩按开放档位返回。'),
+    'learning': ('个人刷题与自测', 'es-exam', '开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。'),
+}
+
+RULES = {
+    ('organization', 'account'): '仅平台管理。登录名唯一，密码至少 12 字符且 BCrypt 输入最多 72 字节。',
+    ('organization', 'org'): '仅平台管理。accountId 指向首任根管理账号。',
+    ('organization', 'organizations'): '按已认证账号查找当前绑定且有效的机构成员记录。',
+    ('organization', 'grant'): 'allowed=true 授予，false 显式关闭，null 移除配置并恢复继承。',
+    ('organization', 'access'): 'level 为 0 关闭、1 读取、2 维护、3 管理。null 恢复继承。',
+    ('organization', 'reclaim'): '验证原绑定账号。重新绑定后由根管理恢复人员资格。',
+    ('organization', 'learningPolicy'): '根管理操作。会话 1–86400 秒，成绩期限不短于会话且最多 31536000 秒，两者从开始时计。',
+    ('organization', 'memberState'): '根管理操作。变更后至少保留一名可登录的根管理者，自退还要求同组接任。',
+    ('organization', 'nodeState'): '管理操作限严格下级。移动校验目标范围、无环及身份父引用，删除保留节点标识。',
+    ('organization', 'roleState'): '删除前处理任命及子身份。变更继承或启停时以操作前权限检查增权。',
+    ('organization', 'category'): '分类为 STUDENT、STAFF、OTHER。同一成员可有多个归属分类。',
+    ('space', 'attach'): '目录须属于目标空间。需来源 MANAGE 及目标 MAINTAIN。同一目录不能重复挂载同一资源。',
+    ('space', 'update'): '修改需 MANAGE 和当前空间修订号。含个人考试资源的空间禁止公开。',
+    ('question', 'upload'): 'multipart/form-data，包含 revision、purpose 和 file。接受签名匹配的 PNG、JPEG、GIF、WebP、PDF。默认单文件上限 1 MiB。',
+    ('question', 'save'): 'content 须匹配题型。草稿内嵌附件须来自该草稿且用途一致。',
+    ('question', 'complete'): '生成不可变题目版本，提交时重查草稿、来源和目标权限。',
+    ('paper', 'layout'): '结构按章节和题组定义，计分采用非负两位小数。',
+    ('paper', 'fill'): '使用 fill-preview 的候选摘要检测候选变化。随机选择仍受题型、去重和当前空间权限约束。',
+    ('paper', 'snapshotSubmit'): '整卷提交覆盖全部题位，包含原题、版本及真实空间引用，保存完整不可变快照。',
+    ('exam', 'create'): 'contextId 固定考试组织层级，config.snapshotId 指向已保存快照。',
+    ('exam', 'publish'): '先调用 candidate-preview，使用返回的 digest 作为 expectedRosterDigest，并提交当前修订号。发布冻结名单。',
+    ('exam', 'preview'): '按机构上下文及本层或下级的人员坐标生成候选名单和摘要。',
+    ('attempt', 'save'): 'answers 以题位为键，值的字段由题型决定。null 可清除对应题位。',
+    ('attempt', 'submit'): '提交当前答卷修订及最终答案变更。完全相同的提交可重试。',
+    ('grading', 'archive'): '需负责人及目标私有空间管理资格。考试已结束、阅卷完成且无活动纠错才可归档。',
+    ('grading', 'assign'): '每项提交真实阅卷人、成绩及两类修订号。纠错通过 CORRECTION 分派。',
+    ('grading', 'policy'): '开放档位为 HIDDEN、SCORE、DETAILS。本人查分时按当前档位投影。',
+    ('grading', 'archivedBody'): '按实际资源类型返回正式成绩、作答映射或整卷题面。',
+    ('learning', 'start'): '一次 1–50 题，分别指定可读空间引用、不可变版本和分值。',
+    ('learning', 'practice'): '固定一道来源题的版本及分值，作答提交后可查看反馈。',
+    ('learning', 'submit'): '提交当前作答修订，客观题自动评分。源资格撤销后未判题标记 UNAVAILABLE。',
+    ('learning', 'self'): '自评限有效会话内的未评分主观题，得分不得超过题项满分。',
+    ('learning', 'feedback'): '限提交后、会话到期前访问。每次校验当前源空间和版本权限。',
+}
+
+SUMMARIES = {
+    'account': '创建平台账号', 'org': '初始化机构', 'organizations': '列出账号所属机构',
+    'nodeMembership': '变更节点归属', 'category': '更新归属类别', 'roleState': '调整身份状态或继承',
+    'memberState': '修改人员资格或解绑', 'nodeState': '移动或删除下级节点', 'grant': '配置功能权限',
+    'access': '配置身份的空间档位', 'assign': '执行分派或任命', 'audits': '分页查询权限审计',
+    'permissions': '查询当前成员可用权限', 'learningPolicy': '配置机构自测期限', 'upload': '上传题目附件',
+    'snapshotSubmit': '保存整卷快照', 'archive': '将正式考试归档至空间', 'publish': '发布考试并冻结名单',
+    'self': '记录主观题自评分', 'reclaim': '确认原账号绑定',
+}
+
+ID = '018f6c01-1242-7c6b-8cf4-7e98be182a01'
+SINGLE = {'type': 'SINGLE', 'title': '选择偶数', 'body': {'text': '请选择一个偶数',
+          'options': [{'id': 'a', 'text': '2'}, {'id': 'b', 'text': '3'}]},
+          'solution': {'optionId': 'a'}, 'analysis': '2 能被 2 整除'}
+LAYOUT = {'sections': [{'id': 'main', 'title': '客观题', 'groups': [
+    {'id': 'single', 'type': 'SINGLE', 'count': 1, 'maxScore': 2}]}]}
+CONFIG = {'title': '阶段测验', 'snapshotId': ID, 'startAt': '2030-06-01T01:00:00',
+          'endAt': '2030-06-01T02:00:00', 'durationMinutes': 30,
+          'selectors': [{'nodeId': ID, 'roleId': ID}]}
+PICK = {'spaceId': ID, 'refId': ID, 'versionId': ID, 'maxScore': 2}
+EXAMPLES = {
+    'QuestionContent': SINGLE, 'Structure': LAYOUT, 'Config': CONFIG, 'Pick': PICK,
+    'Start': {'items': [PICK]},
+    'SnapshotSubmit': {'revision': 2, 'snapshot': {'title': '阶段测验', 'structure': LAYOUT,
+        'items': [{'position': 'single:1', 'questionId': ID, 'versionId': ID, 'spaceId': ID,
+                   'refId': ID, 'content': SINGLE}]}},
+    'Assignments': {'assignments': [{'resultId': ID, 'resultRevision': 0, 'assignmentRevision': 0,
+                       'graderMemberId': ID, 'kind': 'GRADE', 'reason': '首次分派'}]},
+    'Self': {'revision': 1, 'scores': [{'position': '1', 'leaf': 'item', 'earnedScore': 1.5}]},
+    'Patch': {'revision': 0, 'answers': {'1': {'optionId': 'a'}}},
+    'Answers': {'revision': 0, 'answers': {'single:1': {'optionId': 'a'}}},
+    'MemberState': {'contextNodeId': ID, 'action': 'DISABLE', 'revision': 3},
+    'NodeState': {'contextNodeId': ID, 'deleted': True, 'revision': 3},
+}
+FIELD_EXAMPLES = {'login': 'demo-examinee', 'password': 'example-only-1234', 'revision': 0,
+                  'sessionSeconds': 1800, 'scoreSeconds': 86400, 'level': 1, 'locked': True,
+                  'assigned': True, 'allowed': True, 'mode': 'SCORE', 'contextNodeId': ID, 'expectedRosterDigest': 'a' * 64,
+                  'reason': '示例操作', 'position': 'single:1', 'pos': '1', 'file': ID}
+FIELD_RULES = {'revision': '当前业务对象修订号，过期修订按接口规则返回 409。',
+               'X-Policy-Revision': '可选机构策略修订号，来自机构概要 policyRevision。',
+               'Idempotency-Key': '客户端请求键，1–100 字符。同键重试应使用相同请求内容。',
+               'after': '字符串游标从上一页末项取得。整数游标按版本或快照序号继续。',
+               'offset': '跳过的条目数，从 0 开始。', 'limit': '每页条数，1–100。',
+               'org': '机构 ID。', 'contextNodeId': '所选操作层级 ID。',
+               'actorRole': '兼容参数。与 contextNodeId 二选一。',
+               'answer': '是否请求答案附件，服务端检查该入口的答案权限。',
+               'purpose': 'BODY 为题面附件，ANSWER 为答案附件。',
+               'position': '试卷题位键，例如 single:1。', 'pos': '自测题位键，例如 1。'}
+
+def ref(name):
+    return {'$ref': COMPONENTS + ROOT + name}
+
+def sample(schema, schemas, name='', depth=0):
+    if depth > 8:
+        return {}
+    if '$ref' in schema:
+        key = schema['$ref'].rsplit('/', 1)[-1]
+        short = key.rsplit('.', 1)[-1]
+        if short in EXAMPLES:
+            return EXAMPLES[short]
+        return sample(schemas[key], schemas, name, depth + 1)
+    if schema.get('enum'):
+        return schema['enum'][0]
+    if name in FIELD_EXAMPLES:
+        return FIELD_EXAMPLES[name]
+    kind = schema.get('type')
+    if kind == 'object':
+        props = schema.get('properties', {})
+        fields = schema.get('required', [])
+        return {k: sample(props[k], schemas, k, depth + 1) for k in fields if k in props}
+    if kind == 'array':
+        return [sample(schema['items'], schemas, depth=depth + 1)]
+    if kind in ('integer', 'number'):
+        return schema.get('minimum', 0)
+    if kind == 'boolean':
+        return False
+    return ID if name.endswith('Id') else '示例' * max(1, (schema.get('minLength', 1) + 1) // 2)
+
+def export(doc):
+    doc['openapi'] = '3.0.3'
+    doc['info'] = {'title': 'Exam System API', 'version': '0.0.1-SNAPSHOT',
+                   'description': 'Java 服务与 Caddy 网关共用的 HTTP API。所有路径已包含 /api。'}
+    doc['servers'] = [{'url': 'http://localhost:8080', 'description': '本地网关或聚合服务'}]
+    doc['tags'] = [{'name': label, 'description': rule} for label, _, rule in MODULES.values()]
+    doc['security'] = [{'basicAuth': []}]
+    components = doc['components']
+    components['securitySchemes'] = {'basicAuth': {'type': 'http', 'scheme': 'basic'}}
+    schemas = components['schemas']
+    components['responses'] = {
+        code: {'description': label, **({'content': {'application/json': {'schema': {
+            'type': 'object', 'required': ['message'], 'properties': {'message': {'type': 'string'}}},
+            'example': {'message': example}}}} if example else {})}
+        for code, label, example in [
+            ('400', '请求格式、参数或业务字段不合法', '请求字段不合法'),
+            ('401', '缺少有效 HTTP Basic 凭据', None),
+            ('403', '当前账号、身份或资源权限不足', '需要有效账号和机构成员身份'),
+            ('404', '对象不存在或当前入口不可见', '对象不存在或不可访问'),
+            ('409', '状态、修订或幂等请求冲突', '机构策略已变化'),
+            ('410', '会话结束或临时材料过期', '自测临时材料已到期'),
+            ('413', '上传、材料或存储超限', '附件超过上传大小限制'),
+            ('429', '创建速率或并行会话超限', '创建过于频繁'),
+        ]
+    }
+    required = {
+        'exam.ExamModel.Config': list(CONFIG), 'common.PeopleSelector.Coordinate': ['nodeId', 'roleId'],
+        'paper.PaperModel.Structure': ['sections'], 'exam.service.LearningService.Pick': list(PICK),
+        'question.QuestionContent': ['type', 'title', 'body'],
+    }
+    for name, fields in required.items():
+        schemas[ROOT + name]['required'] = fields
+    answer_key = ROOT + 'question.QuestionContent.Answers'
+    schemas[answer_key] = {'type': 'object', 'properties': {
+        'solution': ref('question.QuestionContent.Solution'), 'analysis': {'type': 'string'},
+        'children': {'type': 'object', 'additionalProperties': {'$ref': COMPONENTS + answer_key}}}}
+    constraints = {
+        ('exam.ExamModel.Config', 'durationMinutes'): {'minimum': 1, 'maximum': 10080},
+        ('exam.ExamModel.Config', 'title'): {'minLength': 1, 'maxLength': 200},
+        ('exam.web.LearningController.Start', 'items'): {'minItems': 1, 'maxItems': 50},
+        ('exam.web.GradingController.Open', 'mode'): {'enum': ['HIDDEN', 'SCORE', 'DETAILS']},
+        ('question.web.QuestionController.State', 'state'): {'enum': ['ACTIVE', 'RETIRED']},
+        ('organization.web.OrganizationController.LearningPolicy', 'sessionSeconds'): {'minimum': 1, 'maximum': 86400},
+        ('organization.web.OrganizationController.LearningPolicy', 'scoreSeconds'): {'minimum': 1, 'maximum': 31536000},
+    }
+    for (name, field), values in constraints.items():
+        schemas[ROOT + name]['properties'][field].update(values)
+    for name, schema in schemas.items():
+        for field, details in schema.get('properties', {}).items():
+            if field in FIELD_RULES and '$ref' not in details:
+                details.setdefault('description', FIELD_RULES[field])
+            if details.get('format') == 'date-time':
+                # LocalDateTime has an offset-free wire representation.
+                details.pop('format')
+                details['example'] = '2030-06-01T01:00:00'
+                details['description'] = 'ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。'
+        if name.endswith(('.GrantInput', '.SpaceGrant')):
+            field = 'allowed' if name.endswith('.GrantInput') else 'level'
+            schema['properties'][field]['nullable'] = True
+    for path, methods in doc['paths'].items():
+        for method, op in methods.items():
+            group = op['tags'][0].removesuffix('-controller')
+            label, module, rule = MODULES[group]
+            action = re.sub(r'_\d+$', '', op['operationId'])
+            op['operationId'] = group.replace('-', '_') + '_' + action + '_' + method + re.sub(r'[^a-zA-Z0-9]+', '_', path)
+            op['tags'] = [label]
+            op['x-module'] = module
+            op['summary'] = SUMMARIES.get(action, f'{method.upper()} {path}')
+            op['description'] = rule + RULES.get((group, action), '')
+            public = path.startswith('/api/public/')
+            if public:
+                op['security'] = []
+            params = op.get('parameters', [])
+            if group == 'question' and action == 'upload':
+                formats = op['requestBody']['content']
+                formats['multipart/form-data'] = formats.pop('application/json')
+                body = formats['multipart/form-data']['schema']
+                body['properties']['file']['description'] = '二进制 PNG、JPEG、GIF、WebP 或 PDF。'
+                for p in list(params):
+                    if p['name'] in ('purpose', 'revision'):
+                        name = p['name']
+                        body['properties'][name] = {**p['schema'], 'description': FIELD_RULES[name]}
+                        body['required'].append(name)
+                        body['properties'][name]['example'] = 0 if name == 'revision' else 'BODY'
+                        params.remove(p)
+                op['requestBody']['required'] = True
+            for p in params:
+                name, schema = p['name'], p['schema']
+                p.setdefault('description', FIELD_RULES.get(name, f'{name} 请求参数。'))
+                if name == 'limit':
+                    schema.update(minimum=1, maximum=100)
+                if name in ('offset', 'after') and schema.get('type') == 'integer':
+                    schema['minimum'] = 0
+                    if name == 'offset' and group in ('space', 'public-space'):
+                        schema['maximum'] = 100000
+                if name == 'after' and schema.get('type') == 'string':
+                    schema['maxLength'] = 36
+                if name == 'Idempotency-Key':
+                    schema.update(minLength=1, maxLength=100)
+                p['example'] = schema.get('default', sample(schema, schemas, name))
+                if name == 'spaceIds':
+                    p['example'] = [ID]
+                if p['in'] == 'path' and schema.get('type') == 'string' and not schema.get('enum'):
+                    p['example'] = FIELD_EXAMPLES.get(name, ID)
+            for media, content in op.get('requestBody', {}).get('content', {}).items():
+                if media != 'application/json':
+                    continue
+                example = dict(sample(content['schema'], schemas))
+                props = schemas[content['schema']['$ref'].rsplit('/', 1)[-1]]['properties']
+                if 'contextNodeId' in props:
+                    example['contextNodeId'] = ID
+                    op['description'] += ' contextNodeId 与兼容用的 actorRole 二选一。' if 'actorRole' in props else ''
+                for field in ('level', 'allowed', 'reason'):
+                    if field in props:
+                        example.setdefault(field, FIELD_EXAMPLES[field])
+                if group == 'question' and action == 'state':
+                    example['state'] = 'RETIRED'
+                if group == 'grading' and action in ('save', 'complete'):
+                    example.update(assignmentRevision=1, resultRevision=0,
+                                   scores=[{'position': 'text:1', 'leafKey': 'item', 'earnedScore': 1.5}])
+                content['example'] = example
+            responses = op['responses']
+            for response in responses.values():
+                formats = response.get('content', {})
+                data = formats.pop('*/*', None)
+                if data:
+                    schema = data['schema']
+                    if schema.get('format') == 'byte' and '/attachments/' in path:
+                        for mime in ('image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf'):
+                            formats[mime] = {'schema': {'type': 'string', 'format': 'binary'}}
+                    else:
+                        if group == 'learning' and action in ('source', 'feedback'):
+                            schema = ref('question.service.QuestionService.VersionView' if action == 'source' else 'question.QuestionContent.Answers')
+                        if action == 'archivedBody':
+                            schema = {'oneOf': [ref('exam.GradingModel.View'), ref('paper.PaperSnapshotModel.View'),
+                                               {'type': 'object', 'additionalProperties': ref('exam.AttemptModel.Answer')}]}
+                        formats['application/json'] = {'schema': schema}
+            success = responses.get('200', {}).get('content', {}).get('application/json')
+            if success is not None:
+                if group == 'organization' and action == 'account':
+                    success['example'] = {'id': ID}
+                elif group == 'organization' and action == 'organizations':
+                    success['example'] = [{'id': ID, 'name': '示例机构', 'rootNodeId': ID, 'policyRevision': 3}]
+                elif group == 'grading' and action == 'policy':
+                    success['example'] = {'mode': 'SCORE', 'revision': 1}
+                elif group == 'learning' and action == 'feedback':
+                    success['example'] = {'solution': {'optionId': 'a'}, 'analysis': '2 能被 2 整除'}
+            codes = ['400', '404'] + ([] if public else ['401', '403'])
+            if method != 'get':
+                codes.append('409')
+            if group == 'learning':
+                codes.extend(['410', '413', '429'])
+            if action == 'upload':
+                codes.append('413')
+            for code in codes:
+                responses.setdefault(code, {'$ref': '#/components/responses/' + code})
+    return doc
+
+if __name__ == '__main__':
+    source, destination = map(Path, sys.argv[1:])
+    data = export(json.loads(source.read_text()))
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True) + '\n')
