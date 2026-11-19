@@ -18,6 +18,7 @@ public class SpaceAccess {
     this.spaces = spaces;
   }
 
+  /** 一次读取成员权限图，供同一列表的多个空间重复计算档位。 */
   public java.util.function.ToIntFunction<String> configuredLevels(String org, String actor) {
     var member = organization.activeMember(org, actor);
     if (member.isEmpty()) return ignored -> 0;
@@ -43,6 +44,7 @@ public class SpaceAccess {
     require(s != null && s.status() != Status.DELETED, 404, "空间不存在或不可访问");
     int configured = configuredLevel(org, actor, space);
     int effective = effectiveLevel(s, configured);
+    // 停用空间只允许管理档位走恢复入口，实际资源访问仍使用普通读取规则。
     boolean allowed = effective >= level || (recovery && level == 3 && configured == 3);
     require(allowed, 404, "空间不存在或不可访问");
     return s;

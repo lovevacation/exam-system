@@ -33,6 +33,7 @@ public final class QuestionValidator {
     return ids(values.stream().map(Option::id).toList());
   }
 
+  /** 完整性规则在发布版本或保存快照时启用，草稿允许部分内容暂缺。 */
   public static void validate(QuestionContent q, boolean complete) {
     validate(q, complete, 0);
   }

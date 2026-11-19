@@ -27,6 +27,7 @@ public interface AttemptMapper {
           + " org_id=#{org} AND id=#{id} AND revision=#{revision} AND state='IN_PROGRESS'")
   int save(String org, String id, long revision, String answers);
 
+  // 手动交卷和自动收卷共用状态及修订号条件，已经封存的答卷无法再次写入。
   @Update(
       "UPDATE exam_attempt SET"
           + " answers_json=#{answers},state=#{state},submitted_at=#{submittedAt},submitted_from_revision=#{revision},submission_hash=#{hash},revision=revision+1,updated_at=CURRENT_TIMESTAMP"

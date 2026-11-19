@@ -21,21 +21,25 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/** 账号会话由 Redis 持有，账号版本由数据库维护。 */
 @Service
 @ConditionalOnExpression(
     "'${exam.auth.mode:basic}' == 'session' or '${exam.auth.mode:basic}' == 'gateway'")
 public class AccountSessions {
   private static final Duration STATUS_TTL = Duration.ofSeconds(10);
+  // 计数与首次设置有效期由同一脚本执行，避免中途失败留下永久限流键。
   private static final DefaultRedisScript<Long> COUNT =
       new DefaultRedisScript<>(
           "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end;"
               + " return n",
           Long.class);
+  // 切换机构时比较完整旧会话。并发退出或切换后，旧请求无法覆盖新状态或复活会话。
   private static final DefaultRedisScript<Long> REPLACE =
       new DefaultRedisScript<>(
           "if redis.call('GET',KEYS[1])~=ARGV[1] then return 0 end;"
               + " redis.call('SET',KEYS[1],ARGV[2],'KEEPTTL'); return 1",
           Long.class);
+  // 慢查询回填时保留已经写入的更高版本，避免覆盖较新的账号状态。
   private static final DefaultRedisScript<Long> CACHE_STATUS =
       new DefaultRedisScript<>(
           "local x=redis.call('GET',KEYS[1]); if x and cjson.decode(x).version>tonumber(ARGV[3])"
@@ -147,12 +151,14 @@ public class AccountSessions {
                     COUNT, List.of(prefix + "rate:name:" + hash(login.toLowerCase(Locale.ROOT)))));
     require(name <= 12 && address <= ipLimit, 429, "登录尝试过多，请稍后再试");
     var a = accounts.credentials(login);
+    // 未知账号也执行同成本的 BCrypt 校验，减少耗时差异暴露账号是否存在。
     boolean correct = passwords.matches(password, a == null ? dummy : a.passwordHash());
     if (a == null || !a.active() || !correct) throw unauthorized();
     byte[] bytes = new byte[32];
     random.nextBytes(bytes);
     String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     var end = Instant.now().plus(lifetime);
+    // 会话必须绑定实际校验过的密码版本。并发改密后，该旧版本不能代表新密码。
     var session = new Session(a.id(), a.authVersion(), end, null, null);
     require(
         Boolean.TRUE.equals(
@@ -170,6 +176,7 @@ public class AccountSessions {
   Verified verify(String authorization) {
     String key = tokenKey(authorization);
     String raw = io(() -> redis.opsForValue().get(key));
+    // 缺少 Redis 会话表示登录凭据已失效，直接结束认证。
     if (raw == null) throw unauthorized();
     Session s = decode(raw, Session.class);
     if (!Instant.now().isBefore(s.expiresAt())) throw unauthorized();
@@ -179,6 +186,7 @@ public class AccountSessions {
     if (state == null
         || state.expiresAtMs() <= System.currentTimeMillis()
         || state.version() < s.authVersion()) {
+      // 回源查询耗时占用缓存期限，防止慢读回填旧值后重新获得完整有效期。
       long end = System.currentTimeMillis() + STATUS_TTL.toMillis();
       var account = accounts.status(s.accountId());
       if (account == null) throw unauthorized();
@@ -239,6 +247,7 @@ public class AccountSessions {
     mutate(s, () -> accounts.changePassword(s.accountId(), s.authVersion(), hash), authorization);
   }
 
+  /** 版本更新和失效任务同事务提交，提交后清理账号缓存。 */
   private void mutate(Session s, Supplier<Integer> update, String authorization) {
     String key = prefix + "account:" + s.accountId();
     io(() -> redis.delete(key));

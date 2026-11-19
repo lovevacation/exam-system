@@ -87,6 +87,7 @@ public class PaperSnapshotStore {
     return row;
   }
 
+  /** 仅读取可用于卷面缓存的题面及计分元数据。调用方负责鉴权和阶段校验。 */
   public View publicView(String org, String snapshot) {
     var row = db.publicSnapshot(org, snapshot);
     require(row != null, 404, "快照不存在或不可访问");

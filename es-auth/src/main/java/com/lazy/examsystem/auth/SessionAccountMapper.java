@@ -29,6 +29,7 @@ public interface SessionAccountMapper {
 
   record Invalidation(String id, String accountId) {}
 
+  // 与账号版本变更同事务入队，Redis 删除失败后可以重试。
   @Insert("INSERT INTO auth_invalidation(id,account_id) VALUES(#{id},#{accountId})")
   void enqueue(String id, String accountId);
 

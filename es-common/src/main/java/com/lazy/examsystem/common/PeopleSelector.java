@@ -30,6 +30,7 @@ public final class PeopleSelector {
     return List.copyOf(sorted.values());
   }
 
+  /** 合并所有选中身份的有效成员，并记录每位成员命中的来源坐标。 */
   public static List<Person> resolve(
       PermissionGraph graph,
       String context,

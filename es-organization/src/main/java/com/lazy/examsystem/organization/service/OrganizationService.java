@@ -96,6 +96,7 @@ public class OrganizationService {
     db.bump(org);
   }
 
+  /** 操作层级用于查找一个独立满足授权条件的管理身份，兼容调用可以直接指定已有身份。 */
   public record ManagementContext(String contextNodeId, String actorRole) {
     public ManagementContext {
       require((contextNodeId == null) != (actorRole == null), 400, "请选择一个操作层级或原管理身份");
@@ -290,6 +291,7 @@ public class OrganizationService {
         .allMatch(a -> g.level(target, a.spaceId()) <= g.level(manager.id(), a.spaceId()));
   }
 
+  /** 任职或归属变化可能触发身份继承，比较变更前后以校验间接增权。 */
   private void validatePersonChange(
       String org,
       List<Role> managers,
@@ -604,6 +606,7 @@ public class OrganizationService {
         .toList();
   }
 
+  /** 自退导致本层管理资格消失时，必须已有同节点接任者。 */
   private void preserveSelfContexts(String org, String member, PermissionGraph before) {
     var after = graph(org);
     for (Role r : before.held(member))

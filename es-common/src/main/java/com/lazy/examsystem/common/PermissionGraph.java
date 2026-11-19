@@ -75,6 +75,7 @@ public final class PermissionGraph {
     return false;
   }
 
+  /** 沿当前身份向上查找最接近的空间授权。显式档位 0 会停止继承。 */
   public int level(String role, String space) {
     for (Role r : chain(role)) {
       Optional<Access> a =
@@ -98,6 +99,7 @@ public final class PermissionGraph {
             .anyMatch(a -> a.memberId().equals(member) && inside(role(a.roleId()).nodeId(), node));
   }
 
+  /** 直接任职或同时满足本层人员范围与父身份归属时，成员才被划入该身份。 */
   private boolean classified(
       String member, Role r, Map<String, Boolean> memo, Set<String> visiting) {
     if (memo.containsKey(r.id())) return memo.get(r.id());
@@ -132,6 +134,7 @@ public final class PermissionGraph {
         });
   }
 
+  /** 继承链保留最具体的有效身份，独立链分别结算后再合并。 */
   public List<Role> branches(String member) {
     List<Role> held = held(member);
     return held.stream()
@@ -169,6 +172,7 @@ public final class PermissionGraph {
     return allowed(member, node, capability);
   }
 
+  /** 管理资格从所选节点查找，目标可位于该节点或其下级。 */
   public List<Role> managersAt(String member, String contextNodeId, String targetNode) {
     require(nodes.containsKey(contextNodeId), 404, "操作层级不存在");
     require(inside(targetNode, contextNodeId), 403, "目标超出操作层级");

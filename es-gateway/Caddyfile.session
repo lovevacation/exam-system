@@ -9,6 +9,7 @@
 		header_up X-Exam-Audience {args[0]}
 		copy_headers X-Exam-Identity
 	}
+	# 外部 Bearer 在认证入口核验，业务上游只接收内部凭据。
 	request_header -Authorization
 	reverse_proxy {args[1]}
 }
@@ -33,6 +34,7 @@
 	@auth path /api/auth/*
 
 	route {
+		# 丢弃客户端提供的内部身份信息，再由认证入口生成可信凭据。
 		request_header -X-Exam-Identity
 		request_header -X-Exam-Audience
 		request_header -X-Exam-Client

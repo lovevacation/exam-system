@@ -148,6 +148,7 @@ public class LearningService {
     return create(org, actor, List.of(pick), "PRACTICE");
   }
 
+  /** 冻结源题版本与分值，完整作答保留在有界的临时会话中。 */
   private Session create(String org, String actor, List<Pick> picks, String mode) {
     require(orgs.lock(org) != null, 404, "机构不存在");
     var member = access.requireCapability(org, actor, null, Capability.SELF_LEARN);
@@ -306,6 +307,7 @@ public class LearningService {
     return view(r);
   }
 
+  /** 按作答修订幂等提交，重新核验来源并持久化基础成绩。 */
   public View submit(String org, String actor, String id, long revision) {
     var r = own(org, actor, id);
     if (r.submittedRevision() != null) {
@@ -379,6 +381,7 @@ public class LearningService {
     return view(db.own(org, r.ownerId(), id));
   }
 
+  // 反馈须在有效会话内访问，且当前成员仍可读取原题来源。
   public Object feedback(String org, String actor, String id, String position) {
     var r = own(org, actor, id);
     live(r);

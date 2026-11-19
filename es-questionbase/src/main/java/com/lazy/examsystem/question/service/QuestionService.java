@@ -197,6 +197,7 @@ public class QuestionService {
     access.requireLevel(org, publicOnly ? null : actor, space, 1, false);
   }
 
+  /** 题库维护资格、当前草稿操作者与目标空间的权限分别核验。 */
   private Draft authorizeDraft(String org, String actor, String draft, boolean owned) {
     maintainer(org, actor);
     Draft d = db.draft(org, draft);
@@ -437,6 +438,7 @@ public class QuestionService {
     return view(db.draft(org, draft));
   }
 
+  /** 完成草稿后生成新版本，既有版本仍可作为组卷来源。 */
   public Completed complete(String org, String actor, String draft, long revision) {
     lock(org);
     Draft d = authorizeDraft(org, actor, draft, true);
@@ -703,6 +705,7 @@ public class QuestionService {
       }
   }
 
+  /** 释放草稿附件引用。版本或快照仍持有时，附件字节继续保留。 */
   private void release(String org, String draft) {
     List<Link> links = db.draftLinks(org, draft);
     db.releaseDraft(org, draft);

@@ -82,6 +82,7 @@ public class SecurityConfig {
                   .anyRequest()
                   .authenticated();
             });
+  // 每个部署模式只启用对应的认证入口，避免业务端口把外部 Bearer 当成网关凭据。
     if (basic) http.httpBasic(withDefaults());
     else
       http.exceptionHandling(

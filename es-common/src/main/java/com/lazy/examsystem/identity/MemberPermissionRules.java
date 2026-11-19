@@ -8,6 +8,7 @@ import java.util.*;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+/** 按机构修订读取只读权限图，人员任职和归属在本次请求中查询。 */
 @Component
 public class MemberPermissionRules {
   public record Topology(List<Node> nodes) {}
@@ -23,6 +24,7 @@ public class MemberPermissionRules {
   }
 
   PermissionGraph read(String org, String member) {
+    // 写事务可能包含尚未提交的授权变化，应走实时权限图并保留原有事务保护。
     if (!cache.enabled() || !TransactionSynchronizationManager.isCurrentTransactionReadOnly())
       return null;
     Long revision = db.policyRevision(org);
@@ -40,6 +42,7 @@ public class MemberPermissionRules {
     var memberships = db.memberMemberships(org, member);
     Map<String, Node> nodes = new HashMap<>();
     topology.nodes().forEach(n -> nodes.put(n.id(), n));
+    // 归属和任职节点的祖先形成该成员的人员范围，只需加载这些层级的规则。
     Set<String> relevant = new LinkedHashSet<>();
     List<String> origins = new ArrayList<>();
     appointments.forEach(a -> origins.add(a.nodeId()));
@@ -64,6 +67,7 @@ public class MemberPermissionRules {
       grants.addAll(part.grants());
       accesses.addAll(part.accesses());
     }
+    // 规则和人员数据可能由多次读取组成。发现版本变化时放弃组合结果。
     if (!revision.equals(db.policyRevision(org))) return null;
     var ids = new HashSet<>(roles.stream().map(Role::id).toList());
     if (assignments.stream().anyMatch(a -> !ids.contains(a.roleId()))

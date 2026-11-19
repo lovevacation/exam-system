@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
 
+/** 网关内部身份凭据的签发和验签。业务服务只需验签公钥。 */
 @Component
 @ConditionalOnExpression(
     "'${exam.auth.mode:basic}' == 'gateway' or '${exam.auth.mode:basic}' == 'upstream'")
@@ -67,6 +68,7 @@ public class GatewayIdentity {
         400,
         "无效的网关认证请求");
     var s = verified.session();
+    // 内部凭据同时受会话与账号状态期限约束，并限制在本次路由和请求使用。
     long end =
         Math.min(
             Instant.now().plusSeconds(30).toEpochMilli(),

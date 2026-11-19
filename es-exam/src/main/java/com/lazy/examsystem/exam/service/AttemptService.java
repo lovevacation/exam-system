@@ -98,6 +98,7 @@ public class AttemptService {
 
   private record Gate(ExamModel.Row exam, ExamModel.Candidate candidate) {}
 
+  /** 以发布时冻结的考生和快照关系限定本人作答入口。 */
   private Gate own(String org, String actor, String exam) {
     var member = organization.member(org, actor);
     var e = exams.exam(org, exam);
@@ -114,6 +115,7 @@ public class AttemptService {
     return new Gate(e, c);
   }
 
+  /** 在业务入口和后台任务中复用截止结算逻辑，按已保存答案自动收卷。 */
   private Row settle(ExamModel.Row e, ExamModel.Candidate c, LocalDateTime t) {
     Row a = db.attempt(e.orgId(), c.id());
     if (e.state().equals("CANCELLED")) {
@@ -275,6 +277,7 @@ public class AttemptService {
     require(a.state().equals("IN_PROGRESS") && a.revision() == revision, 409, "答卷状态或修订已变化");
     var merged = merge(gate, a, patch);
     String prepared = bounded(merged);
+    // 合并与校验耗时计入作答窗口。提交写入前再次确认截止状态。
     LocalDateTime decisionTime = now();
     a = settle(gate.exam(), gate.candidate(), decisionTime);
     if (!a.state().equals("IN_PROGRESS")) return outcome(false, "DEADLINE_PASSED", a);

@@ -217,6 +217,7 @@ public class SpaceService {
     return db.refs(org, space, limit, offset);
   }
 
+  /** 共享时添加指向同一资源的新引用，分别校验来源管理权和目标维护权。 */
   public Ref attach(String org, String actor, String space, String sourceRef, String directory) {
     lock(org);
     organization.member(org, actor);

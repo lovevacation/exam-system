@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.ZoneOffset;
 import org.springframework.stereotype.Component;
 
+/** 按考试缓存冻结卷面的题面投影，服务端每次先核验资源可用性。 */
 @Component
 public class ExamSnapshotReads {
   private final SpaceMapper spaces;
@@ -39,6 +40,7 @@ public class ExamSnapshotReads {
         404,
         "本场试卷不可用");
     var now = clock.instant();
+    // 考后保留短窗口供自动结算复用。作答截止仍由考试服务单独校验。
     var close = exam.endAt().toInstant(ZoneOffset.UTC).plus(Duration.ofMinutes(5));
     var ttl = Duration.between(now, close);
     if (ttl.compareTo(Duration.ofMinutes(5)) > 0) ttl = Duration.ofMinutes(5);

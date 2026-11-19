@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+/** 补齐无人请求时的自动收卷与缺考记录，截止判断也会在业务入口执行。 */
 @Component
 @ConditionalOnProperty(
     name = "exam.attempts.sweep-enabled",

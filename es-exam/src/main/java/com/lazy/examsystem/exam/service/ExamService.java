@@ -280,6 +280,7 @@ public class ExamService {
     return view(db.exam(org, exam));
   }
 
+  /** 预览摘要绑定考试修订、选择器和名单内容，供发布时重算并确认。 */
   private Preview resolve(Row e) {
     var eligible =
         orgs.members(e.orgId()).stream()
@@ -316,6 +317,7 @@ public class ExamService {
     require(roster.digest().equals(expectedDigest), 409, "候选名单已变化，请重新预览");
     require(roster.count() > 0, 422, "考试名单不能为空");
     selectableSnapshot(org, e.ownerMemberId(), e.snapshotId(), true);
+    // 快照绑定、人员名单和发布状态一起提交，考生始终读取冻结后的同一份关系。
     db.bind(org, exam, e.snapshotId());
     for (Person p : roster.candidates())
       db.candidateInsert(

@@ -125,6 +125,7 @@ public class ResultStore {
         r.corrected());
   }
 
+  /** 按冻结考生幂等建立成绩，题面可复用缓存，评分标准从独立投影读取。 */
   public void ensure(ExamModel.Row e, ExamModel.Candidate candidate) {
     if (e.state().equals("CANCELLED")) {
       cancelExam(e.orgId(), e.id());

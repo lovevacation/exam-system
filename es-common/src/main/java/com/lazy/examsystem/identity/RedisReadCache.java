@@ -13,6 +13,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
+/** 读缓存只保存有界且可回源的数据。Redis 不可用时回退到调用方的数据源。 */
 @Component
 public class RedisReadCache {
   private static final Logger log = LoggerFactory.getLogger(RedisReadCache.class);
@@ -66,6 +67,7 @@ public class RedisReadCache {
       return loader.get();
     }
     T value = loader.get();
+    // 版本化调用方可拒绝回填，确保新数据不会写进旧版本的键。
     if (!canStore.getAsBoolean()) return value;
     try {
       byte[] bytes = json.writeValueAsBytes(value);

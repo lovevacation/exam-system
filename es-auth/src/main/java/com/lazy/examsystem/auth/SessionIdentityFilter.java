@@ -17,6 +17,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.UriUtils;
 
+/** 把已认证账号写入 Spring Security，并复核机构路径与成员绑定。 */
 final class SessionIdentityFilter extends OncePerRequestFilter {
   private static final Pattern ORGANIZATION = Pattern.compile("^/api/organizations/([^/]+)(?:/|$)");
   private final AccountSessions sessions;
@@ -65,6 +66,7 @@ final class SessionIdentityFilter extends OncePerRequestFilter {
         if (context.find()) {
           if (!context.group(1).equals(org) || member == null)
             throw new DomainException(403, "请先选择对应机构");
+          // 同一账号解绑后可能在该机构绑定新成员。旧会话对应的 memberId 必须仍然匹配。
           var current = orgs.activeMember(org, actor);
           if (current == null || !member.equals(current.id()))
             throw new DomainException(403, "机构成员绑定已变化");

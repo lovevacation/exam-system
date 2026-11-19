@@ -37,6 +37,7 @@ public final class AutoScorer {
       List<Item> out) {
     BigDecimal max = item.source().gradingPoints().get(key);
     require(max != null, 409, "快照评分键缺失");
+    // 空得分表示待人工阅卷，缺考与已经判错的题项会得到明确的零分。
     BigDecimal earned =
         absent
             ? BigDecimal.ZERO.setScale(2)

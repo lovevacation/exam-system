@@ -107,6 +107,7 @@ public class GradingService {
     return e;
   }
 
+  /** 在同一机构事务内交接成绩和答卷，保留原记录 ID 及其阅卷关联。 */
   public ExamMapper.Archive archive(
       String org, String actor, String exam, long revision, String space) {
     lock(org);
@@ -136,6 +137,7 @@ public class GradingService {
     String snapshot = e.snapshotId();
     snapshots.validate(snapshots.get(org, exams.snapshotPaper(org, snapshot), snapshot));
     if (resources.resourceRef(org, space, snapshot) == null) addRef(org, space, snapshot);
+    // 共享快照仍被其他运行期考试持有时，等最后一场交接再切换阶段。
     if (exams.remainingBindings(org, snapshot) == 0)
       require(resources.handoff(org, snapshot) == 1, 409, "快照交接失败");
     orgs.audit(id(), org, actor, "ARCHIVE_EXAM", exam, "space=" + space);
@@ -356,6 +358,7 @@ public class GradingService {
 
   private record Gate(Member member, ExamModel.Row exam, Task task, Row result) {}
 
+  /** 同时核对实际阅卷人、当前资格和任务修订，防止改派后的旧任务继续写入。 */
   private Gate gate(String org, String actor, String task, boolean active) {
     Member m = member(org, actor);
     Task t = db.task(org, task);
@@ -732,6 +735,7 @@ public class GradingService {
             store.items(r),
             r.revision(),
             r.corrected());
+    // 基础成绩与卷面、作答详情独立保留。归档详情不可用时仍可返回成绩。
     if (policy.mode().equals("SCORE")) return new Personal(projection, "SCORE", null, null);
     if (exams.archive(org, exam) != null) {
       var source = resources.resource(org, r.snapshotId());

@@ -82,6 +82,7 @@ public record QuestionContent(
     return v == null ? List.of() : v;
   }
 
+  /** 递归生成题面投影，组合题子题也只返回公开部分。 */
   public PublicContent publicContent() {
     Body b = body;
     return new PublicContent(

@@ -645,6 +645,7 @@ public class PaperService {
     return plan(org, actor, p, mode, seed == null ? seeds.nextLong() : seed).preview();
   }
 
+  /** 重算预览候选池，所有待填题位均可匹配后才写入抽题结果。 */
   public View fill(
       String org,
       String actor,
@@ -771,6 +772,7 @@ public class PaperService {
     return saveSnapshot(org, actor, p, p.title(), structure(p), selections(p), null, "FRAMEWORK");
   }
 
+  /** 同一修订的相同整卷提交可重试，已保存快照内容由请求摘要确认。 */
   public PaperSnapshotModel.View submitSnapshot(
       String org,
       String actor,

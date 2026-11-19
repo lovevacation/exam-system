@@ -138,6 +138,7 @@ public final class PaperRules {
         && new HashSet<>(list(tags)).containsAll(list(g.tags()));
   }
 
+  /** 将一题的分值按计分叶项分配，默认把无法均分的余数逐项补足。 */
   public static Map<String, BigDecimal> grading(Group group, PublicContent content) {
     require(group.type() == content.type(), 400, "题型与题组不符");
     List<String> leaves = leaves(content, "");

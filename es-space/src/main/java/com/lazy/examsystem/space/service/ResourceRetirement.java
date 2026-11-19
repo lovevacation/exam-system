@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.*;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/** 分批清理失去全部保留关系的资源正文，保留资源标识用于追溯。 */
 @Configuration
 @EnableScheduling
 public class ResourceRetirement {
@@ -38,8 +39,10 @@ public class ResourceRetirement {
             var org = candidate.orgId();
             var id = candidate.resourceId();
             orgs.lock(org);
+            // 候选查询在事务外运行，取得机构锁后重查引用、持有和资源状态。
             var current = db.eligible(org, id);
             if (current == null) return;
+            // 首次发现无保留关系时开始计时，宽限期满后再清理。
             if (current.observedAt() == null) {
               db.mark(org, id, now);
               return;

@@ -8,6 +8,7 @@ import org.apache.ibatis.annotations.*;
 public interface RetirementMapper {
   record Candidate(String orgId, String resourceId, String type, LocalDateTime observedAt) {}
 
+  // 正式成绩永久保留。题目、快照和答卷在失去全部引用与业务持有之后才有资格清理。
   String ELIGIBLE =
       """
 FROM resource r LEFT JOIN resource_retirement t ON r.id=t.resource_id AND r.org_id=t.org_id
