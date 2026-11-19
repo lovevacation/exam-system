@@ -11,7 +11,7 @@ import "./styles.css";
 function App() {
   const [token, setToken] = useState("");
   const [org, setOrg] = useState(null);
-  const [page, setPage] = useState("bank");
+  const [page, setPage] = useState(import.meta.env.VITE_EXAM_ENTRY === "login" ? "access" : "bank");
   const [exam, setExam] = useState(null);
   const call = useCallback(
     (path, options) => request(path, token, options),

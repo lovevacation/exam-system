@@ -22,9 +22,24 @@ java -jar es-manage/target/es-manage-0.0.1-SNAPSHOT.jar
 
 默认端口8080，数据存入当前工作目录的`data/exam` H2文件，Flyway自动建新表。默认没有测试账号、固定密码或开放接口。初始化参数只在账号不存在时创建平台管理员，重复启动不重置密码。普通账号由平台管理员创建。
 
-可配置`PORT`、`EXAM_DB_URL`、`EXAM_DB_USER`、`EXAM_DB_PASSWORD`。MySQL驱动和Flyway支持已保留，但当前集成测试使用H2；MySQL须另做兼容验证。请为重建版本使用新数据库；没有执行旧数据库清空或旧数据自动迁移。
+可配置`PORT`、`EXAM_DB_URL`、`EXAM_DB_USER`、`EXAM_DB_PASSWORD`。应用集成测试默认使用 H2，MySQL 8.4 已验证空库迁移和建表快照导入。请为重建版本使用新数据库；没有执行旧数据库清空或旧数据自动迁移。
 
 默认本地模式使用 HTTP Basic。产品登录已支持账号密码与可撤销 Redis 会话，对外通过 HTTPS。 [启用 Redis 会话登录](doc/development/服务拆分与启动.md#启用-redis-会话登录)
+
+### 环境文件与建表
+
+聚合后端提供 [.env.example](.env.example)。从仓库根目录复制并按需填写，启动 shell 会导入变量：
+
+```sh
+cp .env.example .env
+# 首次启动空库时，在 .env 中填写平台初始化账号与密码。
+set -a
+. ./.env
+set +a
+java -jar es-manage/target/es-manage-0.0.1-SNAPSHOT.jar
+```
+
+模板选用会话模式，需要可连接的 Redis。仅测试 HTTP Basic API 时设置 `EXAM_AUTH_MODE=basic`。前端的 `es-web/.env.local` 独立配置，参见 [前端运行说明](es-web/README.md)。正常启动由 Flyway 自动建表。SQL 源文件和 MySQL 建表快照见 [数据库建表与迁移](doc/data-design/数据库建表与迁移.md)。
 
 ## 操作入口
 
