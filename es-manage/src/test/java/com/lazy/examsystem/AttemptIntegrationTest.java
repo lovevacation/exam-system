@@ -250,6 +250,34 @@ class AttemptIntegrationTest {
   }
 
   @Test
+  @org.junit.jupiter.api.condition.EnabledIfSystemProperty(
+      named = "exam.test.redis",
+      matches = "true")
+  void redisExamCacheKeepsOnlyQuestionProjectionAndRespectsClose() {
+    String key = "exam:read:v1:exam:" + org + ":" + exam + ":" + snapshot;
+    var redis = redisTemplate.opsForValue();
+    assertNull(redis.get(key));
+    open();
+    var cached = redis.get(key);
+    assertNotNull(cached);
+    assertTrue(cached.contains("固定题干"));
+    assertFalse(cached.contains("NEVER-LEAK-REFERENCE"));
+    assertFalse(cached.contains(answerFile));
+    assertEquals(snapshot, attempts.paper(org, studentAccount, exam).snapshotId());
+    redisTemplate.delete(key);
+    time.set(end.plusSeconds(60));
+    attempts.reconcileMember(org, exam, student);
+    assertNotNull(redis.get(key));
+    error(409, () -> attempts.paper(org, studentAccount, exam));
+    redisTemplate.delete(key);
+    time.set(end.plusSeconds(301));
+    attempts.reconcileMember(org, exam, student);
+    assertNull(redis.get(key));
+  }
+
+  @Autowired org.springframework.data.redis.core.StringRedisTemplate redisTemplate;
+
+  @Test
   void beforeStartCannotReadPaperOrStartAndDoesNotAllocateAttempt() {
     error(409, () -> attempts.start(org, studentAccount, exam));
     error(409, () -> attempts.paper(org, studentAccount, exam));

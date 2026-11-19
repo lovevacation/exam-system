@@ -5,6 +5,12 @@ spring:
     url: ${EXAM_DB_URL:jdbc:h2:file:./data/exam;DB_CLOSE_ON_EXIT=FALSE}
     username: ${EXAM_DB_USER:sa}
     password: ${EXAM_DB_PASSWORD:}
+  data:
+    redis:
+      connect-timeout: 200ms
+      timeout: 200ms
+      repositories:
+        enabled: false
   servlet:
     multipart:
       max-file-size: 1MB

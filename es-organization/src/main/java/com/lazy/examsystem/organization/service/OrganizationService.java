@@ -649,9 +649,10 @@ public class OrganizationService {
         db.memberships(org));
   }
 
+  @Transactional(readOnly = true)
   public Map<String, Object> permissions(String org, String actor, String node, String space) {
     var m = member(org, actor);
-    var g = graph(org);
+    var g = organization.graph(org, m.id());
     require(g.nodes.containsKey(node), 404, "节点不存在");
     Map<String, Object> out = new LinkedHashMap<>();
     for (Capability c : Capability.values()) out.put(c.name(), g.allowsOperation(m.id(), node, c));

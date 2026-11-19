@@ -30,6 +30,7 @@ public class AttemptService {
   private final AttemptMapper db;
   private final SpaceMapper resources;
   private final PaperSnapshotStore snapshots;
+  private final ExamSnapshotReads snapshotReads;
   private final ObjectMapper json;
   private final Clock clock;
   private final ResultStore results;
@@ -44,6 +45,7 @@ public class AttemptService {
       AttemptMapper db,
       SpaceMapper resources,
       PaperSnapshotStore snapshots,
+      ExamSnapshotReads snapshotReads,
       ObjectMapper json,
       Clock clock,
       ResultStore results) {
@@ -54,6 +56,7 @@ public class AttemptService {
     this.db = db;
     this.resources = resources;
     this.snapshots = snapshots;
+    this.snapshotReads = snapshotReads;
     this.clock = clock;
     this.json = json.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
   }
@@ -109,12 +112,6 @@ public class AttemptService {
         404,
         "本场试卷关联不可用");
     return new Gate(e, c);
-  }
-
-  private PaperSnapshotModel.Row snapshot(Gate gate) {
-    String paper = exams.snapshotPaper(gate.exam().orgId(), gate.candidate().snapshotId());
-    require(paper != null, 404, "本场试卷不可用");
-    return snapshots.get(gate.exam().orgId(), paper, gate.candidate().snapshotId());
   }
 
   private Row settle(ExamModel.Row e, ExamModel.Candidate c, LocalDateTime t) {
@@ -182,7 +179,7 @@ public class AttemptService {
     if (a != null || gate.exam().state().equals("CANCELLED") || !t.isBefore(gate.exam().endAt()))
       return session(gate, a);
     require(!t.isBefore(gate.exam().startAt()), 409, "考试尚未开始");
-    snapshot(gate);
+    snapshotReads.body(gate.exam());
     // Snapshot validation/IO must not let a start cross the fixed end time.
     t = now();
     if (!t.isBefore(gate.exam().endAt())) {
@@ -252,7 +249,7 @@ public class AttemptService {
   private Map<String, Answer> merge(Gate gate, Row row, Map<String, Answer> patch) {
     require(patch != null && patch.size() <= 200, 400, "作答批次缺失或题项过多");
     bounded(patch);
-    var body = snapshots.body(snapshot(gate));
+    var body = snapshotReads.body(gate.exam()).body();
     Map<String, PaperSnapshotModel.Item> items = new HashMap<>();
     body.items().forEach(i -> items.put(i.position(), i));
     var result = answers(row);
@@ -332,8 +329,8 @@ public class AttemptService {
     lock(org);
     Gate gate = own(org, actor, exam);
     reading(gate);
-    var row = snapshot(gate);
-    var body = snapshots.body(row);
+    var row = snapshotReads.body(gate.exam());
+    var body = row.body();
     var sections =
         body.structure().sections().stream()
             .map(
@@ -357,7 +354,7 @@ public class AttemptService {
     lock(org);
     Gate gate = own(org, actor, exam);
     reading(gate);
-    return snapshots.file(snapshot(gate), position, file, false);
+    return snapshots.bodyFile(org, snapshotReads.body(gate.exam()), position, file);
   }
 
   /**

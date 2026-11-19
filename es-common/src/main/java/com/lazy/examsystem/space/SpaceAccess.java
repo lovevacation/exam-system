@@ -21,7 +21,7 @@ public class SpaceAccess {
   public java.util.function.ToIntFunction<String> configuredLevels(String org, String actor) {
     var member = organization.activeMember(org, actor);
     if (member.isEmpty()) return ignored -> 0;
-    var g = organization.graph(org);
+    var g = organization.graph(org, member.get().id());
     return space -> g.memberLevel(member.get().id(), space);
   }
 

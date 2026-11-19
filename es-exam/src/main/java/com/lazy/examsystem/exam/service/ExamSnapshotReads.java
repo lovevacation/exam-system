@@ -1,0 +1,50 @@
+package com.lazy.examsystem.exam.service;
+
+import static com.lazy.examsystem.common.DomainException.require;
+
+import com.lazy.examsystem.exam.ExamModel;
+import com.lazy.examsystem.identity.RedisReadCache;
+import com.lazy.examsystem.paper.PaperSnapshotModel.View;
+import com.lazy.examsystem.paper.service.PaperSnapshotStore;
+import com.lazy.examsystem.persistence.SpaceMapper;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.ZoneOffset;
+import org.springframework.stereotype.Component;
+
+@Component
+public class ExamSnapshotReads {
+  private final SpaceMapper spaces;
+  private final PaperSnapshotStore snapshots;
+  private final RedisReadCache cache;
+  private final Clock clock;
+
+  public ExamSnapshotReads(
+      SpaceMapper spaces, PaperSnapshotStore snapshots, RedisReadCache cache, Clock clock) {
+    this.spaces = spaces;
+    this.snapshots = snapshots;
+    this.cache = cache;
+    this.clock = clock;
+  }
+
+  public View body(ExamModel.Row exam) {
+    var org = exam.orgId();
+    var snapshot = exam.snapshotId();
+    var resource = spaces.resource(org, snapshot);
+    require(
+        resource != null
+            && resource.available()
+            && resource.type().equals("SNAPSHOT")
+            && resource.stage().equals("BUSINESS"),
+        404,
+        "本场试卷不可用");
+    var now = clock.instant();
+    var close = exam.endAt().toInstant(ZoneOffset.UTC).plus(Duration.ofMinutes(5));
+    var ttl = Duration.between(now, close);
+    if (ttl.compareTo(Duration.ofMinutes(5)) > 0) ttl = Duration.ofMinutes(5);
+    String key = "exam:" + org + ":" + exam.id() + ":" + snapshot;
+    if (!exam.state().equals("PUBLISHED") || now.isBefore(exam.startAt().toInstant(ZoneOffset.UTC)))
+      ttl = Duration.ZERO;
+    return cache.read(key, View.class, () -> snapshots.publicView(org, snapshot), ttl);
+  }
+}

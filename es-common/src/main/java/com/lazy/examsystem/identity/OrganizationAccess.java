@@ -14,7 +14,10 @@ import org.springframework.stereotype.Service;
 public class OrganizationAccess {
   private final OrgMapper orgs;
 
-  public OrganizationAccess(OrgMapper orgs) {
+  private final MemberPermissionRules rules;
+
+  public OrganizationAccess(OrgMapper orgs, MemberPermissionRules rules) {
+    this.rules = rules;
     this.orgs = orgs;
   }
 
@@ -24,9 +27,7 @@ public class OrganizationAccess {
 
   public Optional<Member> activeMember(String org, String actor) {
     if (!activeAccount(actor)) return Optional.empty();
-    return orgs.members(org).stream()
-        .filter(m -> m.active() && actor.equals(m.accountId()))
-        .findFirst();
+    return Optional.ofNullable(orgs.activeMember(org, actor));
   }
 
   public boolean activeAccount(String actor) {
@@ -36,8 +37,16 @@ public class OrganizationAccess {
 
   public Member requireCapability(String org, String actor, String node, Capability capability) {
     Member member = member(org, actor);
-    require(graph(org).allowsOperation(member.id(), node, capability), 403, "缺少操作权限 " + capability);
+    require(
+        graph(org, member.id()).allowsOperation(member.id(), node, capability),
+        403,
+        "缺少操作权限 " + capability);
     return member;
+  }
+
+  public PermissionGraph graph(String org, String member) {
+    var scoped = rules.read(org, member);
+    return scoped == null ? graph(org) : scoped;
   }
 
   public PermissionGraph graph(String org) {

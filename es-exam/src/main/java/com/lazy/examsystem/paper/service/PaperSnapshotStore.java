@@ -87,6 +87,30 @@ public class PaperSnapshotStore {
     return row;
   }
 
+  public View publicView(String org, String snapshot) {
+    var row = db.publicSnapshot(org, snapshot);
+    require(row != null, 404, "快照不存在或不可访问");
+    return new View(
+        row.id(),
+        row.paperId(),
+        row.snapshotNo(),
+        row.fromRevision(),
+        row.title(),
+        row.maxScore(),
+        decode(row.bodyJson(), Body.class),
+        row.createdAt());
+  }
+
+  public Map<String, Answers> answerKey(String org, String snapshot) {
+    String raw = db.answerJson(org, snapshot);
+    require(raw != null, 404, "快照答案不可用");
+    try {
+      return json.readValue(raw, new TypeReference<Map<String, Answers>>() {});
+    } catch (java.io.IOException e) {
+      throw new IllegalStateException("快照答案不可解析", e);
+    }
+  }
+
   public void validate(Row row) {
     var saved = load(row);
     var positions = PaperRules.positions(saved.body().structure());
@@ -320,11 +344,22 @@ public class PaperSnapshotStore {
   }
 
   private Attachment fileData(Row snapshot, String position, String file, boolean answer) {
+    return fileData(snapshot.orgId(), snapshot.id(), position, file, answer);
+  }
+
+  public Attachment bodyFile(String org, View view, String position, String file) {
     require(
-        db.holds(snapshot.orgId(), snapshot.id(), position, file, answer ? "ANSWER" : "BODY") == 1,
+        view.body().items().stream().anyMatch(i -> position.equals(i.position())), 404, "快照题位不存在");
+    return fileData(org, view.id(), position, file, false);
+  }
+
+  private Attachment fileData(
+      String org, String snapshot, String position, String file, boolean answer) {
+    require(
+        db.holds(org, snapshot, position, file, answer ? "ANSWER" : "BODY") == 1,
         404,
         "附件不属于该快照题位");
-    Attachment a = questions.attachment(snapshot.orgId(), file);
+    Attachment a = questions.attachment(org, file);
     require(a != null && a.fileData() != null, 404, "附件不可用");
     return a;
   }

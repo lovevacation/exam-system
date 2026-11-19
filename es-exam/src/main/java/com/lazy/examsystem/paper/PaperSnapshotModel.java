@@ -36,6 +36,16 @@ public final class PaperSnapshotModel {
       String submissionHash,
       LocalDateTime createdAt) {}
 
+  public record PublicRow(
+      String id,
+      String paperId,
+      int snapshotNo,
+      long fromRevision,
+      String title,
+      BigDecimal maxScore,
+      String bodyJson,
+      LocalDateTime createdAt) {}
+
   public record Info(
       String id,
       int snapshotNo,

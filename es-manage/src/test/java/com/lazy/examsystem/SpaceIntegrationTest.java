@@ -99,6 +99,32 @@ class SpaceIntegrationTest {
   }
 
   @Test
+  @org.junit.jupiter.api.condition.EnabledIfSystemProperty(
+      named = "exam.test.redis",
+      matches = "true")
+  void redisRuleCacheUsesCurrentVersionAndNeverCachesMemberships() {
+    level(1);
+    long revision = db.policyRevision(org);
+    assertEquals(1, service.list(org, person, false, "", 20).items().size());
+    var redis = redisTemplate.opsForValue();
+    String topology = "exam:read:v1:authz:" + org + ":" + revision + ":nodes";
+    String node = "exam:read:v1:authz:" + org + ":" + revision + ":node:" + root;
+    assertNotNull(redis.get(topology));
+    String rules = redis.get(node);
+    assertNotNull(rules);
+    assertFalse(rules.contains("memberId"));
+    level(0);
+    assertTrue(service.list(org, person, false, "", 20).items().isEmpty());
+    assertNotNull(redis.get(node));
+    level(1);
+    assertEquals(1, service.list(org, person, false, "", 20).items().size());
+    orgs.appointment(org, admin, manager, personRole, orgs.member(org, person).id(), false);
+    assertTrue(service.list(org, person, false, "", 20).items().isEmpty());
+  }
+
+  @Autowired org.springframework.data.redis.core.StringRedisTemplate redisTemplate;
+
+  @Test
   void privateListFiltersNoAccessAndListsReadable() {
     assertTrue(service.list(org, person, false, "", 20).items().isEmpty());
     assertThrows(DomainException.class, () -> service.read(org, person, space, false));

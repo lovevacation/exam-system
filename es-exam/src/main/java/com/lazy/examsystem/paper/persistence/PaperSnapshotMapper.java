@@ -11,6 +11,14 @@ public interface PaperSnapshotMapper {
           + " VALUES(#{id},#{org},'SNAPSHOT','BUSINESS',TRUE)")
   void register(String org, String id);
 
+  @Select(
+      "SELECT id,paper_id,snapshot_no,from_revision,title,max_score,body_json,created_at FROM"
+          + " paper_snapshot WHERE org_id=#{org} AND id=#{snapshot}")
+  PublicRow publicSnapshot(String org, String snapshot);
+
+  @Select("SELECT answers_json FROM paper_snapshot WHERE org_id=#{org} AND id=#{snapshot}")
+  String answerJson(String org, String snapshot);
+
   @Select("SELECT * FROM paper_snapshot WHERE org_id=#{org} AND paper_id=#{paper} AND id=#{id}")
   Row snapshot(String org, String paper, String id);
 

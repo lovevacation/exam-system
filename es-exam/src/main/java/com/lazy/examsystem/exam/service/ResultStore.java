@@ -11,6 +11,7 @@ import com.lazy.examsystem.exam.persistence.ExamMapper;
 import com.lazy.examsystem.exam.persistence.GradingMapper;
 import com.lazy.examsystem.paper.service.PaperSnapshotStore;
 import com.lazy.examsystem.persistence.*;
+import com.lazy.examsystem.question.QuestionContent;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
@@ -24,6 +25,7 @@ public class ResultStore {
   private final AttemptMapper attempts;
   private final SpaceMapper resources;
   private final PaperSnapshotStore snapshots;
+  private final ExamSnapshotReads snapshotReads;
   private final ObjectMapper json;
   private final Clock clock;
 
@@ -33,6 +35,7 @@ public class ResultStore {
       AttemptMapper attempts,
       SpaceMapper resources,
       PaperSnapshotStore snapshots,
+      ExamSnapshotReads snapshotReads,
       ObjectMapper json,
       Clock clock) {
     this.db = db;
@@ -40,6 +43,7 @@ public class ResultStore {
     this.attempts = attempts;
     this.resources = resources;
     this.snapshots = snapshots;
+    this.snapshotReads = snapshotReads;
     this.json = json;
     this.clock = clock;
   }
@@ -134,19 +138,25 @@ public class ResultStore {
     if (!absent
         && (a == null || !(a.state().equals("SUBMITTED") || a.state().equals("AUTO_SUBMITTED"))))
       return;
-    String paper = exams.snapshotPaper(e.orgId(), c.snapshotId());
-    require(paper != null, 404, "成绩关联试卷不可用");
-    var saved = snapshots.load(e.orgId(), paper, c.snapshotId());
+    require(e.snapshotId().equals(c.snapshotId()), 404, "成绩关联试卷不可用");
+    var view = snapshotReads.body(e);
+    var standards = snapshots.answerKey(e.orgId(), c.snapshotId());
     var answers = answers(a);
-    require(saved.items().keySet().containsAll(answers.keySet()), 409, "作答包含不属于快照的题位");
+    var positions =
+        view.body().items().stream()
+            .map(com.lazy.examsystem.paper.PaperSnapshotModel.Item::position)
+            .collect(java.util.stream.Collectors.toSet());
+    require(positions.containsAll(answers.keySet()), 409, "作答包含不属于快照的题位");
     List<Item> items = new ArrayList<>();
-    for (var item : saved.body().items())
+    for (var item : view.body().items()) {
+      require(standards.containsKey(item.position()), 404, "快照内容不可用");
       items.addAll(
           AutoScorer.score(
               item,
-              snapshots.content(saved, item.position()),
+              QuestionContent.combine(item.content(), standards.get(item.position())),
               answers.get(item.position()),
               absent));
+    }
     require(!items.isEmpty(), 409, "成绩没有计分项");
     String outcome = absent ? "ABSENT" : "NORMAL";
     Totals total = totals(items, outcome);
@@ -164,7 +174,7 @@ public class ResultStore {
             e.title(),
             outcome,
             total.state(),
-            saved.row().maxScore(),
+            view.maxScore(),
             total.partial(),
             total.total(),
             encode(items),

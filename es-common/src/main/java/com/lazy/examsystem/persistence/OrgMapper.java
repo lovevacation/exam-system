@@ -26,6 +26,44 @@ public interface OrgMapper {
   @Update("UPDATE organization SET policy_revision=policy_revision+1 WHERE id=#{org}")
   void bump(String org);
 
+  @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+  @Select("SELECT policy_revision FROM organization WHERE id=#{org}")
+  Long policyRevision(String org);
+
+  @Select("SELECT * FROM org_member WHERE org_id=#{org} AND account_id=#{actor} AND active=TRUE")
+  Member activeMember(String org, String actor);
+
+  record MemberAppointment(String roleId, String nodeId) {}
+
+  @Select(
+      """
+      SELECT a.role_id,r.node_id FROM role_assignment a
+      JOIN org_role r ON r.org_id=a.org_id AND r.id=a.role_id
+      WHERE a.org_id=#{org} AND a.member_id=#{member} AND r.deleted=FALSE
+      """)
+  List<MemberAppointment> memberAppointments(String org, String member);
+
+  @Select(
+      "SELECT node_id,member_id FROM node_membership WHERE org_id=#{org} AND member_id=#{member}")
+  List<NodeMembership> memberMemberships(String org, String member);
+
+  @Select(
+      "SELECT id,org_id,node_id,parent_role_id,name,enabled FROM org_role WHERE org_id=#{org} AND"
+          + " node_id=#{node} AND deleted=FALSE")
+  List<Role> nodeRoles(String org, String node);
+
+  @Select(
+      "SELECT p.role_id,p.code,p.allowed FROM role_capability p JOIN org_role r ON"
+          + " r.org_id=p.org_id AND r.id=p.role_id WHERE p.org_id=#{org} AND r.node_id=#{node} AND"
+          + " r.deleted=FALSE")
+  List<Grant> nodeGrants(String org, String node);
+
+  @Select(
+      "SELECT p.role_id,p.space_id,p.access_level FROM role_space_access p JOIN org_role r ON"
+          + " r.org_id=p.org_id AND r.id=p.role_id WHERE p.org_id=#{org} AND r.node_id=#{node} AND"
+          + " r.deleted=FALSE")
+  List<Access> nodeAccesses(String org, String node);
+
   @Select("SELECT * FROM org_member WHERE org_id=#{org}")
   List<Member> members(String org);
 
