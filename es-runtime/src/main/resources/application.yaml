@@ -2,8 +2,8 @@ spring:
   application:
     name: exam-system
   datasource:
-    url: ${EXAM_DB_URL:jdbc:h2:file:./data/exam;DB_CLOSE_ON_EXIT=FALSE}
-    username: ${EXAM_DB_USER:sa}
+    url: ${EXAM_DB_URL:jdbc:mysql://127.0.0.1:3306/exam}
+    username: ${EXAM_DB_USER:exam_app}
     password: ${EXAM_DB_PASSWORD:}
   data:
     redis:

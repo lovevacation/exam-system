@@ -8,11 +8,14 @@
 
 ## 本地运行
 
-需要完整 JDK 21（包括javac），Maven Wrapper会下载Maven 3.9.9。
+需要完整 JDK 21（包括 javac），Maven Wrapper 会下载 Maven 3.9.9。运行应用前，在 MySQL 8.4 中创建空数据库和应用账号，并让该账号拥有执行 Flyway 迁移所需的权限。
 
 ```sh
 ./mvnw test
 ./mvnw package
+export EXAM_DB_USER=exam_app
+read -rs EXAM_DB_PASSWORD
+export EXAM_DB_PASSWORD
 export EXAM_PLATFORM_LOGIN=platform
 # 输入至少12字符且不超过72字节的初始化密码，避免写入源码
 read -rs EXAM_PLATFORM_PASSWORD
@@ -20,9 +23,9 @@ export EXAM_PLATFORM_PASSWORD
 java -jar es-manage/target/es-manage-0.0.1-SNAPSHOT.jar
 ```
 
-默认端口8080，数据存入当前工作目录的`data/exam` H2文件，Flyway自动建新表。默认没有测试账号、固定密码或开放接口。初始化参数只在账号不存在时创建平台管理员，重复启动不重置密码。普通账号由平台管理员创建。
+应用默认监听 8080，连接 `127.0.0.1:3306/exam`，Flyway 在该 MySQL 数据库中创建或升级表。平台初始化账号与数据库连接账号分别配置，密码由部署环境提供。初始化参数只在账号不存在时创建平台管理员，重复启动不重置密码。普通账号由平台管理员创建。
 
-可配置`PORT`、`EXAM_DB_URL`、`EXAM_DB_USER`、`EXAM_DB_PASSWORD`。应用集成测试默认使用 H2，MySQL 8.4 已验证空库迁移和建表快照导入。请为重建版本使用新数据库；没有执行旧数据库清空或旧数据自动迁移。
+可配置`PORT`、`EXAM_DB_URL`、`EXAM_DB_USER`、`EXAM_DB_PASSWORD`。集成测试显式使用 H2 内存库。MySQL 8.4 已验证空库迁移和建表快照导入。已有 H2 文件的数据需要另行迁移。
 
 默认本地模式使用 HTTP Basic。产品登录已支持账号密码与可撤销 Redis 会话，对外通过 HTTPS。 [启用 Redis 会话登录](doc/development/服务拆分与启动.md#启用-redis-会话登录)
 
