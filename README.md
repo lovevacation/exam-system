@@ -4,6 +4,8 @@
 
 [接口参数与示例](doc/api/README.md) · [OpenAPI JSON](doc/api/openapi.json) · [模块与代码包](doc/development/模块与代码包.md) · [文档总览](doc/README.md) · [服务拆分与启动](doc/development/服务拆分与启动.md)
 
+[前端首版与运行方式](es-web/README.md)
+
 ## 本地运行
 
 需要完整 JDK 21（包括javac），Maven Wrapper会下载Maven 3.9.9。

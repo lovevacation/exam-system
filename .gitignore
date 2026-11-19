@@ -9,3 +9,7 @@ src/main/resources/application-dev.yaml
 data/
 .env
 __pycache__/
+
+# Frontend build outputs
+es-web/node_modules/
+es-web/dist/

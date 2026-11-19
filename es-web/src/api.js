@@ -1,0 +1,48 @@
+export class ApiError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function request(path, token, options = {}) {
+  const headers = {};
+  if (token) headers.Authorization = "Bearer " + token;
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  const response = await fetch("/api" + path, {
+    method: options.method || "GET",
+    headers,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    signal: options.signal,
+  });
+  if (!response.ok) {
+    const problem = await response.json().catch(() => ({}));
+    const messages = {
+      401: "登录已失效，请重新登录。",
+      403: "当前账号无权执行此操作。",
+      503: "服务暂不可用，请稍后重试。",
+    };
+    throw new ApiError(
+      response.status,
+      problem.message || messages[response.status] || "请求失败，请稍后重试。",
+    );
+  }
+  return options.blob
+    ? response.blob()
+    : response.status === 204
+      ? null
+      : response.json();
+}
+
+export function query(params) {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params))
+    if (value) search.set(key, value);
+  return search.size ? "?" + search : "";
+}
+
+export const id = encodeURIComponent;
+export const instant = (value) =>
+  value
+    ? new Date(/Z$|[+-]\d\d:\d\d$/.test(value) ? value : value + "Z").getTime()
+    : 0;
