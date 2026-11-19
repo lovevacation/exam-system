@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = 'com.lazy.examsystem.'
 COMPONENTS = '#/components/schemas/'
 MODULES = {
+    'session': ('账号登录与会话', 'es-auth', '账号密码登录及 Redis 会话。'),
     'organization': ('机构与权限', 'es-organization', '管理请求按本机构和所选层级鉴权。'),
     'space': ('空间与引用', 'es-space', '空间档位为关闭、读取、维护和管理。目录只负责分类。'),
     'public-space': ('公开空间', 'es-space', '匿名仅可读取启用且开放的空间及公开引用。'),
@@ -89,7 +90,8 @@ EXAMPLES = {
     'MemberState': {'contextNodeId': ID, 'action': 'DISABLE', 'revision': 3},
     'NodeState': {'contextNodeId': ID, 'deleted': True, 'revision': 3},
 }
-FIELD_EXAMPLES = {'login': 'demo-examinee', 'password': 'example-only-1234', 'revision': 0,
+FIELD_EXAMPLES = {'login': 'demo-examinee', 'password': 'example-only-1234',
+                  'currentPassword': 'example-only-1234', 'newPassword': 'new-example-only-1234', 'revision': 0,
                   'sessionSeconds': 1800, 'scoreSeconds': 86400, 'level': 1, 'locked': True,
                   'assigned': True, 'allowed': True, 'mode': 'SCORE', 'contextNodeId': ID, 'expectedRosterDigest': 'a' * 64,
                   'reason': '示例操作', 'position': 'single:1', 'pos': '1', 'file': ID}
@@ -139,9 +141,10 @@ def export(doc):
                    'description': 'Java 服务与 Caddy 网关共用的 HTTP API。所有路径已包含 /api。'}
     doc['servers'] = [{'url': 'http://localhost:8080', 'description': '本地网关或聚合服务'}]
     doc['tags'] = [{'name': label, 'description': rule} for label, _, rule in MODULES.values()]
-    doc['security'] = [{'basicAuth': []}]
+    doc['security'] = [{'bearerAuth': []}, {'basicAuth': []}]
     components = doc['components']
-    components['securitySchemes'] = {'basicAuth': {'type': 'http', 'scheme': 'basic'}}
+    components['securitySchemes'] = {'basicAuth': {'type': 'http', 'scheme': 'basic', 'description': '开发兼容模式'},
+                                     'bearerAuth': {'type': 'http', 'scheme': 'bearer'}}
     schemas = components['schemas']
     components['responses'] = {
         code: {'description': label, **({'content': {'application/json': {'schema': {
@@ -184,7 +187,7 @@ def export(doc):
         for field, details in schema.get('properties', {}).items():
             if field in FIELD_RULES and '$ref' not in details:
                 details.setdefault('description', FIELD_RULES[field])
-            if details.get('format') == 'date-time':
+            if details.get('format') == 'date-time' and not name.startswith(ROOT + 'auth.'):
                 # LocalDateTime has an offset-free wire representation.
                 details.pop('format')
                 details['example'] = '2030-06-01T01:00:00'
@@ -198,10 +201,21 @@ def export(doc):
             label, module, rule = MODULES[group]
             action = re.sub(r'_\d+$', '', op['operationId'])
             op['operationId'] = group.replace('-', '_') + '_' + action + '_' + method + re.sub(r'[^a-zA-Z0-9]+', '_', path)
+            if group == 'session':
+                op['security'] = [] if action == 'login' else [{'bearerAuth': []}]
+                op['parameters'] = [p for p in op.get('parameters', []) if p['name'].lower() != 'authorization']
+                op['description'] = {
+                    'login': '使用平台创建的账号和密码。返回随机令牌及截止时间。',
+                    'session': '查询当前令牌关联的账号、会话及已选机构。',
+                    'select': '校验有效人员绑定，选择本次会话使用的机构。',
+                    'logout': '撤销当前令牌。对已失效的令牌可重复调用。',
+                    'logoutAll': '推进账号版本，使所有旧会话在短缓存期内失效。',
+                    'changePassword': '验证旧密码，更新密码与账号版本。',
+                }.get(action, '')
             op['tags'] = [label]
             op['x-module'] = module
             op['summary'] = SUMMARIES.get(action, f'{method.upper()} {path}')
-            op['description'] = rule + RULES.get((group, action), '')
+            op['description'] = rule + op.get('description', '') + RULES.get((group, action), '')
             public = path.startswith('/api/public/')
             if public:
                 op['security'] = []
@@ -281,7 +295,30 @@ def export(doc):
                 elif group == 'learning' and action == 'feedback':
                     success['example'] = {'solution': {'optionId': 'a'}, 'analysis': '2 能被 2 整除'}
             codes = ['400', '404'] + ([] if public else ['401', '403'])
-            if method != 'get':
+            if group == 'session':
+                codes = {
+                    'login': ['400', '401'],
+                    'session': ['401'],
+                    'select': ['400', '401', '403', '409'],
+                    'logout': ['401'],
+                    'logoutAll': ['401', '409'],
+                    'changePassword': ['400', '401', '409'],
+                }[action]
+                if success is not None:
+                    expires = '2026-11-19T12:00:00Z'
+                    if action == 'login':
+                        success['example'] = {'tokenType': 'Bearer', 'accessToken': 'example-token',
+                                              'expiresAt': expires, 'accountId': ID}
+                    else:
+                        success['example'] = {'accountId': ID, 'orgId': ID, 'memberId': ID,
+                                              'expiresAt': expires}
+                responses['503'] = {'description': 'Redis 登录状态暂不可用'}
+                if action == 'login':
+                    responses['429'] = {'$ref': '#/components/responses/429'}
+                if action in ('logout', 'logoutAll', 'changePassword'):
+                    responses.pop('200', None)
+                    responses['204'] = {'description': '完成'}
+            if method != 'get' and group != 'session':
                 codes.append('409')
             if group == 'learning':
                 codes.extend(['410', '413', '429'])

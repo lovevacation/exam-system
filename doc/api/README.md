@@ -4,7 +4,7 @@
 
 | 参数或机制 | 规则 |
 | --- | --- |
-| 认证 | 私有接口使用 HTTP Basic。操作者来自认证账号。公开空间和公开题库提供匿名 GET 入口 |
+| 认证 | 私有接口在会话模式使用 Bearer 令牌。开发兼容模式使用 HTTP Basic。操作者来自认证账号。公开空间和公开题库提供匿名 GET 入口 |
 | 机构与操作层级 | 通过 GET /api/me/organizations 获取有效机构关系。管理写入选择 contextNodeId，旧客户端可在支持的接口改传 actorRole。两者恰填一个 |
 | 业务 ID | 由前置接口取得，服务端复查机构、空间、引用、版本及题位关系 |
 | JSON 与附件 | JSON 请求使用 application/json。题目上传使用 multipart/form-data，包含 revision、purpose、file |
@@ -13,9 +13,13 @@
 | 考试时间 | startAt 和 endAt 按 UTC 解释，使用无偏移 ISO 8601，例如 2030-06-01T01:00:00 |
 | 错误 | 400 参数错误，401 认证失败，403 权限不足，404 对象不存在或不可见，409 状态、修订或幂等冲突。应用业务错误通常返回带 message 的 JSON |
 
+## 登录和选择机构
+
+启用会话后，先向 `POST /api/auth/login` 发送包含 `login` 与 `password` 的 JSON。后续请求带 `Authorization: Bearer <accessToken>`。调用 `GET /api/me/organizations` 选择机构，然后向 `PUT /api/auth/organization` 发送 `{"orgId":"返回的机构 ID"}`。机构内请求的路径须使用已选机构 ID。退出调用 `POST /api/auth/logout`。 [运行配置](../development/服务拆分与启动.md#启用-redis-会话登录)
+
 ## 请求示例
 
-示例变量取自实际服务地址和前置接口。curl 会提示输入密码。
+本节示例使用 HTTP Basic 开发模式，curl 会提示输入密码。会话模式则用 Bearer 头替换 `-u "$LOGIN"`。示例变量取自实际服务地址和前置接口。
 
 ```sh
 curl -u "$LOGIN" "$BASE_URL/api/me/organizations"

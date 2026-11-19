@@ -1,0 +1,77 @@
+{
+	admin off
+	auto_https off
+}
+
+(protected) {
+	forward_auth {$ORG_UPSTREAM:127.0.0.1:8081} {
+		uri /internal/auth/verify
+		header_up X-Exam-Audience {args[0]}
+		copy_headers X-Exam-Identity
+	}
+	request_header -Authorization
+	reverse_proxy {args[1]}
+}
+
+:{$GATEWAY_PORT:8080} {
+	bind 127.0.0.1
+	@createSpace {
+		method POST
+		path_regexp createSpace ^/api/organizations/[^/]+/spaces$
+	}
+	@questions path_regexp questions ^/api/(public/)?organizations/[^/]+/(question-drafts|questions|spaces/[^/]+/questions)(/|$)
+	@exams path_regexp exams ^/api/organizations/[^/]+/(exams|papers|grading|learning|spaces/[^/]+/(exam-archives|refs/[^/]+/exam-content))(/|$)
+	@spaces path_regexp spaces ^/api/(public/)?organizations/[^/]+/spaces(/|$)
+	@publicQuestions {
+		method GET
+		path_regexp publicQuestions ^/api/public/organizations/[^/]+/spaces/[^/]+/questions(/|$)
+	}
+	@publicSpaces {
+		method GET
+		path /api/public/organizations/*/spaces /api/public/organizations/*/spaces/*
+	}
+	@auth path /api/auth/*
+
+	route {
+		request_header -X-Exam-Identity
+		request_header -X-Exam-Audience
+		request_header -X-Exam-Client
+		handle @auth {
+			reverse_proxy {$ORG_UPSTREAM:127.0.0.1:8081} {
+				header_up X-Exam-Client {http.request.remote.host}
+			}
+		}
+		handle @publicQuestions {
+			reverse_proxy {$QUESTION_UPSTREAM:127.0.0.1:8082}
+		}
+		handle @publicSpaces {
+			reverse_proxy {$SPACE_UPSTREAM:127.0.0.1:8084}
+		}
+		handle @createSpace {
+			route {
+				import protected org {$ORG_UPSTREAM:127.0.0.1:8081}
+			}
+		}
+		handle @questions {
+			route {
+				import protected question {$QUESTION_UPSTREAM:127.0.0.1:8082}
+			}
+		}
+		handle @exams {
+			route {
+				import protected exam {$EXAM_UPSTREAM:127.0.0.1:8083}
+			}
+		}
+		handle @spaces {
+			route {
+				import protected space {$SPACE_UPSTREAM:127.0.0.1:8084}
+			}
+		}
+		handle /api/* {
+			route {
+				import protected org {$ORG_UPSTREAM:127.0.0.1:8081}
+			}
+		}
+		respond 404
+	}
+}

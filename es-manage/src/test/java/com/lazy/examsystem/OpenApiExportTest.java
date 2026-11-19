@@ -22,6 +22,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 @SpringBootTest(
     properties = {
       "springdoc.paths-to-match=/api/**",
+      "exam.auth.mode=session",
       "springdoc.use-fqn=true",
       "springdoc.api-docs.version=openapi_3_0",
       "springdoc.override-with-generic-response=false",

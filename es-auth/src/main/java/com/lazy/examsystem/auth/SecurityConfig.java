@@ -2,17 +2,24 @@ package com.lazy.examsystem.auth;
 
 import static org.springframework.security.config.Customizer.withDefaults;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lazy.examsystem.persistence.OrgMapper;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.*;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.*;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 
 @Configuration
+@org.springframework.scheduling.annotation.EnableScheduling
 public class SecurityConfig {
   @Bean
   PasswordEncoder passwordEncoder() {
@@ -33,25 +40,56 @@ public class SecurityConfig {
   }
 
   @Bean
-  SecurityFilterChain security(HttpSecurity http) throws Exception {
-    // Stateless HTTP Basic API: no browser cookies/session authentication. Use TLS outside
-    // localhost.
-    return http.csrf(c -> c.disable())
+  SecurityFilterChain security(
+      HttpSecurity http,
+      OrgMapper db,
+      ObjectMapper json,
+      ObjectProvider<AccountSessions> sessionProvider,
+      ObjectProvider<GatewayIdentity> gatewayProvider,
+      @Value("${exam.auth.mode:basic}") String mode)
+      throws Exception {
+    boolean basic = mode.equals("basic"),
+        session = mode.equals("session"),
+        gateway = mode.equals("gateway");
+    if (!basic && !session && !gateway && !mode.equals("upstream"))
+      throw new IllegalArgumentException("Unknown authentication mode");
+    http.csrf(c -> c.disable())
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
-            a ->
+            a -> {
+              if (session || gateway) {
                 a.requestMatchers(
-                        HttpMethod.GET,
-                        "/api/public/organizations/*/spaces",
-                        "/api/public/organizations/*/spaces/*",
-                        "/api/public/organizations/*/spaces/*/directories",
-                        "/api/public/organizations/*/spaces/*/references",
-                        "/api/public/organizations/*/spaces/*/questions",
-                        "/api/public/organizations/*/spaces/*/questions/**")
+                        HttpMethod.POST,
+                        "/api/auth/login",
+                        "/api/auth/logout",
+                        "/api/auth/logout-all")
                     .permitAll()
-                    .anyRequest()
-                    .authenticated())
-        .httpBasic(withDefaults())
-        .build();
+                    .requestMatchers(HttpMethod.GET, "/api/auth/session")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.PUT, "/api/auth/organization", "/api/auth/password")
+                    .permitAll();
+              }
+              if (gateway) a.requestMatchers(HttpMethod.GET, "/internal/auth/verify").permitAll();
+              a.requestMatchers(
+                      HttpMethod.GET,
+                      "/api/public/organizations/*/spaces",
+                      "/api/public/organizations/*/spaces/*",
+                      "/api/public/organizations/*/spaces/*/directories",
+                      "/api/public/organizations/*/spaces/*/references",
+                      "/api/public/organizations/*/spaces/*/questions",
+                      "/api/public/organizations/*/spaces/*/questions/**")
+                  .permitAll()
+                  .anyRequest()
+                  .authenticated();
+            });
+    if (basic) http.httpBasic(withDefaults());
+    else
+      http.exceptionHandling(
+              ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+          .addFilterBefore(
+              new SessionIdentityFilter(
+                  sessionProvider.getIfAvailable(), gatewayProvider.getIfAvailable(), db, json),
+              AnonymousAuthenticationFilter.class);
+    return http.build();
   }
 }

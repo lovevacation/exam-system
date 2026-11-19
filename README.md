@@ -22,11 +22,11 @@ java -jar es-manage/target/es-manage-0.0.1-SNAPSHOT.jar
 
 可配置`PORT`、`EXAM_DB_URL`、`EXAM_DB_USER`、`EXAM_DB_PASSWORD`。MySQL驱动和Flyway支持已保留，但当前集成测试使用H2；MySQL须另做兼容验证。请为重建版本使用新数据库；没有执行旧数据库清空或旧数据自动迁移。
 
-私有API暂采用无会话HTTP Basic，外部访问须由HTTPS承载；JWT刷新、Redis会话、浏览器登录页尚未实现。身份由认证服务确定，不能传请求体伪造操作者。
+默认本地模式使用 HTTP Basic。产品登录已支持账号密码与可撤销 Redis 会话，对外通过 HTTPS。 [启用 Redis 会话登录](doc/development/服务拆分与启动.md#启用-redis-会话登录)
 
 ## 操作入口
 
-私有请求需HTTP Basic，显式公开GET入口无需登录，变更请求JSON格式。机构管理请求传入所选操作层级 `contextNodeId`。服务端在该机构、该层级内查找当前成员持有且启用本层 LEVEL_MANAGE 的身份。目标可以位于本层或其下级。任命或划分人员时，须有一个管理身份同时覆盖本次直接与间接产生的全部授权。已有客户端仍可单独传 `actorRole`，按该身份校验；两个字段同时传入或都省略返回 400。
+私有请求按部署使用 Bearer 会话或 HTTP Basic，显式公开 GET 入口可匿名，变更请求使用 JSON。机构管理请求传入所选操作层级 `contextNodeId`。服务端在该机构、该层级内查找当前成员持有且启用本层 LEVEL_MANAGE 的身份。目标可以位于本层或其下级。任命或划分人员时，须有一个管理身份同时覆盖本次直接与间接产生的全部授权。已有客户端仍可单独传 `actorRole`，按该身份校验；两个字段同时传入或都省略返回 400。
 
 | 请求 | 输入／用途 |
 | --- | --- |

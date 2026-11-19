@@ -6,10 +6,12 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface OrgMapper {
-  @Select("SELECT * FROM account WHERE login_key=#{login}")
+  @Select(
+      "SELECT id,login_key,password_hash,platform_admin,active FROM account WHERE"
+          + " login_key=#{login}")
   Account accountByLogin(String login);
 
-  @Select("SELECT * FROM account WHERE id=#{id}")
+  @Select("SELECT id,login_key,password_hash,platform_admin,active FROM account WHERE id=#{id}")
   Account account(String id);
 
   @Insert(

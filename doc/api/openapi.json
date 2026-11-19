@@ -153,6 +153,93 @@
       }
     },
     "schemas": {
+      "com.lazy.examsystem.auth.AccountSessions.Ticket": {
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "tokenType": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.auth.SessionController.ChangePassword": {
+        "properties": {
+          "currentPassword": {
+            "maxLength": 72,
+            "minLength": 0,
+            "type": "string"
+          },
+          "newPassword": {
+            "maxLength": 72,
+            "minLength": 12,
+            "type": "string"
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ],
+        "type": "object"
+      },
+      "com.lazy.examsystem.auth.SessionController.Login": {
+        "properties": {
+          "login": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 72,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "login",
+          "password"
+        ],
+        "type": "object"
+      },
+      "com.lazy.examsystem.auth.SessionController.Select": {
+        "properties": {
+          "orgId": {
+            "maxLength": 36,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "orgId"
+        ],
+        "type": "object"
+      },
+      "com.lazy.examsystem.auth.SessionController.SessionView": {
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "com.lazy.examsystem.common.PeopleSelector.Coordinate": {
         "properties": {
           "nodeId": {
@@ -3683,7 +3770,12 @@
     },
     "securitySchemes": {
       "basicAuth": {
+        "description": "开发兼容模式",
         "scheme": "basic",
+        "type": "http"
+      },
+      "bearerAuth": {
+        "scheme": "bearer",
         "type": "http"
       }
     }
@@ -3695,6 +3787,274 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/api/auth/login": {
+      "post": {
+        "description": "账号密码登录及 Redis 会话。使用平台创建的账号和密码。返回随机令牌及截止时间。",
+        "operationId": "session_login_post_api_auth_login",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "login": "demo-examinee",
+                "password": "example-only-1234"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.auth.SessionController.Login"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "accessToken": "example-token",
+                  "accountId": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+                  "expiresAt": "2026-11-19T12:00:00Z",
+                  "tokenType": "Bearer"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.auth.AccountSessions.Ticket"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "description": "Redis 登录状态暂不可用"
+          }
+        },
+        "security": [],
+        "summary": "POST /api/auth/login",
+        "tags": [
+          "账号登录与会话"
+        ],
+        "x-module": "es-auth"
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "description": "账号密码登录及 Redis 会话。撤销当前令牌。对已失效的令牌可重复调用。",
+        "operationId": "session_logout_post_api_auth_logout",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "完成"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "503": {
+            "description": "Redis 登录状态暂不可用"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/auth/logout",
+        "tags": [
+          "账号登录与会话"
+        ],
+        "x-module": "es-auth"
+      }
+    },
+    "/api/auth/logout-all": {
+      "post": {
+        "description": "账号密码登录及 Redis 会话。推进账号版本，使所有旧会话在短缓存期内失效。",
+        "operationId": "session_logoutAll_post_api_auth_logout_all",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "完成"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "503": {
+            "description": "Redis 登录状态暂不可用"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/auth/logout-all",
+        "tags": [
+          "账号登录与会话"
+        ],
+        "x-module": "es-auth"
+      }
+    },
+    "/api/auth/organization": {
+      "put": {
+        "description": "账号密码登录及 Redis 会话。校验有效人员绑定，选择本次会话使用的机构。",
+        "operationId": "session_select_put_api_auth_organization",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "orgId": "018f6c01-1242-7c6b-8cf4-7e98be182a01"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.auth.SessionController.Select"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "accountId": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+                  "expiresAt": "2026-11-19T12:00:00Z",
+                  "memberId": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+                  "orgId": "018f6c01-1242-7c6b-8cf4-7e98be182a01"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.auth.SessionController.SessionView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "503": {
+            "description": "Redis 登录状态暂不可用"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "PUT /api/auth/organization",
+        "tags": [
+          "账号登录与会话"
+        ],
+        "x-module": "es-auth"
+      }
+    },
+    "/api/auth/password": {
+      "put": {
+        "description": "账号密码登录及 Redis 会话。验证旧密码，更新密码与账号版本。",
+        "operationId": "session_changePassword_put_api_auth_password",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "currentPassword": "example-only-1234",
+                "newPassword": "new-example-only-1234"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.auth.SessionController.ChangePassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "完成"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "503": {
+            "description": "Redis 登录状态暂不可用"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "PUT /api/auth/password",
+        "tags": [
+          "账号登录与会话"
+        ],
+        "x-module": "es-auth"
+      }
+    },
+    "/api/auth/session": {
+      "get": {
+        "description": "账号密码登录及 Redis 会话。查询当前令牌关联的账号、会话及已选机构。",
+        "operationId": "session_session_get_api_auth_session",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "accountId": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+                  "expiresAt": "2026-11-19T12:00:00Z",
+                  "memberId": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+                  "orgId": "018f6c01-1242-7c6b-8cf4-7e98be182a01"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.auth.SessionController.SessionView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "503": {
+            "description": "Redis 登录状态暂不可用"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET /api/auth/session",
+        "tags": [
+          "账号登录与会话"
+        ],
+        "x-module": "es-auth"
+      }
+    },
     "/api/me/organizations": {
       "get": {
         "description": "管理请求按本机构和所选层级鉴权。按已认证账号查找当前绑定且有效的机构成员记录。",
@@ -15245,6 +15605,9 @@
   },
   "security": [
     {
+      "bearerAuth": []
+    },
+    {
       "basicAuth": []
     }
   ],
@@ -15255,6 +15618,10 @@
     }
   ],
   "tags": [
+    {
+      "description": "账号密码登录及 Redis 会话。",
+      "name": "账号登录与会话"
+    },
     {
       "description": "管理请求按本机构和所选层级鉴权。",
       "name": "机构与权限"

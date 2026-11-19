@@ -39,6 +39,7 @@ def start_services(root, directory, env, log, cleanup):
     java = env.get('JAVA', 'java')
     gateway_env = dict(env, GATEWAY_PORT=env['PORT'], XDG_DATA_HOME=directory + '/caddy-data',
                        XDG_CONFIG_HOME=directory + '/caddy-config')
+    gateway_env.pop('EXAM_AUTH_PRIVATE_KEY', None)
     modules = {'ORG': 'es-organization', 'SPACE': 'es-space',
                'QUESTION': 'es-questionbase', 'EXAM': 'es-exam'}
     jars = {key: next((root / module / 'target').glob('*-service.jar'))
@@ -69,6 +70,11 @@ def start_services(root, directory, env, log, cleanup):
         port = free_port()
         settings = dict(env, PORT=str(port), SERVER_ADDRESS='127.0.0.1',
                         EXAM_DB_URL=db_url)
+        if env.get('EXAM_SMOKE_SESSION') == 'true':
+            settings['EXAM_AUTH_MODE'] = 'gateway' if key == 'ORG' else 'upstream'
+            settings['EXAM_AUTH_AUDIENCE'] = key.lower()
+            if key != 'ORG':
+                settings.pop('EXAM_AUTH_PRIVATE_KEY', None)
         if key != 'ORG':
             settings.pop('EXAM_PLATFORM_LOGIN', None)
             settings.pop('EXAM_PLATFORM_PASSWORD', None)
@@ -77,6 +83,6 @@ def start_services(root, directory, env, log, cleanup):
         endpoints[key] = f'http://127.0.0.1:{port}/api'
         gateway_env[key + '_UPSTREAM'] = f'127.0.0.1:{port}'
     gateway = launch([os.environ.get('CADDY', 'caddy'), 'run', '--config',
-                      str(root / 'es-gateway/Caddyfile')], gateway_env)
+                      str(root / 'es-gateway' / ('Caddyfile.session' if env.get('EXAM_SMOKE_SESSION') == 'true' else 'Caddyfile'))], gateway_env)
     wait_port(gateway, int(env['PORT']))
     return endpoints

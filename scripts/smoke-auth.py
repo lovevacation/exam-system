@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Verify Redis login through the four services and the Caddy session profile."""
+import base64
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import tempfile
+import urllib.error
+import urllib.request
+from contextlib import ExitStack
+
+from smoke_services import free_port, start_services
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def key(*args, input_data=None):
+    return subprocess.check_output(['openssl', *args], input=input_data)
+
+
+def request(base, method, path, token=None, payload=None, status=200, extra=None):
+    headers = {'Content-Type': 'application/json', **(extra or {})}
+    if token:
+        headers['Authorization'] = 'Bearer ' + token
+    data = None if payload is None else json.dumps(payload).encode()
+    req = urllib.request.Request(base + path, method=method, data=data, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as res:
+            assert res.status == status, (path, res.status, status)
+            body = res.read()
+            return json.loads(body) if body else None
+    except urllib.error.HTTPError as error:
+        assert error.code == status, (path, error.code, error.read().decode())
+        return None
+
+
+def main():
+    secret = secrets.token_hex(16)
+    private = key('genpkey', '-algorithm', 'ED25519', '-outform', 'DER')
+    public = key('pkey', '-inform', 'DER', '-pubout', '-outform', 'DER', input_data=private)
+    with tempfile.TemporaryDirectory(prefix='exam-auth-') as directory, ExitStack() as cleanup:
+        port = str(free_port())
+        env = {
+            **os.environ,
+            'PORT': port,
+            'EXAM_PLATFORM_LOGIN': 'platform',
+            'EXAM_PLATFORM_PASSWORD': secret,
+            'EXAM_DB_URL': 'jdbc:h2:file:' + directory + '/db',
+            'EXAM_DB_USER': 'sa',
+            'EXAM_DB_PASSWORD': '',
+            'EXAM_SMOKE_SESSION': 'true',
+            'EXAM_AUTH_REDIS_PREFIX': 'exam:smoke:' + secrets.token_hex(12) + ':',
+            'EXAM_AUTH_PRIVATE_KEY': base64.b64encode(private).decode(),
+            'EXAM_AUTH_PUBLIC_KEY': base64.b64encode(public).decode(),
+        }
+        logfile = Path(directory) / 'server.log'
+        try:
+            with logfile.open('w') as log:
+                endpoints = start_services(ROOT, directory, env, log, cleanup)
+                base = 'http://127.0.0.1:' + port + '/api'
+
+                def call(method, path, token=None, payload=None, status=200, extra=None):
+                    return request(base, method, path, token, payload, status, extra)
+
+                path = '/auth/login'
+                call('POST', path, payload={'login': 'platform', 'password': 'incorrect'}, status=401)
+                ticket = call('POST', path, payload={'login': 'platform', 'password': secret})
+                admin = ticket['accessToken']
+                first = call('POST', '/platform/organizations', admin,
+                             {'name': 'First', 'accountId': ticket['accountId']})
+                one = first['id']
+                two = call('POST', '/platform/organizations', admin,
+                           {'name': 'Second', 'accountId': ticket['accountId']})['id']
+                assert len(call('GET', '/me/organizations?limit=2', admin)) == 2
+                org = '/organizations/' + one
+                call('GET', org, admin, status=403)
+                assert call('PUT', '/auth/organization', admin, {'orgId': one})['memberId']
+                call('GET', org, admin, extra={'X-Exam-Identity': 'ignored-client-value'})
+                call('GET', '/organizations/' + two, admin, status=403)
+                call('GET', org, status=401, extra={'X-Exam-Identity': 'invalid'})
+                request(endpoints['ORG'], 'GET', org, admin, status=401)
+                call('GET', org + '/spaces?limit=2', admin)
+                call('GET', org + '/question-drafts?limit=2', admin)
+                call('GET', org + '/exams/mine?limit=2', admin)
+                call('GET', '/public' + org + '/spaces')
+                student = call('POST', '/platform/accounts', admin,
+                               {'login': 'student', 'password': secret})
+                bound = call('POST', org + '/members', admin,
+                             {'contextNodeId': first['rootNodeId'], 'accountId': student['id'],
+                              'name': 'Student'})
+                student_ticket = call('POST', path, payload={'login': 'student', 'password': secret})
+                user = student_ticket['accessToken']
+                call('PUT', '/auth/organization', user, {'orgId': one})
+                call('GET', org, user)
+                revision = call('GET', org, admin)['policyRevision']
+                call('PUT', org + '/members/' + bound['id'] + '/state', admin,
+                     {'contextNodeId': first['rootNodeId'], 'action': 'UNBIND', 'revision': revision})
+                call('GET', org, user, status=403)
+                assert call('GET', '/me/organizations', user) == []
+                another = call('POST', path, payload={'login': 'platform', 'password': secret})['accessToken']
+                call('POST', '/auth/logout', admin, status=204)
+                call('POST', '/auth/logout', admin, status=204)
+                call('GET', '/auth/session', admin, status=401)
+                call('GET', '/auth/session', another)
+                old = call('POST', path, payload={'login': 'platform', 'password': secret})['accessToken']
+                new_password = secrets.token_hex(16)
+                call('PUT', '/auth/password', another,
+                     {'currentPassword': secret, 'newPassword': new_password}, status=204)
+                call('GET', '/auth/session', old, status=401)
+                call('POST', path, payload={'login': 'platform', 'password': secret}, status=401)
+                latest = call('POST', path, payload={'login': 'platform', 'password': new_password})['accessToken']
+                parallel = call('POST', path, payload={'login': 'platform', 'password': new_password})['accessToken']
+                call('POST', '/auth/logout-all', latest, status=204)
+                call('GET', '/auth/session', latest, status=401)
+                call('GET', '/auth/session', parallel, status=401)
+                print('PASS: Redis sessions, organization scope, gateway routing, logout and version revocation')
+        except Exception:
+            print(logfile.read_text())
+            raise
+
+
+if __name__ == '__main__':
+    main()
