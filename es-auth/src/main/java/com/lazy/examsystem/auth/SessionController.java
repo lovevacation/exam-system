@@ -4,22 +4,20 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/auth")
-@ConditionalOnExpression(
-    "'${exam.auth.mode:basic}' == 'session' or '${exam.auth.mode:basic}' == 'gateway'")
+@ConditionalOnExpression("'${exam.auth.mode}' == 'session' or '${exam.auth.mode}' == 'gateway'")
 public class SessionController {
   private final AccountSessions sessions;
   private final boolean gateway;
 
-  public SessionController(AccountSessions sessions, @Value("${exam.auth.mode}") String mode) {
+  public SessionController(AccountSessions sessions, AuthProperties properties) {
     this.sessions = sessions;
-    this.gateway = mode.equals("gateway");
+    this.gateway = properties.mode().equals("gateway");
   }
 
   public record Login(

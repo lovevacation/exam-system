@@ -11,7 +11,6 @@ import java.security.SecureRandom;
 import java.time.*;
 import java.util.*;
 import java.util.function.Supplier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -23,8 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** 账号会话由 Redis 持有，账号版本由数据库维护。 */
 @Service
-@ConditionalOnExpression(
-    "'${exam.auth.mode:basic}' == 'session' or '${exam.auth.mode:basic}' == 'gateway'")
+@ConditionalOnExpression("'${exam.auth.mode}' == 'session' or '${exam.auth.mode}' == 'gateway'")
 public class AccountSessions {
   private static final Duration STATUS_TTL = Duration.ofSeconds(10);
   // 计数与首次设置有效期由同一脚本执行，避免中途失败留下永久限流键。
@@ -64,9 +62,9 @@ public class AccountSessions {
       ObjectMapper json,
       PasswordEncoder passwords,
       TransactionTemplate transactions,
-      @Value("${exam.auth.redis-prefix:exam:auth:v1:}") String prefix,
-      @Value("${exam.auth.session-seconds:28800}") long seconds,
-      @Value("${exam.auth.ip-attempts-per-minute:2000}") int ipLimit) {
+      AuthProperties properties) {
+    long seconds = properties.sessionSeconds();
+    int ipLimit = properties.ipAttemptsPerMinute();
     if (seconds < 1 || seconds > 86400 || ipLimit < 1)
       throw new IllegalArgumentException("Invalid session duration");
     this.accounts = accounts;
@@ -76,7 +74,7 @@ public class AccountSessions {
     this.passwords = passwords;
     this.transactions = transactions;
     this.dummy = passwords.encode(UUID.randomUUID().toString());
-    this.prefix = prefix;
+    this.prefix = properties.redisPrefix();
     this.lifetime = Duration.ofSeconds(seconds);
     this.ipLimit = ipLimit;
   }

@@ -5,7 +5,7 @@ import static org.springframework.security.config.Customizer.withDefaults;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lazy.examsystem.persistence.OrgMapper;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.*;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -19,6 +19,7 @@ import org.springframework.security.web.authentication.AnonymousAuthenticationFi
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 
 @Configuration
+@EnableConfigurationProperties(AuthProperties.class)
 @org.springframework.scheduling.annotation.EnableScheduling
 public class SecurityConfig {
   @Bean
@@ -46,8 +47,9 @@ public class SecurityConfig {
       ObjectMapper json,
       ObjectProvider<AccountSessions> sessionProvider,
       ObjectProvider<GatewayIdentity> gatewayProvider,
-      @Value("${exam.auth.mode:basic}") String mode)
+      AuthProperties properties)
       throws Exception {
+    String mode = properties.mode();
     boolean basic = mode.equals("basic"),
         session = mode.equals("session"),
         gateway = mode.equals("gateway");
@@ -82,7 +84,7 @@ public class SecurityConfig {
                   .anyRequest()
                   .authenticated();
             });
-  // 每个部署模式只启用对应的认证入口，避免业务端口把外部 Bearer 当成网关凭据。
+    // 每个部署模式只启用对应的认证入口，避免业务端口把外部 Bearer 当成网关凭据。
     if (basic) http.httpBasic(withDefaults());
     else
       http.exceptionHandling(

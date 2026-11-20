@@ -8,13 +8,14 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 /** 读缓存只保存有界且可回源的数据。Redis 不可用时回退到调用方的数据源。 */
 @Component
+@EnableConfigurationProperties(RedisCacheProperties.class)
 public class RedisReadCache {
   private static final Logger log = LoggerFactory.getLogger(RedisReadCache.class);
   private final ObjectProvider<StringRedisTemplate> redis;
@@ -27,14 +28,12 @@ public class RedisReadCache {
   public RedisReadCache(
       ObjectProvider<StringRedisTemplate> redis,
       ObjectMapper json,
-      @Value("${exam.cache.enabled:false}") boolean enabled,
-      @Value("${exam.cache.max-entry-bytes:131072}") int maxBytes,
-      @Value("${exam.cache.prefix:exam:read:v1:}") String prefix) {
+      RedisCacheProperties properties) {
     this.redis = redis;
     this.json = json;
-    this.enabled = enabled;
-    this.maxBytes = maxBytes;
-    this.prefix = prefix;
+    this.enabled = properties.enabled();
+    this.maxBytes = properties.maxEntryBytes();
+    this.prefix = properties.prefix();
   }
 
   public boolean enabled() {

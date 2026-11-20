@@ -8,14 +8,12 @@ import java.security.spec.*;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Set;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
 
 /** 网关内部身份凭据的签发和验签。业务服务只需验签公钥。 */
 @Component
-@ConditionalOnExpression(
-    "'${exam.auth.mode:basic}' == 'gateway' or '${exam.auth.mode:basic}' == 'upstream'")
+@ConditionalOnExpression("'${exam.auth.mode}' == 'gateway' or '${exam.auth.mode}' == 'upstream'")
 public class GatewayIdentity {
   public static final String HEADER = "X-Exam-Identity";
   private static final Set<String> SERVICES = Set.of("org", "space", "question", "exam");
@@ -25,23 +23,21 @@ public class GatewayIdentity {
   private final PublicKey verifier;
   private final PrivateKey signer;
 
-  public GatewayIdentity(
-      ObjectMapper json,
-      @Value("${exam.auth.mode}") String mode,
-      @Value("${exam.auth.audience:org}") String audience,
-      @Value("${exam.auth.public-key:}") String publicKey,
-      @Value("${exam.auth.private-key:}") String privateKey) {
+  public GatewayIdentity(ObjectMapper json, AuthProperties properties) {
     this.json = json;
-    this.audience = audience;
+    this.audience = properties.audience();
+    String mode = properties.mode();
     if (!SERVICES.contains(audience) || mode.equals("gateway") != audience.equals("org"))
       throw new IllegalArgumentException("Invalid gateway identity audience");
     try {
       var keys = KeyFactory.getInstance("Ed25519");
-      verifier = keys.generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(publicKey)));
+      verifier =
+          keys.generatePublic(
+              new X509EncodedKeySpec(Base64.getDecoder().decode(properties.publicKey())));
       signer =
           mode.equals("gateway")
               ? keys.generatePrivate(
-                  new PKCS8EncodedKeySpec(Base64.getDecoder().decode(privateKey)))
+                  new PKCS8EncodedKeySpec(Base64.getDecoder().decode(properties.privateKey())))
               : null;
     } catch (GeneralSecurityException | IllegalArgumentException e) {
       throw new IllegalArgumentException("Invalid gateway identity key configuration", e);

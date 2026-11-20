@@ -7,6 +7,9 @@ spring:
     password: ${EXAM_DB_PASSWORD:}
   data:
     redis:
+      host: ${SPRING_DATA_REDIS_HOST:127.0.0.1}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
       connect-timeout: 200ms
       timeout: 200ms
       repositories:
@@ -24,6 +27,18 @@ mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
 exam:
+  auth:
+    mode: ${EXAM_AUTH_MODE:basic}
+    audience: ${EXAM_AUTH_AUDIENCE:org}
+    public-key: ${EXAM_AUTH_PUBLIC_KEY:}
+    private-key: ${EXAM_AUTH_PRIVATE_KEY:}
+    redis-prefix: "${EXAM_AUTH_REDIS_PREFIX:exam:auth:v1:}"
+    session-seconds: ${EXAM_AUTH_SESSION_SECONDS:28800}
+    ip-attempts-per-minute: ${EXAM_AUTH_IP_ATTEMPTS_PER_MINUTE:2000}
+  cache:
+    enabled: ${EXAM_CACHE_ENABLED:false}
+    max-entry-bytes: ${EXAM_CACHE_MAX_ENTRY_BYTES:131072}
+    prefix: "${EXAM_CACHE_PREFIX:exam:read:v1:}"
   bootstrap:
     login: ${EXAM_PLATFORM_LOGIN:}
     password: ${EXAM_PLATFORM_PASSWORD:}
