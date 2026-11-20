@@ -209,10 +209,18 @@ public class AccountSessions {
 
   public Session select(String authorization, String org) {
     var v = verify(authorization);
-    var s = v.session();
-    var member = members.activeMember(org, s.accountId());
+    var member = members.activeMember(org, v.session().accountId());
     require(member != null, 403, "需要有效机构成员身份");
-    var next = new Session(s.accountId(), s.authVersion(), s.expiresAt(), org, member.id());
+    return setOrganization(v, org, member.id());
+  }
+
+  public Session clearOrganization(String authorization) {
+    return setOrganization(verify(authorization), null, null);
+  }
+
+  private Session setOrganization(Verified v, String org, String member) {
+    var s = v.session();
+    var next = new Session(s.accountId(), s.authVersion(), s.expiresAt(), org, member);
     require(
         Long.valueOf(1)
             .equals(io(() -> redis.execute(REPLACE, List.of(v.key()), v.raw(), encode(next)))),

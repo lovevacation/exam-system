@@ -24,13 +24,13 @@ def request(base, method, path, token=None, payload=None, status=200, extra=None
     headers = {'Content-Type': 'application/json', **(extra or {})}
     if token:
         headers['Authorization'] = 'Bearer ' + token
-    data = None if payload is None else json.dumps(payload).encode()
+    data = payload if isinstance(payload, bytes) else None if payload is None else json.dumps(payload).encode()
     req = urllib.request.Request(base + path, method=method, data=data, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=10) as res:
             assert res.status == status, (path, res.status, status)
             body = res.read()
-            return json.loads(body) if body else None
+            return json.loads(body) if body and res.headers.get_content_type() == 'application/json' else body or None
     except urllib.error.HTTPError as error:
         assert error.code == status, (path, error.code, error.read().decode())
         return None
@@ -68,6 +68,31 @@ def main():
                 call('POST', path, payload={'login': 'platform', 'password': 'incorrect'}, status=401)
                 ticket = call('POST', path, payload={'login': 'platform', 'password': secret})
                 admin = ticket['accessToken']
+                assert call('GET', '/me/platform-access', admin)['platformAdmin']
+                assert call('GET', '/me/organizations', admin) == []
+                public = '/public/platform/resources'
+                manage = '/platform/resources'
+                assert call('GET', public) == []
+                call('GET', manage, status=401)
+                boundary = secrets.token_hex(16)
+                body = (
+                    f'--{boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n'
+                    'Content-Type: application/json\r\n\r\n{"title":"Guide","description":"Exam instructions"}\r\n'
+                    f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="guide.txt"\r\n'
+                    f'Content-Type: text/plain\r\n\r\nexam guide\r\n--{boundary}--\r\n'
+                ).encode()
+                draft = call('POST', manage, admin, body,
+                             extra={'Content-Type': 'multipart/form-data; boundary=' + boundary})
+                detail = public + '/' + draft['id']
+                visibility = manage + '/' + draft['id'] + '/visibility'
+                call('GET', detail, status=404)
+                call('GET', detail + '/attachment', status=404)
+                call('PUT', visibility, admin, {'published': True}, status=204)
+                assert call('GET', public)[0]['id'] == draft['id']
+                assert call('GET', detail)['title'] == 'Guide'
+                assert call('GET', detail + '/attachment') == b'exam guide'
+                call('PUT', visibility, admin, {'published': False}, status=204)
+                call('GET', detail + '/attachment', status=404)
                 first = call('POST', '/platform/organizations', admin,
                              {'name': 'First', 'accountId': ticket['accountId']})
                 one = first['id']
@@ -94,6 +119,13 @@ def main():
                 user = student_ticket['accessToken']
                 call('PUT', '/auth/organization', user, {'orgId': one})
                 call('GET', org, user)
+                assert not call('GET', '/me/platform-access', user)['platformAdmin']
+                call('GET', manage, user, status=403)
+                call('DELETE', '/auth/organization', user, status=204)
+                assert call('GET', '/auth/session', user)['orgId'] is None
+                call('GET', org, user, status=403)
+                assert call('GET', '/me/organizations', user)[0]['id'] == one
+                call('PUT', '/auth/organization', user, {'orgId': one})
                 revision = call('GET', org, admin)['policyRevision']
                 call('PUT', org + '/members/' + bound['id'] + '/state', admin,
                      {'contextNodeId': first['rootNodeId'], 'action': 'UNBIND', 'revision': revision})
@@ -115,7 +147,7 @@ def main():
                 call('POST', '/auth/logout-all', latest, status=204)
                 call('GET', '/auth/session', latest, status=401)
                 call('GET', '/auth/session', parallel, status=401)
-                print('PASS: Redis sessions, organization scope, gateway routing, logout and version revocation')
+                print('PASS: Redis sessions, organization scope, platform publishing, gateway routing, logout and version revocation')
         except Exception:
             print(logfile.read_text())
             raise

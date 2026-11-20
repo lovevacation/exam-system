@@ -32,6 +32,10 @@
 		path /api/public/organizations/*/spaces /api/public/organizations/*/spaces/*
 	}
 	@auth path /api/auth/*
+	@publicPlatform {
+		method GET
+		path_regexp publicPlatform ^/api/public/platform/resources(/[^/]+(/attachment)?)?$
+	}
 
 	route {
 		# 丢弃客户端提供的内部身份信息，再由认证入口生成可信凭据。
@@ -42,6 +46,10 @@
 			reverse_proxy {$ORG_UPSTREAM:127.0.0.1:8081} {
 				header_up X-Exam-Client {http.request.remote.host}
 			}
+		}
+		handle @publicPlatform {
+			request_header -Authorization
+			reverse_proxy {$ORG_UPSTREAM:127.0.0.1:8081}
 		}
 		handle @publicQuestions {
 			reverse_proxy {$QUESTION_UPSTREAM:127.0.0.1:8082}

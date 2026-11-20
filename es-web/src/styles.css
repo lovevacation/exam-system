@@ -1358,3 +1358,89 @@ tr:hover td {
     scroll-behavior: auto !important;
   }
 }
+
+.platform-page {
+  min-height: 100vh;
+}
+
+.platform-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 20px clamp(20px, 6vw, 72px);
+  background: white;
+  border-bottom: 1px solid #e4e8f0;
+}
+
+.platform-main {
+  width: min(100% - 40px, 1120px);
+  margin: 36px auto;
+}
+
+.platform-picker {
+  max-width: 560px;
+}
+
+.platform-title,
+.platform-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.platform-title {
+  margin-bottom: 22px;
+}
+
+.platform-title h1 {
+  margin: 0;
+}
+
+.platform-forms,
+.platform-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.platform-list > .notice,
+.platform-list > [role="status"] {
+  grid-column: 1 / -1;
+}
+
+.platform-card {
+  background: white;
+  border: 1px solid #e4e8f0;
+  border-radius: 14px;
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+
+.platform-card h2 {
+  margin: 0 0 12px;
+}
+
+.platform-card p {
+  white-space: pre-wrap;
+}
+
+.platform-card label {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.platform-card input,
+.platform-card textarea {
+  width: 100%;
+  min-width: 0;
+}
+
+.platform-card form > button,
+.platform-card > button {
+  margin-top: 8px;
+}

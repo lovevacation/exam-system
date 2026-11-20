@@ -69,11 +69,16 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, "/api/auth/session")
                     .permitAll()
                     .requestMatchers(HttpMethod.PUT, "/api/auth/organization", "/api/auth/password")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.DELETE, "/api/auth/organization")
                     .permitAll();
               }
               if (gateway) a.requestMatchers(HttpMethod.GET, "/internal/auth/verify").permitAll();
               a.requestMatchers(
                       HttpMethod.GET,
+                      "/api/public/platform/resources",
+                      "/api/public/platform/resources/*",
+                      "/api/public/platform/resources/*/attachment",
                       "/api/public/organizations/*/spaces",
                       "/api/public/organizations/*/spaces/*",
                       "/api/public/organizations/*/spaces/*/directories",

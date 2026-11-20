@@ -23,7 +23,7 @@
         "description": "请求格式、参数或业务字段不合法"
       },
       "401": {
-        "description": "缺少有效 HTTP Basic 凭据"
+        "description": "缺少有效身份凭据或会话已失效"
       },
       "403": {
         "content": {
@@ -1746,6 +1746,26 @@
         ],
         "type": "object"
       },
+      "com.lazy.examsystem.organization.persistence.PlatformResourceMapper.Resource": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "com.lazy.examsystem.organization.service.OrganizationService.IdentityMember": {
         "properties": {
           "enabled": {
@@ -1759,6 +1779,17 @@
           },
           "memberId": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.organization.service.OrganizationService.PlatformAccess": {
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "platformAdmin": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -2073,6 +2104,36 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "com.lazy.examsystem.organization.web.PlatformResourceController.Create": {
+        "properties": {
+          "description": {
+            "maxLength": 4000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "title"
+        ],
+        "type": "object"
+      },
+      "com.lazy.examsystem.organization.web.PlatformResourceController.Visibility": {
+        "properties": {
+          "published": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "published"
         ],
         "type": "object"
       },
@@ -3904,6 +3965,35 @@
       }
     },
     "/api/auth/organization": {
+      "delete": {
+        "description": "账号密码登录及 Redis 会话。清除当前机构与成员绑定，保留当前登录会话。",
+        "operationId": "session_clearOrganization_delete_api_auth_organization",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "完成"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "503": {
+            "description": "Redis 登录状态暂不可用"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "清除当前机构上下文",
+        "tags": [
+          "账号登录与会话"
+        ],
+        "x-module": "es-auth"
+      },
       "put": {
         "description": "账号密码登录及 Redis 会话。校验有效人员绑定，选择本次会话使用的机构。",
         "operationId": "session_select_put_api_auth_organization",
@@ -4123,6 +4213,41 @@
           }
         },
         "summary": "列出账号所属机构",
+        "tags": [
+          "机构与权限"
+        ],
+        "x-module": "es-organization"
+      }
+    },
+    "/api/me/platform-access": {
+      "get": {
+        "description": "管理请求按本机构和所选层级鉴权。查询当前账号的真实平台管理资格，无需机构上下文。",
+        "operationId": "organization_platformAccess_get_api_me_platform_access",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.organization.service.OrganizationService.PlatformAccess"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "查询平台管理资格",
         "tags": [
           "机构与权限"
         ],
@@ -14830,6 +14955,200 @@
         "x-module": "es-organization"
       }
     },
+    "/api/platform/resources": {
+      "get": {
+        "description": "匿名读取已公开资源。草稿和发布操作限平台管理员。",
+        "operationId": "platform_resource_manage_get_api_platform_resources",
+        "parameters": [
+          {
+            "description": "字符串游标从上一页末项取得。整数游标按版本或快照序号继续。",
+            "example": "",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 36,
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数，1–100。",
+            "example": 50,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/com.lazy.examsystem.organization.persistence.PlatformResourceMapper.Resource"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "列出平台资源与草稿",
+        "tags": [
+          "平台公共资源"
+        ],
+        "x-module": "es-organization"
+      },
+      "post": {
+        "description": "匿名读取已公开资源。草稿和发布操作限平台管理员。以草稿创建平台资源。metadata 是 JSON，附件可选且最大 1 MiB。",
+        "operationId": "platform_resource_create_post_api_platform_resources",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "encoding": {
+                "metadata": {
+                  "contentType": "application/json"
+                }
+              },
+              "example": {
+                "metadata": {
+                  "description": "介绍登录和交卷流程。",
+                  "title": "考生操作手册"
+                }
+              },
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "metadata": {
+                    "$ref": "#/components/schemas/com.lazy.examsystem.organization.web.PlatformResourceController.Create"
+                  }
+                },
+                "required": [
+                  "metadata"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.organization.persistence.PlatformResourceMapper.Resource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          }
+        },
+        "summary": "POST /api/platform/resources",
+        "tags": [
+          "平台公共资源"
+        ],
+        "x-module": "es-organization"
+      }
+    },
+    "/api/platform/resources/{id}/visibility": {
+      "put": {
+        "description": "匿名读取已公开资源。草稿和发布操作限平台管理员。published=true 公开发布，false 取消公开。",
+        "operationId": "platform_resource_visibility_put_api_platform_resources_id_visibility",
+        "parameters": [
+          {
+            "description": "id 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "published": false
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.organization.web.PlatformResourceController.Visibility"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "公开状态已更新"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "设置平台资源公开状态",
+        "tags": [
+          "平台公共资源"
+        ],
+        "x-module": "es-organization"
+      }
+    },
     "/api/public/organizations/{org}/spaces": {
       "get": {
         "description": "匿名仅可读取启用且开放的空间及公开引用。",
@@ -15601,6 +15920,152 @@
         ],
         "x-module": "es-space"
       }
+    },
+    "/api/public/platform/resources": {
+      "get": {
+        "description": "匿名读取已公开资源。草稿和发布操作限平台管理员。",
+        "operationId": "platform_resource_publicList_get_api_public_platform_resources",
+        "parameters": [
+          {
+            "description": "字符串游标从上一页末项取得。整数游标按版本或快照序号继续。",
+            "example": "",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 36,
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数，1–100。",
+            "example": 50,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/com.lazy.examsystem.organization.persistence.PlatformResourceMapper.Resource"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "security": [],
+        "summary": "列出公开资源",
+        "tags": [
+          "平台公共资源"
+        ],
+        "x-module": "es-organization"
+      }
+    },
+    "/api/public/platform/resources/{id}": {
+      "get": {
+        "description": "匿名读取已公开资源。草稿和发布操作限平台管理员。",
+        "operationId": "platform_resource_publicDetail_get_api_public_platform_resources_id_",
+        "parameters": [
+          {
+            "description": "id 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.organization.persistence.PlatformResourceMapper.Resource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "security": [],
+        "summary": "读取公开资源",
+        "tags": [
+          "平台公共资源"
+        ],
+        "x-module": "es-organization"
+      }
+    },
+    "/api/public/platform/resources/{id}/attachment": {
+      "get": {
+        "description": "匿名读取已公开资源。草稿和发布操作限平台管理员。仅返回仍公开的资源附件，以下载方式传输。",
+        "operationId": "platform_resource_attachment_get_api_public_platform_resources_id_attachment",
+        "parameters": [
+          {
+            "description": "id 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "security": [],
+        "summary": "下载公开附件",
+        "tags": [
+          "平台公共资源"
+        ],
+        "x-module": "es-organization"
+      }
     }
   },
   "security": [
@@ -15621,6 +16086,10 @@
     {
       "description": "账号密码登录及 Redis 会话。",
       "name": "账号登录与会话"
+    },
+    {
+      "description": "匿名读取已公开资源。草稿和发布操作限平台管理员。",
+      "name": "平台公共资源"
     },
     {
       "description": "管理请求按本机构和所选层级鉴权。",

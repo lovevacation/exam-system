@@ -218,6 +218,88 @@ class OrganizationIntegrationTest {
   }
 
   @Test
+  void anonymousPlatformResourcesDependOnCurrentPublication() throws Exception {
+    var platformAuth = httpBasic(platform, "test-password-123");
+    var orgAuth = httpBasic(db.account(admin).loginKey(), "test-password-123");
+    String manage = "/api/platform/resources", publicPath = "/api/public/platform/resources";
+    mvc.perform(get("/api/me/platform-access").with(platformAuth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.platformAdmin").value(true));
+    mvc.perform(get("/api/me/platform-access").with(orgAuth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.platformAdmin").value(false));
+    mvc.perform(get(manage)).andExpect(status().isUnauthorized());
+    mvc.perform(get(manage).with(orgAuth)).andExpect(status().isForbidden());
+    var metadata =
+        new org.springframework.mock.web.MockMultipartFile(
+            "metadata",
+            "",
+            "application/json",
+            """
+            {"title":"公开说明","description":"考生资料"}
+            """
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    var file =
+        new org.springframework.mock.web.MockMultipartFile(
+            "file", "说明.txt", "text/plain", new byte[] {65, 66});
+    mvc.perform(multipart(manage).file(metadata).file(file).with(orgAuth))
+        .andExpect(status().isForbidden());
+    String response =
+        mvc.perform(multipart(manage).file(metadata).file(file).with(platformAuth))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.published").value(false))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    String resourceId =
+        new com.fasterxml.jackson.databind.ObjectMapper().readTree(response).get("id").asText();
+    String detail = publicPath + "/" + resourceId, attachment = detail + "/attachment";
+    String visibility = manage + "/" + resourceId + "/visibility";
+    mvc.perform(get(manage).with(platformAuth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].id").value(resourceId));
+    mvc.perform(get(publicPath))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(0));
+    mvc.perform(get(detail)).andExpect(status().isNotFound());
+    mvc.perform(get(attachment)).andExpect(status().isNotFound());
+    mvc.perform(
+            put(visibility)
+                .with(orgAuth)
+                .contentType("application/json")
+                .content("{\"published\":true}"))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            put(visibility)
+                .with(platformAuth)
+                .contentType("application/json")
+                .content("{\"published\":true}"))
+        .andExpect(status().isNoContent());
+    mvc.perform(get(publicPath))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].id").value(resourceId));
+    mvc.perform(get(detail))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.title").value("公开说明"));
+    mvc.perform(get(attachment))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+        .andExpect(content().bytes(new byte[] {65, 66}));
+    mvc.perform(
+            put(visibility)
+                .with(platformAuth)
+                .contentType("application/json")
+                .content("{\"published\":false}"))
+        .andExpect(status().isNoContent());
+    mvc.perform(get(publicPath))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(0));
+    mvc.perform(get(detail)).andExpect(status().isNotFound());
+    mvc.perform(get(attachment)).andExpect(status().isNotFound());
+  }
+
+  @Test
   void finalManagerRemovalRollsBack() {
     assertThrows(
         DomainException.class, () -> service.appointment(org, admin, role, role, member, false));

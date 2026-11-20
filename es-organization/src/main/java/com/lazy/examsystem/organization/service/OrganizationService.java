@@ -44,7 +44,14 @@ public class OrganizationService {
     return a;
   }
 
-  private void platform(String actor) {
+  public record PlatformAccess(String accountId, boolean platformAdmin) {}
+
+  public PlatformAccess platformAccess(String id) {
+    var account = actor(id);
+    return new PlatformAccess(account.id(), account.platformAdmin());
+  }
+
+  void platform(String actor) {
     require(actor(actor).platformAdmin(), 403, "需要平台管理资格");
   }
 

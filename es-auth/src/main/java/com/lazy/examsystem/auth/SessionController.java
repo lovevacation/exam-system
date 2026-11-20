@@ -74,6 +74,13 @@ public class SessionController {
     return ResponseEntity.noContent().build();
   }
 
+  @DeleteMapping("/organization")
+  ResponseEntity<Void> clearOrganization(
+      @RequestHeader(value = "Authorization", required = false) String authorization) {
+    sessions.clearOrganization(authorization);
+    return ResponseEntity.noContent().build();
+  }
+
   @PostMapping("/logout-all")
   ResponseEntity<Void> logoutAll(
       @RequestHeader(value = "Authorization", required = false) String authorization) {

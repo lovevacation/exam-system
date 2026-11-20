@@ -8,11 +8,12 @@ export class ApiError extends Error {
 export async function request(path, token, options = {}) {
   const headers = {};
   if (token) headers.Authorization = "Bearer " + token;
-  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  const multipart = options.body instanceof FormData;
+  if (options.body !== undefined && !multipart) headers["Content-Type"] = "application/json";
   const response = await fetch("/api" + path, {
     method: options.method || "GET",
     headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    body: multipart ? options.body : JSON.stringify(options.body),
     signal: options.signal,
   });
   if (!response.ok) {

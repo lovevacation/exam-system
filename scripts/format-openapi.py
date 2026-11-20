@@ -8,6 +8,7 @@ ROOT = 'com.lazy.examsystem.'
 COMPONENTS = '#/components/schemas/'
 MODULES = {
     'session': ('账号登录与会话', 'es-auth', '账号密码登录及 Redis 会话。'),
+    'platform-resource': ('平台公共资源', 'es-organization', '匿名读取已公开资源。草稿和发布操作限平台管理员。'),
     'organization': ('机构与权限', 'es-organization', '管理请求按本机构和所选层级鉴权。'),
     'space': ('空间与引用', 'es-space', '空间档位为关闭、读取、维护和管理。目录只负责分类。'),
     'public-space': ('公开空间', 'es-space', '匿名仅可读取启用且开放的空间及公开引用。'),
@@ -21,6 +22,10 @@ MODULES = {
 }
 
 RULES = {
+    ('platform-resource', 'create'): '以草稿创建平台资源。metadata 是 JSON，附件可选且最大 1 MiB。',
+    ('platform-resource', 'attachment'): '仅返回仍公开的资源附件，以下载方式传输。',
+    ('platform-resource', 'visibility'): 'published=true 公开发布，false 取消公开。',
+    ('organization', 'platformAccess'): '查询当前账号的真实平台管理资格，无需机构上下文。',
     ('organization', 'account'): '仅平台管理。登录名唯一，密码至少 12 字符且 BCrypt 输入最多 72 字节。',
     ('organization', 'org'): '仅平台管理。accountId 指向首任根管理账号。',
     ('organization', 'organizations'): '按已认证账号查找当前绑定且有效的机构成员记录。',
@@ -57,6 +62,9 @@ RULES = {
 }
 
 SUMMARIES = {
+    'platformAccess': '查询平台管理资格', 'publicList': '列出公开资源',
+    'publicDetail': '读取公开资源', 'attachment': '下载公开附件', 'manage': '列出平台资源与草稿',
+    'visibility': '设置平台资源公开状态', 'clearOrganization': '清除当前机构上下文',
     'account': '创建平台账号', 'org': '初始化机构', 'organizations': '列出账号所属机构',
     'nodeMembership': '变更节点归属', 'category': '更新归属类别', 'roleState': '调整身份状态或继承',
     'memberState': '修改人员资格或解绑', 'nodeState': '移动或删除下级节点', 'grant': '配置功能权限',
@@ -152,7 +160,7 @@ def export(doc):
             'example': {'message': example}}}} if example else {})}
         for code, label, example in [
             ('400', '请求格式、参数或业务字段不合法', '请求字段不合法'),
-            ('401', '缺少有效 HTTP Basic 凭据', None),
+            ('401', '缺少有效身份凭据或会话已失效', None),
             ('403', '当前账号、身份或资源权限不足', '需要有效账号和机构成员身份'),
             ('404', '对象不存在或当前入口不可见', '对象不存在或不可访问'),
             ('409', '状态、修订或幂等请求冲突', '机构策略已变化'),
@@ -208,6 +216,7 @@ def export(doc):
                     'login': '使用平台创建的账号和密码。返回随机令牌及截止时间。',
                     'session': '查询当前令牌关联的账号、会话及已选机构。',
                     'select': '校验有效人员绑定，选择本次会话使用的机构。',
+                    'clearOrganization': '清除当前机构与成员绑定，保留当前登录会话。',
                     'logout': '撤销当前令牌。对已失效的令牌可重复调用。',
                     'logoutAll': '推进账号版本，使所有旧会话在短缓存期内失效。',
                     'changePassword': '验证旧密码，更新密码与账号版本。',
@@ -232,6 +241,13 @@ def export(doc):
                         body['required'].append(name)
                         body['properties'][name]['example'] = 0 if name == 'revision' else 'BODY'
                         params.remove(p)
+                op['requestBody']['required'] = True
+            if group == 'platform-resource' and action == 'create':
+                formats = op['requestBody']['content']
+                data = formats.get('multipart/form-data') or formats.pop('application/json')
+                formats['multipart/form-data'] = data
+                data['encoding'] = {'metadata': {'contentType': 'application/json'}}
+                data['example'] = {'metadata': {'title': '考生操作手册', 'description': '介绍登录和交卷流程。'}}
                 op['requestBody']['required'] = True
             for p in params:
                 name, schema = p['name'], p['schema']
@@ -284,6 +300,11 @@ def export(doc):
                             schema = {'oneOf': [ref('exam.GradingModel.View'), ref('paper.PaperSnapshotModel.View'),
                                                {'type': 'object', 'additionalProperties': ref('exam.AttemptModel.Answer')}]}
                         formats['application/json'] = {'schema': schema}
+            if group == 'platform-resource' and action == 'attachment':
+                responses['200']['content'] = {'application/octet-stream': {'schema': {'type': 'string', 'format': 'binary'}}}
+            if group == 'platform-resource' and action == 'visibility':
+                responses.pop('200', None)
+                responses['204'] = {'description': '公开状态已更新'}
             success = responses.get('200', {}).get('content', {}).get('application/json')
             if success is not None:
                 if group == 'organization' and action == 'account':
@@ -300,6 +321,7 @@ def export(doc):
                     'login': ['400', '401'],
                     'session': ['401'],
                     'select': ['400', '401', '403', '409'],
+                    'clearOrganization': ['401', '409'],
                     'logout': ['401'],
                     'logoutAll': ['401', '409'],
                     'changePassword': ['400', '401', '409'],
@@ -315,14 +337,14 @@ def export(doc):
                 responses['503'] = {'description': 'Redis 登录状态暂不可用'}
                 if action == 'login':
                     responses['429'] = {'$ref': '#/components/responses/429'}
-                if action in ('logout', 'logoutAll', 'changePassword'):
+                if action in ('logout', 'logoutAll', 'changePassword', 'clearOrganization'):
                     responses.pop('200', None)
                     responses['204'] = {'description': '完成'}
             if method != 'get' and group != 'session':
                 codes.append('409')
             if group == 'learning':
                 codes.extend(['410', '413', '429'])
-            if action == 'upload':
+            if action == 'upload' or (group == 'platform-resource' and action == 'create'):
                 codes.append('413')
             for code in codes:
                 responses.setdefault(code, {'$ref': '#/components/responses/' + code})

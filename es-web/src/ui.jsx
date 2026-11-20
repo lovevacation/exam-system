@@ -5,8 +5,7 @@ import {
   ChevronDown,
   ClipboardCheck,
   LayoutGrid,
-  LogIn,
-  LogOut,
+  ArrowLeft,
   Menu,
   X,
 } from "lucide-react";
@@ -79,8 +78,7 @@ export function Frame({ page, go, org, demo, onAccount, children }) {
             </div>
           </div>
           <button className="account-link" onClick={onAccount}>
-            {demo ? <LogIn size={17} /> : <LogOut size={17} />}{" "}
-            {demo ? "登录真实账号" : "机构切换与退出"}
+            <ArrowLeft size={17} /> 返回平台
           </button>
         </div>
       </aside>

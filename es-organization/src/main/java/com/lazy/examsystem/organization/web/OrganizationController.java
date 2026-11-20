@@ -84,6 +84,11 @@ public class OrganizationController {
     return service.create(p.getName(), in.name(), in.accountId());
   }
 
+  @GetMapping("/me/platform-access")
+  OrganizationService.PlatformAccess platformAccess(Principal p) {
+    return service.platformAccess(p.getName());
+  }
+
   @GetMapping("/me/organizations")
   java.util.List<Organization> organizations(
       Principal p,

@@ -1,4 +1,4 @@
--- Exam System · MySQL 8.4 · Flyway V18 schema snapshot
+-- Exam System · MySQL 8.4 · Flyway V19 schema snapshot
 -- Import only into an empty database for schema inspection or integration tooling.
 -- Normal application startup uses Flyway migrations.
 
@@ -536,6 +536,22 @@ CREATE TABLE `paper_snapshot` (
   UNIQUE KEY `org_id_3` (`org_id`,`paper_id`,`from_revision`),
   CONSTRAINT `paper_snapshot_ibfk_1` FOREIGN KEY (`org_id`, `id`) REFERENCES `resource` (`org_id`, `id`),
   CONSTRAINT `paper_snapshot_ibfk_2` FOREIGN KEY (`org_id`, `paper_id`) REFERENCES `paper` (`org_id`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `platform_resource` (
+  `id` varchar(36) NOT NULL,
+  `title` varchar(200) NOT NULL,
+  `description` varchar(4000) NOT NULL,
+  `published` tinyint(1) NOT NULL DEFAULT '0',
+  `file_name` varchar(200) DEFAULT NULL,
+  `file_data` longblob,
+  `created_by` varchar(36) NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `created_by` (`created_by`),
+  KEY `platform_resource_public_page` (`published`,`id`),
+  CONSTRAINT `platform_resource_ibfk_1` FOREIGN KEY (`created_by`) REFERENCES `account` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
