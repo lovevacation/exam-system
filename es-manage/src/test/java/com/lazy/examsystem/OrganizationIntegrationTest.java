@@ -2,6 +2,7 @@ package com.lazy.examsystem;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.test.json.JsonCompareMode.STRICT;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -215,6 +216,75 @@ class OrganizationIntegrationTest {
                 .contentType("application/json")
                 .content("{\"login\":\"forbidden\",\"password\":\"test-password-123\"}"))
         .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void onlyPlatformAdminCanIdentifyAnActiveAccountByLogin() throws Exception {
+    String lookup = "/api/platform/accounts";
+    String login = db.account(admin).loginKey();
+    var platformAuth = httpBasic(platform, "test-password-123");
+    var orgAuth = httpBasic(login, "test-password-123");
+    mvc.perform(get(lookup).param("login", login)).andExpect(status().isUnauthorized());
+    mvc.perform(get(lookup).param("login", login).with(orgAuth)).andExpect(status().isForbidden());
+    mvc.perform(get(lookup).param("login", login).with(platformAuth))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(
+            content()
+                .json(
+                    new com.fasterxml.jackson.databind.ObjectMapper()
+                        .writeValueAsString(Map.of("id", admin, "login", login)),
+                    STRICT));
+    mvc.perform(get(lookup).param("login", login.substring(0, 8)).with(platformAuth))
+        .andExpect(status().isNotFound());
+    db.insertAccount(
+        new Account(UUID.randomUUID().toString(), "inactive-" + login, "unused", false, false));
+    mvc.perform(get(lookup).param("login", "inactive-" + login).with(platformAuth))
+        .andExpect(status().isNotFound());
+    mvc.perform(get(lookup).param("login", " ").with(platformAuth))
+        .andExpect(status().isBadRequest());
+    mvc.perform(get("/api/me/platform-access").with(orgAuth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.login").value(login));
+  }
+
+  @Test
+  void managementEntryAndMemberBindingUseCurrentInstitutionAuthority() throws Exception {
+    String base = "/api/organizations/" + org;
+    var managerAuth = httpBasic(db.account(admin).loginKey(), "test-password-123");
+    String login = "new+" + UUID.randomUUID();
+    String newAccount = service.createAccount(platform, login, "test-password-123");
+    var body =
+        """
+        {"contextNodeId":"%s","name":"现有账号","login":"%s"}
+        """
+            .formatted(root, login);
+    mvc.perform(get(base + "/management-nodes").with(managerAuth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].id").value(root));
+    mvc.perform(
+            post(base + "/members/by-login")
+                .with(managerAuth)
+                .contentType("application/json")
+                .content(body))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.accountId").value(newAccount));
+    var memberAuth = httpBasic(login, "test-password-123");
+    mvc.perform(get(base + "/management-nodes").with(memberAuth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(0));
+    mvc.perform(
+            post(base + "/members/by-login")
+                .with(memberAuth)
+                .contentType("application/json")
+                .content(body.replace(login, "unknown")))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            post(base + "/members/by-login")
+                .with(managerAuth)
+                .contentType("application/json")
+                .content(body.replace(login, "unknown")))
+        .andExpect(status().isNotFound());
   }
 
   @Test

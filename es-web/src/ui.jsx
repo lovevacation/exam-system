@@ -3,7 +3,6 @@ import {
   BookOpen,
   Check,
   ChevronDown,
-  ClipboardCheck,
   LayoutGrid,
   ArrowLeft,
   Menu,
@@ -25,13 +24,8 @@ export function Brand() {
   );
 }
 
-export function Frame({ page, go, org, demo, onAccount, children }) {
+export function Frame({ page, menu, go, org, demo, onAccount, children }) {
   const [mobile, setMobile] = useState(false);
-  const menu = [
-    { key: "bank", label: "题库管理", icon: BookOpen },
-    { key: "exams", label: "我的考试", icon: ClipboardCheck },
-  ];
-  const selected = menu.find((item) => item.key === page) || menu[1];
   return (
     <div className="shell">
       {mobile && (
@@ -57,8 +51,8 @@ export function Frame({ page, go, org, demo, onAccount, children }) {
           {menu.map(({ key, label, icon: Icon }) => (
             <button
               key={key}
-              className={"nav-item" + (selected.key === key ? " active" : "")}
-              aria-current={selected.key === key ? "page" : undefined}
+              className={"nav-item" + (page.key === key ? " active" : "")}
+              aria-current={page.key === key ? "page" : undefined}
               onClick={() => {
                 go(key);
                 setMobile(false);
@@ -95,7 +89,7 @@ export function Frame({ page, go, org, demo, onAccount, children }) {
             <LayoutGrid size={16} />
             <span>工作台</span>
             <span className="slash">/</span>
-            <strong>{selected.label}</strong>
+            <strong>{page.label}</strong>
           </div>
           <button className="organization-button" onClick={onAccount}>
             <span className={demo ? "status-dot muted-dot" : "status-dot"} />

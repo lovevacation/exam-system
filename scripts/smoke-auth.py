@@ -103,6 +103,7 @@ def main():
                 call('GET', org, admin, status=403)
                 assert call('PUT', '/auth/organization', admin, {'orgId': one})['memberId']
                 call('GET', org, admin, extra={'X-Exam-Identity': 'ignored-client-value'})
+                assert call('GET', org + '/management-nodes', admin)[0]['id'] == first['rootNodeId']
                 call('GET', '/organizations/' + two, admin, status=403)
                 call('GET', org, status=401, extra={'X-Exam-Identity': 'invalid'})
                 request(endpoints['ORG'], 'GET', org, admin, status=401)
@@ -112,13 +113,17 @@ def main():
                 call('GET', '/public' + org + '/spaces')
                 student = call('POST', '/platform/accounts', admin,
                                {'login': 'student', 'password': secret})
-                bound = call('POST', org + '/members', admin,
-                             {'contextNodeId': first['rootNodeId'], 'accountId': student['id'],
+                lookup = '/platform/accounts?login=student'
+                assert call('GET', lookup, admin) == {'id': student['id'], 'login': 'student'}
+                bound = call('POST', org + '/members/by-login', admin,
+                             {'contextNodeId': first['rootNodeId'], 'login': 'student',
                               'name': 'Student'})
                 student_ticket = call('POST', path, payload={'login': 'student', 'password': secret})
                 user = student_ticket['accessToken']
+                call('GET', lookup, user, status=403)
                 call('PUT', '/auth/organization', user, {'orgId': one})
                 call('GET', org, user)
+                assert call('GET', org + '/management-nodes', user) == []
                 assert not call('GET', '/me/platform-access', user)['platformAdmin']
                 call('GET', manage, user, status=403)
                 call('DELETE', '/auth/organization', user, status=204)

@@ -44,15 +44,25 @@ public class OrganizationService {
     return a;
   }
 
-  public record PlatformAccess(String accountId, boolean platformAdmin) {}
+  public record PlatformAccess(String accountId, boolean platformAdmin, String login) {}
 
   public PlatformAccess platformAccess(String id) {
     var account = actor(id);
-    return new PlatformAccess(account.id(), account.platformAdmin());
+    return new PlatformAccess(account.id(), account.platformAdmin(), account.loginKey());
   }
 
   void platform(String actor) {
     require(actor(actor).platformAdmin(), 403, "需要平台管理资格");
+  }
+
+  public record AccountSummary(String id, String login) {}
+
+  public AccountSummary lookupAccount(String actor, String login) {
+    platform(actor);
+    require(!login.isBlank() && login.length() <= 200, 400, "登录名不合法");
+    var account = db.accountByLogin(login);
+    require(account != null && account.active(), 404, "未找到有效账号");
+    return new AccountSummary(account.id(), account.loginKey());
   }
 
   public String createAccount(String actor, String login, String password) {
@@ -131,11 +141,24 @@ public class OrganizationService {
             ? context.contextNodeId()
             : g.role(context.actorRole()).nodeId());
     actor(accountId);
+    return registerMember(org, actor, accountId, name);
+  }
+
+  private Member registerMember(String org, String actor, String accountId, String name) {
     require(db.members(org).stream().noneMatch(m -> accountId.equals(m.accountId())), 409, "人员已存在");
     var m = new Member(id(), org, accountId, name, true);
     db.insertMember(m);
     audit(org, actor, "ADD_MEMBER", m.id(), name);
     return m;
+  }
+
+  public Member addMemberByLogin(
+      String org, String actor, ManagementContext context, String login, String name) {
+    lock(org, actor);
+    context.managers(graph(org), member(org, actor).id(), context.contextNodeId());
+    var account = db.accountByLogin(login);
+    require(account != null && account.active(), 404, "未找到有效账号");
+    return registerMember(org, actor, account.id(), name);
   }
 
   public Node addNode(String org, String actor, String actorRole, String parent, String name) {
@@ -657,6 +680,16 @@ public class OrganizationService {
         db.affiliations(org),
         "nodeMemberships",
         db.memberships(org));
+  }
+
+  @Transactional(readOnly = true)
+  public List<Node> managementNodes(String org, String actor) {
+    var member = member(org, actor);
+    var graph = organization.graph(org, member.id());
+    return graph.nodes.values().stream()
+        .filter(node -> graph.allowed(member.id(), node.id(), Capability.LEVEL_MANAGE))
+        .sorted(Comparator.comparing(Node::name).thenComparing(Node::id))
+        .toList();
   }
 
   @Transactional(readOnly = true)

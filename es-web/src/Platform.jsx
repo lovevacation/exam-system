@@ -158,31 +158,50 @@ function ResourceList({ load, path, revision, manage, onChange }) {
 
 const publicCall = (path, options) => request(path, null, options);
 
-function PlatformManagement({ call, accountId }) {
+function PlatformManagement({ call, account }) {
   const [revision, setRevision] = useState(0);
-  const [manager, setManager] = useState("");
+  const [managerLogin, setManagerLogin] = useState("");
+  const [manager, setManager] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const refresh = () => setRevision((value) => value + 1);
 
+  async function run(action) {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await action();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function submit(action) {
-    return async (event) => {
+    return (event) => {
       event.preventDefault();
       const form = event.currentTarget;
       const values = new FormData(form);
-      setBusy(true);
-      setError("");
-      setMessage("");
-      try {
+      return run(async () => {
         setMessage(await action(values));
         form.reset();
-      } catch (e) {
-        setError(e.message);
-      } finally {
-        setBusy(false);
-      }
+      });
     };
+  }
+
+  function chooseManager(target) {
+    setManager(target);
+    setManagerLogin(target.login);
+  }
+
+  function lookupManager() {
+    return run(async () => {
+      const target = await call("/platform/accounts" + query({ login: managerLogin }));
+      chooseManager(target);
+    });
   }
 
   const createResource = submit(async (values) => {
@@ -197,18 +216,20 @@ function PlatformManagement({ call, accountId }) {
   });
 
   const createAccount = submit(async (values) => {
-    const account = await call("/platform/accounts", {
+    const login = values.get("login");
+    const created = await call("/platform/accounts", {
       method: "POST",
-      body: { login: values.get("login"), password: values.get("password") },
+      body: { login, password: values.get("password") },
     });
-    setManager(account.id);
+    chooseManager({ id: created.id, login });
     return "账号已创建，可将其设为机构首任管理员。";
   });
 
   const createOrganization = submit(async (values) => {
+    if (!manager) return;
     await call("/platform/organizations", {
       method: "POST",
-      body: { name: values.get("name"), accountId: manager },
+      body: { name: values.get("name"), accountId: manager.id },
     });
     return "机构已创建。";
   });
@@ -234,9 +255,24 @@ function PlatformManagement({ call, accountId }) {
         <form className="platform-card" onSubmit={createOrganization}>
           <h2>开通机构</h2>
           <label>机构名称<input name="name" required maxLength={200} /></label>
-          <label>首任管理员账号 ID<input required value={manager} onChange={(event) => setManager(event.target.value)} /></label>
-          <button className="text-button" type="button" onClick={() => setManager(accountId)}>使用当前账号</button>
-          <button className="primary" disabled={busy}>创建机构</button>
+          <label>
+            首任管理员登录名
+            <input
+              value={managerLogin}
+              maxLength={200}
+              disabled={busy}
+              onChange={(event) => {
+                setManagerLogin(event.target.value);
+                setManager(null);
+              }}
+            />
+          </label>
+          <div className="platform-actions">
+            <button className="secondary" type="button" disabled={busy || !managerLogin.trim()} onClick={lookupManager}>查找账号</button>
+            <button className="text-button" type="button" disabled={busy} onClick={() => chooseManager({ id: account.accountId, login: account.login })}>使用当前账号</button>
+          </div>
+          {manager && <p role="status">已选择 <strong>{manager.login}</strong></p>}
+          <button className="primary" disabled={busy || !manager}>创建机构</button>
         </form>
       </div>
       <ResourceList load={call} path={MANAGE} revision={revision} manage onChange={refresh} />
@@ -277,7 +313,7 @@ export function Platform({ account, call, section, go, logout }) {
       <main className="platform-main">
         <Notice error>{error}</Notice>
         <div className="platform-title"><FolderOpen size={26} /><h1>{manage ? "平台管理" : "平台公开资源"}</h1></div>
-        {manage ? <PlatformManagement call={call} accountId={account.accountId} /> : <ResourceList load={publicCall} path={PUBLIC} />}
+        {manage ? <PlatformManagement call={call} account={account} /> : <ResourceList load={publicCall} path={PUBLIC} />}
       </main>
     </div>
   );

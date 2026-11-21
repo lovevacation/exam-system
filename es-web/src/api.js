@@ -6,7 +6,7 @@ export class ApiError extends Error {
 }
 
 export async function request(path, token, options = {}) {
-  const headers = {};
+  const headers = { ...options.headers };
   if (token) headers.Authorization = "Bearer " + token;
   const multipart = options.body instanceof FormData;
   if (options.body !== undefined && !multipart) headers["Content-Type"] = "application/json";
@@ -28,11 +28,9 @@ export async function request(path, token, options = {}) {
       problem.message || messages[response.status] || "请求失败，请稍后重试。",
     );
   }
-  return options.blob
-    ? response.blob()
-    : response.status === 204
-      ? null
-      : response.json();
+  if (options.blob) return response.blob();
+  const content = await response.text();
+  return content ? JSON.parse(content) : null;
 }
 
 export function query(params) {

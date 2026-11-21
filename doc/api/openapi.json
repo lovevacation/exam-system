@@ -1766,6 +1766,17 @@
         },
         "type": "object"
       },
+      "com.lazy.examsystem.organization.service.OrganizationService.AccountSummary": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "login": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "com.lazy.examsystem.organization.service.OrganizationService.IdentityMember": {
         "properties": {
           "enabled": {
@@ -1786,6 +1797,9 @@
       "com.lazy.examsystem.organization.service.OrganizationService.PlatformAccess": {
         "properties": {
           "accountId": {
+            "type": "string"
+          },
+          "login": {
             "type": "string"
           },
           "platformAdmin": {
@@ -1880,6 +1894,31 @@
           "revision",
           "scoreSeconds",
           "sessionSeconds"
+        ],
+        "type": "object"
+      },
+      "com.lazy.examsystem.organization.web.OrganizationController.MemberByLogin": {
+        "properties": {
+          "contextNodeId": {
+            "description": "所选操作层级 ID。",
+            "minLength": 1,
+            "type": "string"
+          },
+          "login": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "contextNodeId",
+          "login",
+          "name"
         ],
         "type": "object"
       },
@@ -4227,6 +4266,11 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "accountId": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+                  "login": "demo-platform-admin",
+                  "platformAdmin": true
+                },
                 "schema": {
                   "$ref": "#/components/schemas/com.lazy.examsystem.organization.service.OrganizationService.PlatformAccess"
                 }
@@ -8811,6 +8855,56 @@
         "x-module": "es-exam"
       }
     },
+    "/api/organizations/{org}/management-nodes": {
+      "get": {
+        "description": "管理请求按本机构和所选层级鉴权。列出当前有效成员拥有本层管理资格的操作层级。每个后续写操作仍独立检查权限与目标范围。",
+        "operationId": "organization_managementNodes_get_api_organizations_org_management_nodes",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/com.lazy.examsystem.persistence.Rows.Node"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "列出可管理层级",
+        "tags": [
+          "机构与权限"
+        ],
+        "x-module": "es-organization"
+      }
+    },
     "/api/organizations/{org}/members": {
       "post": {
         "description": "管理请求按本机构和所选层级鉴权。 contextNodeId 与兼容用的 actorRole 二选一。",
@@ -8893,6 +8987,94 @@
           }
         },
         "summary": "POST /api/organizations/{org}/members",
+        "tags": [
+          "机构与权限"
+        ],
+        "x-module": "es-organization"
+      }
+    },
+    "/api/organizations/{org}/members/by-login": {
+      "post": {
+        "description": "管理请求按本机构和所选层级鉴权。在所选层级获得管理资格后，按完整登录名绑定有效账号。原 accountId 入口继续支持。",
+        "operationId": "organization_memberByLogin_post_api_organizations_org_members_by_login",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "客户端请求键，1–100 字符。同键重试应使用相同请求内容。",
+            "example": "示例",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "可选机构策略修订号，来自机构概要 policyRevision。",
+            "example": 0,
+            "in": "header",
+            "name": "X-Policy-Revision",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "contextNodeId": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+                "login": "demo-examinee",
+                "name": "示例"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.organization.web.OrganizationController.MemberByLogin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.persistence.Rows.Member"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "按登录名绑定机构人员",
         "tags": [
           "机构与权限"
         ],
@@ -14846,6 +15028,57 @@
       }
     },
     "/api/platform/accounts": {
+      "get": {
+        "description": "管理请求按本机构和所选层级鉴权。仅平台管理员可按完整登录名查找有效账号。返回 id 与登录名，未知或停用账号返回 404。",
+        "operationId": "organization_lookupAccount_get_api_platform_accounts",
+        "parameters": [
+          {
+            "description": "login 请求参数。",
+            "example": "demo-examinee",
+            "in": "query",
+            "name": "login",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "id": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+                  "login": "demo-examinee"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.organization.service.OrganizationService.AccountSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "按登录名查找账号",
+        "tags": [
+          "机构与权限"
+        ],
+        "x-module": "es-organization"
+      },
       "post": {
         "description": "管理请求按本机构和所选层级鉴权。仅平台管理。登录名唯一，密码至少 12 字符且 BCrypt 输入最多 72 字节。",
         "operationId": "organization_account_post_api_platform_accounts",

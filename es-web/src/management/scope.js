@@ -1,0 +1,20 @@
+export function pathName(node, index) {
+  const parts = [];
+  const seen = new Set();
+  while (node && !seen.has(node.id)) {
+    seen.add(node.id);
+    parts.unshift(node.name);
+    node = index.get(node.parentId);
+  }
+  return parts.join(" / ");
+}
+
+export function within(nodeId, ancestor, index) {
+  const seen = new Set();
+  while (nodeId && !seen.has(nodeId)) {
+    if (nodeId === ancestor) return true;
+    seen.add(nodeId);
+    nodeId = index.get(nodeId)?.parentId;
+  }
+  return false;
+}

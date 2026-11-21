@@ -26,6 +26,9 @@ RULES = {
     ('platform-resource', 'attachment'): '仅返回仍公开的资源附件，以下载方式传输。',
     ('platform-resource', 'visibility'): 'published=true 公开发布，false 取消公开。',
     ('organization', 'platformAccess'): '查询当前账号的真实平台管理资格，无需机构上下文。',
+    ('organization', 'managementNodes'): '列出当前有效成员拥有本层管理资格的操作层级。每个后续写操作仍独立检查权限与目标范围。',
+    ('organization', 'memberByLogin'): '在所选层级获得管理资格后，按完整登录名绑定有效账号。原 accountId 入口继续支持。',
+    ('organization', 'lookupAccount'): '仅平台管理员可按完整登录名查找有效账号。返回 id 与登录名，未知或停用账号返回 404。',
     ('organization', 'account'): '仅平台管理。登录名唯一，密码至少 12 字符且 BCrypt 输入最多 72 字节。',
     ('organization', 'org'): '仅平台管理。accountId 指向首任根管理账号。',
     ('organization', 'organizations'): '按已认证账号查找当前绑定且有效的机构成员记录。',
@@ -65,7 +68,8 @@ SUMMARIES = {
     'platformAccess': '查询平台管理资格', 'publicList': '列出公开资源',
     'publicDetail': '读取公开资源', 'attachment': '下载公开附件', 'manage': '列出平台资源与草稿',
     'visibility': '设置平台资源公开状态', 'clearOrganization': '清除当前机构上下文',
-    'account': '创建平台账号', 'org': '初始化机构', 'organizations': '列出账号所属机构',
+    'managementNodes': '列出可管理层级', 'memberByLogin': '按登录名绑定机构人员',
+    'lookupAccount': '按登录名查找账号', 'account': '创建平台账号', 'org': '初始化机构', 'organizations': '列出账号所属机构',
     'nodeMembership': '变更节点归属', 'category': '更新归属类别', 'roleState': '调整身份状态或继承',
     'memberState': '修改人员资格或解绑', 'nodeState': '移动或删除下级节点', 'grant': '配置功能权限',
     'access': '配置身份的空间档位', 'assign': '执行分派或任命', 'audits': '分页查询权限审计',
@@ -252,6 +256,8 @@ def export(doc):
             for p in params:
                 name, schema = p['name'], p['schema']
                 p.setdefault('description', FIELD_RULES.get(name, f'{name} 请求参数。'))
+                if group == 'organization' and action == 'lookupAccount' and name == 'login':
+                    schema.update(minLength=1, maxLength=200)
                 if name == 'limit':
                     schema.update(minimum=1, maximum=100)
                 if name in ('offset', 'after') and schema.get('type') == 'integer':
@@ -309,6 +315,10 @@ def export(doc):
             if success is not None:
                 if group == 'organization' and action == 'account':
                     success['example'] = {'id': ID}
+                elif group == 'organization' and action == 'lookupAccount':
+                    success['example'] = {'id': ID, 'login': 'demo-examinee'}
+                elif group == 'organization' and action == 'platformAccess':
+                    success['example'] = {'accountId': ID, 'login': 'demo-platform-admin', 'platformAdmin': True}
                 elif group == 'organization' and action == 'organizations':
                     success['example'] = [{'id': ID, 'name': '示例机构', 'rootNodeId': ID, 'policyRevision': 3}]
                 elif group == 'grading' and action == 'policy':

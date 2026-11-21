@@ -7,6 +7,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.security.Principal;
 import java.util.Map;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -46,6 +48,11 @@ public class OrganizationController {
       @NotBlank @Size(max = 200) String name)
       implements ScopedRequest {}
 
+  public record MemberByLogin(
+      @NotBlank String contextNodeId,
+      @NotBlank @Size(max = 200) String login,
+      @NotBlank @Size(max = 200) String name) {}
+
   public record NodeInput(
       String contextNodeId,
       String actorRole,
@@ -79,14 +86,24 @@ public class OrganizationController {
     return Map.of("id", service.createAccount(p.getName(), in.login(), in.password()));
   }
 
+  @GetMapping("/platform/accounts")
+  ResponseEntity<OrganizationService.AccountSummary> lookupAccount(
+      Principal p, @RequestParam String login) {
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .body(service.lookupAccount(p.getName(), login));
+  }
+
   @PostMapping("/platform/organizations")
   Organization org(Principal p, @Valid @RequestBody OrgInput in) {
     return service.create(p.getName(), in.name(), in.accountId());
   }
 
   @GetMapping("/me/platform-access")
-  OrganizationService.PlatformAccess platformAccess(Principal p) {
-    return service.platformAccess(p.getName());
+  ResponseEntity<OrganizationService.PlatformAccess> platformAccess(Principal p) {
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .body(service.platformAccess(p.getName()));
   }
 
   @GetMapping("/me/organizations")
@@ -112,6 +129,11 @@ public class OrganizationController {
     return service.view(org, p.getName());
   }
 
+  @GetMapping("/organizations/{org}/management-nodes")
+  java.util.List<Node> managementNodes(Principal p, @PathVariable String org) {
+    return service.managementNodes(org, p.getName());
+  }
+
   @PostMapping("/organizations/{org}/members")
   Member member(
       Principal p,
@@ -130,6 +152,27 @@ public class OrganizationController {
         in,
         Member.class,
         () -> service.addMember(org, p.getName(), in.context(), in.accountId(), in.name()));
+  }
+
+  @PostMapping("/organizations/{org}/members/by-login")
+  Member memberByLogin(
+      Principal p,
+      @PathVariable String org,
+      @RequestHeader(value = "Idempotency-Key", required = false) String key,
+      @RequestHeader(value = "X-Policy-Revision", required = false) Long revision,
+      @Valid @RequestBody MemberByLogin in) {
+    var context = new OrganizationService.ManagementContext(in.contextNodeId(), null);
+    return commands.create(
+        org,
+        p.getName(),
+        context,
+        null,
+        "member-by-login",
+        key,
+        revision,
+        in,
+        Member.class,
+        () -> service.addMemberByLogin(org, p.getName(), context, in.login(), in.name()));
   }
 
   @PostMapping("/organizations/{org}/nodes")

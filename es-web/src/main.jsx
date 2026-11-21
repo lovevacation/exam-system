@@ -1,19 +1,28 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { BookOpen, ClipboardCheck, Settings } from "lucide-react";
 import { Access } from "./Access";
 import { Bank } from "./Bank";
 import { Attempt, Exams } from "./Exams";
 import { Frame, Notice } from "./ui";
 import { OrganizationPicker, Platform } from "./Platform";
+import { OrganizationManagement } from "./OrganizationManagement";
 import { demoOrg } from "./data";
-import { request } from "./api";
+import { id, request } from "./api";
 import "./styles.css";
+
+const workspacePages = [
+  { key: "bank", label: "题库管理", icon: BookOpen, component: Bank },
+  { key: "exams", label: "我的考试", icon: ClipboardCheck, component: Exams },
+  { key: "org-management", label: "机构管理", icon: Settings, component: OrganizationManagement, requiresManagement: true },
+];
 
 function App() {
   const [token, setToken] = useState("");
   const [account, setAccount] = useState(null);
   const [error, setError] = useState("");
   const [org, setOrg] = useState(null);
+  const [management, setManagement] = useState(null);
   const entry = import.meta.env.VITE_EXAM_ENTRY;
   const [page, setPage] = useState(entry === "demo" ? "bank" : entry === "login" ? "access" : "platform");
   const [exam, setExam] = useState(null);
@@ -21,11 +30,28 @@ function App() {
     (path, options) => request(path, token, options),
     [token],
   );
+  const updateManagementNodes = useCallback((orgId, nodes) => {
+    setManagement({ orgId, nodes });
+  }, []);
+  useEffect(() => {
+    if (!org) return;
+    const controller = new AbortController();
+    call("/organizations/" + id(org.id) + "/management-nodes", { signal: controller.signal })
+      .then((nodes) => {
+        if (!controller.signal.aborted) updateManagementNodes(org.id, nodes);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError("无法读取机构管理入口。" + e.message);
+      });
+    return () => controller.abort();
+  }, [call, org, updateManagementNodes]);
   const select = useCallback(async (target) => {
     await call("/auth/organization", {
       method: "PUT",
       body: { orgId: target.id },
     });
+    setError("");
+    setManagement(null);
     setOrg(target);
     setPage("bank");
   }, [call]);
@@ -77,6 +103,7 @@ function App() {
     return <Platform account={account} call={call} section={page} go={setPage} logout={logout} />;
   }
   const demo = !org;
+  const managementNodes = org && management?.orgId === org.id ? management.nodes : [];
   if (page === "attempt")
     return (
       <main className="attempt-page">
@@ -89,35 +116,32 @@ function App() {
         />
       </main>
     );
+  const active = workspacePages.find((item) => item.key === page) || workspacePages[0];
+  const menu = workspacePages.filter((item) => !item.requiresManagement || managementNodes.length > 0);
+  const Page = active.component;
   return (
     <Frame
-      page={page}
+      page={active}
+      menu={menu}
       go={setPage}
       org={org || demoOrg}
       demo={demo}
       onAccount={openPlatform}
     >
       <Notice error>{error}</Notice>
-      {page === "bank" && (
-        <Bank
-          key={org?.id || "demo"}
-          org={org || demoOrg}
-          demo={demo}
-          call={call}
-          go={setPage}
-        />
-      )}
-      {page === "exams" && (
-        <Exams
-          org={org || demoOrg}
-          demo={demo}
-          call={call}
-          open={(x) => {
-            setExam(x);
-            setPage("attempt");
-          }}
-        />
-      )}
+      <Page
+        key={active.key + ":" + (org?.id || "demo")}
+        org={org || demoOrg}
+        demo={demo}
+        call={call}
+        go={setPage}
+        contexts={managementNodes}
+        updateContexts={updateManagementNodes}
+        open={(item) => {
+          setExam(item);
+          setPage("attempt");
+        }}
+      />
     </Frame>
   );
 }
