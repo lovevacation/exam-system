@@ -9,8 +9,9 @@
 		header_up X-Exam-Audience {args[0]}
 		copy_headers X-Exam-Identity
 	}
-	# 外部 Bearer 在认证入口核验，业务上游只接收内部凭据。
+	# Bearer 和会话 Cookie 在认证入口核验，业务上游只接收内部凭据。
 	request_header -Authorization
+	request_header -Cookie
 	reverse_proxy {args[1]}
 }
 
@@ -49,12 +50,15 @@
 		}
 		handle @publicPlatform {
 			request_header -Authorization
+			request_header -Cookie
 			reverse_proxy {$ORG_UPSTREAM:127.0.0.1:8081}
 		}
 		handle @publicQuestions {
+			request_header -Cookie
 			reverse_proxy {$QUESTION_UPSTREAM:127.0.0.1:8082}
 		}
 		handle @publicSpaces {
+			request_header -Cookie
 			reverse_proxy {$SPACE_UPSTREAM:127.0.0.1:8084}
 		}
 		handle @createSpace {

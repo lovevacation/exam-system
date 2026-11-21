@@ -65,6 +65,7 @@ RULES = {
 }
 
 SUMMARIES = {
+    'browserLogin': '建立浏览器会话', 'browserSession': '恢复浏览器会话',
     'platformAccess': '查询平台管理资格', 'publicList': '列出公开资源',
     'publicDetail': '读取公开资源', 'attachment': '下载公开附件', 'manage': '列出平台资源与草稿',
     'visibility': '设置平台资源公开状态', 'clearOrganization': '清除当前机构上下文',
@@ -153,11 +154,21 @@ def export(doc):
                    'description': 'Java 服务与 Caddy 网关共用的 HTTP API。所有路径已包含 /api。'}
     doc['servers'] = [{'url': 'http://localhost:8080', 'description': '本地网关或聚合服务'}]
     doc['tags'] = [{'name': label, 'description': rule} for label, _, rule in MODULES.values()]
-    doc['security'] = [{'bearerAuth': []}, {'basicAuth': []}]
+    doc['security'] = [{'bearerAuth': []}, {'browserSession': []}, {'basicAuth': []}]
     components = doc['components']
     components['securitySchemes'] = {'basicAuth': {'type': 'http', 'scheme': 'basic', 'description': '开发兼容模式'},
-                                     'bearerAuth': {'type': 'http', 'scheme': 'bearer'}}
+                                     'bearerAuth': {'type': 'http', 'scheme': 'bearer'},
+                                     'browserSession': {'type': 'apiKey', 'in': 'cookie', 'name': '__Host-exam-session',
+                                                        'description': '由同源浏览器自动携带，开发 HTTP 模式使用 exam-session-dev。写请求需 X-Exam-Browser: 1。'}}
+    browser_write_header = {'name': 'X-Exam-Browser', 'in': 'header',
+                            'description': '同源浏览器写入标记。使用会话 Cookie 时必填。',
+                            'schema': {'type': 'string', 'enum': ['1']}}
+    components.setdefault('parameters', {})['BrowserWrite'] = browser_write_header
     schemas = components['schemas']
+    browser_view = schemas[ROOT + 'auth.SessionController.BrowserSession']
+    organization = browser_view['properties']['organization']
+    browser_view['properties']['organization'] = {'type': 'object', 'nullable': True, 'allOf': [organization],
+                                                  'description': '当前机构上下文无效或未选机构时为 null。'}
     components['responses'] = {
         code: {'description': label, **({'content': {'application/json': {'schema': {
             'type': 'object', 'required': ['message'], 'properties': {'message': {'type': 'string'}}},
@@ -214,11 +225,18 @@ def export(doc):
             action = re.sub(r'_\d+$', '', op['operationId'])
             op['operationId'] = group.replace('-', '_') + '_' + action + '_' + method + re.sub(r'[^a-zA-Z0-9]+', '_', path)
             if group == 'session':
-                op['security'] = [] if action == 'login' else [{'bearerAuth': []}]
+                if action in ('login', 'browserLogin'):
+                    op['security'] = []
+                elif action == 'browserSession':
+                    op['security'] = [{'browserSession': []}]
+                else:
+                    op['security'] = [{'bearerAuth': []}, {'browserSession': []}]
                 op['parameters'] = [p for p in op.get('parameters', []) if p['name'].lower() != 'authorization']
                 op['description'] = {
                     'login': '使用平台创建的账号和密码。返回随机令牌及截止时间。',
-                    'session': '查询当前令牌关联的账号、会话及已选机构。',
+                    'session': '查询会话的账号、截止时间及记录的机构绑定。',
+                    'browserLogin': '同源页面使用账号和密码登录，成功置入 HttpOnly 会话 Cookie。',
+                    'browserSession': '使用浏览器 Cookie 恢复登录账号。仅在原机构成员绑定仍有效时返回机构。',
                     'select': '校验有效人员绑定，选择本次会话使用的机构。',
                     'clearOrganization': '清除当前机构与成员绑定，保留当前登录会话。',
                     'logout': '撤销当前令牌。对已失效的令牌可重复调用。',
@@ -233,6 +251,7 @@ def export(doc):
             if public:
                 op['security'] = []
             params = op.get('parameters', [])
+            cookie_write = method not in ('get', 'head', 'options') and not public and action != 'login'
             if group == 'question' and action == 'upload':
                 formats = op['requestBody']['content']
                 formats['multipart/form-data'] = formats.pop('application/json')
@@ -273,6 +292,10 @@ def export(doc):
                     p['example'] = [ID]
                 if p['in'] == 'path' and schema.get('type') == 'string' and not schema.get('enum'):
                     p['example'] = FIELD_EXAMPLES.get(name, ID)
+            if cookie_write:
+                params = op.setdefault('parameters', params)
+                params.append({**browser_write_header, 'required': True} if action == 'browserLogin'
+                              else {'$ref': '#/components/parameters/BrowserWrite'})
             for media, content in op.get('requestBody', {}).get('content', {}).items():
                 if media != 'application/json':
                     continue
@@ -329,27 +352,36 @@ def export(doc):
             if group == 'session':
                 codes = {
                     'login': ['400', '401'],
+                    'browserLogin': ['400', '401', '403'],
+                    'browserSession': ['401'],
                     'session': ['401'],
                     'select': ['400', '401', '403', '409'],
-                    'clearOrganization': ['401', '409'],
-                    'logout': ['401'],
-                    'logoutAll': ['401', '409'],
-                    'changePassword': ['400', '401', '409'],
+                    'clearOrganization': ['401', '403', '409'],
+                    'logout': ['401', '403'],
+                    'logoutAll': ['401', '403', '409'],
+                    'changePassword': ['400', '401', '403', '409'],
                 }[action]
                 if success is not None:
                     expires = '2026-11-19T12:00:00Z'
                     if action == 'login':
                         success['example'] = {'tokenType': 'Bearer', 'accessToken': 'example-token',
                                               'expiresAt': expires, 'accountId': ID}
+                    elif action == 'browserSession':
+                        success['example'] = {'accountId': ID, 'login': 'demo-examinee', 'platformAdmin': False,
+                                              'expiresAt': expires, 'organization': None}
                     else:
                         success['example'] = {'accountId': ID, 'orgId': ID, 'memberId': ID,
                                               'expiresAt': expires}
                 responses['503'] = {'description': 'Redis 登录状态暂不可用'}
-                if action == 'login':
+                if action in ('login', 'browserLogin'):
                     responses['429'] = {'$ref': '#/components/responses/429'}
-                if action in ('logout', 'logoutAll', 'changePassword', 'clearOrganization'):
+                if action in ('browserLogin', 'logout', 'logoutAll', 'changePassword', 'clearOrganization'):
                     responses.pop('200', None)
                     responses['204'] = {'description': '完成'}
+                if action in ('browserLogin', 'logout', 'logoutAll', 'changePassword'):
+                    responses['204']['headers'] = {
+                        'Set-Cookie': {'description': '浏览器登录时写入会话，退出或改密时清除浏览器会话。',
+                                       'schema': {'type': 'string'}}}
             if method != 'get' and group != 'session':
                 codes.append('409')
             if group == 'learning':

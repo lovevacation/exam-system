@@ -33,6 +33,7 @@ exam:
     public-key: ${EXAM_AUTH_PUBLIC_KEY:}
     private-key: ${EXAM_AUTH_PRIVATE_KEY:}
     redis-prefix: "${EXAM_AUTH_REDIS_PREFIX:exam:auth:v1:}"
+    cookie-secure: ${EXAM_AUTH_COOKIE_SECURE:true}
     session-seconds: ${EXAM_AUTH_SESSION_SECONDS:28800}
     ip-attempts-per-minute: ${EXAM_AUTH_IP_ATTEMPTS_PER_MINUTE:2000}
   cache:

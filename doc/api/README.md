@@ -4,7 +4,7 @@
 
 | 参数或机制 | 规则 |
 | --- | --- |
-| 认证 | 私有接口在会话模式使用 Bearer 令牌。开发兼容模式使用 HTTP Basic。操作者来自认证账号。平台公开资源、公开空间和公开题库提供匿名 GET 入口 |
+| 认证 | 私有接口在会话模式接受同源浏览器 Cookie 或 Bearer 令牌。开发兼容模式使用 HTTP Basic。操作者来自认证账号。平台公开资源、公开空间和公开题库提供匿名 GET 入口 |
 | 机构与操作层级 | 通过 `GET /api/me/organizations` 获取有效机构关系。管理写入选择 `contextNodeId`，旧客户端可在支持的接口改传 `actorRole`。两者恰填一个 |
 | 业务 ID | 由前置接口取得，服务端复查机构、空间、引用、版本及题位关系 |
 | JSON 与附件 | JSON 请求使用 `application/json`。题目上传使用 `multipart/form-data`，包含 `revision`、`purpose`、`file` |
@@ -15,10 +15,11 @@
 
 ## 登录与机构上下文
 
-1. 向 `POST /api/auth/login` 提交包含 `login` 和 `password` 的 JSON。后续私有请求带 `Authorization: Bearer <accessToken>`。
-2. 平台操作可在无机构上下文时执行。平台管理资格通过 `GET /api/me/platform-access` 查询，平台公开资源从 `GET /api/public/platform/resources` 匿名访问。
-3. 访问机构业务前，调用 `GET /api/me/organizations` 查有效机构，再向 `PUT /api/auth/organization` 发送 `{"orgId":"返回的机构 ID"}`。机构业务路径须使用当前已选机构 ID。
-4. 返回平台调用 `DELETE /api/auth/organization`。退出账号调用 `POST /api/auth/logout`。 [运行配置](../development/服务拆分与启动.md#启用-redis-会话登录)
+1. 浏览器向 `POST /api/auth/browser-login` 提交 `login`、`password` 和 `X-Exam-Browser: 1`。成功响应设置 HttpOnly Cookie。页面启动时用 `GET /api/auth/browser-session` 恢复账号和仍有效的机构。使用 Cookie 的业务写请求需携带同一标记。
+2. API 客户端可以使用 `POST /api/auth/login` 获取令牌，再通过 `Authorization: Bearer <accessToken>` 发送私有请求。
+3. 平台操作可在无机构上下文时执行。平台管理资格通过 `GET /api/me/platform-access` 查询，平台公开资源从 `GET /api/public/platform/resources` 匿名访问。
+4. 访问机构业务前，调用 `GET /api/me/organizations` 查有效机构，再向 `PUT /api/auth/organization` 发送 `{"orgId":"返回的机构 ID"}`。机构业务路径须使用当前已选机构 ID。
+5. 返回平台调用 `DELETE /api/auth/organization`。退出账号调用 `POST /api/auth/logout`。 [运行配置](../development/服务拆分与启动.md#启用-redis-会话登录)
 
 ## 请求示例
 

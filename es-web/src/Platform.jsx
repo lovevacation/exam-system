@@ -156,7 +156,7 @@ function ResourceList({ load, path, revision, manage, onChange }) {
   );
 }
 
-const publicCall = (path, options) => request(path, null, options);
+const publicCall = request;
 
 function PlatformManagement({ call, account }) {
   const [revision, setRevision] = useState(0);

@@ -5,13 +5,15 @@ export class ApiError extends Error {
   }
 }
 
-export async function request(path, token, options = {}) {
+export async function request(path, options = {}) {
   const headers = { ...options.headers };
-  if (token) headers.Authorization = "Bearer " + token;
+  const method = options.method || "GET";
+  if (!["GET", "HEAD", "OPTIONS"].includes(method)) headers["X-Exam-Browser"] = "1";
   const multipart = options.body instanceof FormData;
   if (options.body !== undefined && !multipart) headers["Content-Type"] = "application/json";
   const response = await fetch("/api" + path, {
-    method: options.method || "GET",
+    method,
+    credentials: path.startsWith("/public/") ? "omit" : "same-origin",
     headers,
     body: multipart ? options.body : JSON.stringify(options.body),
     signal: options.signal,

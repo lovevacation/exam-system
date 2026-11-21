@@ -24,13 +24,19 @@ final class SessionIdentityFilter extends OncePerRequestFilter {
   private final GatewayIdentity gateway;
   private final OrgMapper orgs;
   private final ObjectMapper json;
+  private final BrowserSessionCookie browser;
 
   SessionIdentityFilter(
-      AccountSessions sessions, GatewayIdentity gateway, OrgMapper orgs, ObjectMapper json) {
+      AccountSessions sessions,
+      GatewayIdentity gateway,
+      OrgMapper orgs,
+      ObjectMapper json,
+      AuthProperties properties) {
     this.sessions = sessions;
     this.gateway = gateway;
     this.orgs = orgs;
     this.json = json;
+    this.browser = new BrowserSessionCookie(properties);
   }
 
   @Override
@@ -44,7 +50,12 @@ final class SessionIdentityFilter extends OncePerRequestFilter {
       HttpServletRequest req, HttpServletResponse res, FilterChain chain)
       throws ServletException, IOException {
     try {
-      String header = req.getHeader(gateway == null ? "Authorization" : GatewayIdentity.HEADER);
+      String header =
+          gateway != null
+              ? req.getHeader(GatewayIdentity.HEADER)
+              : req.getRequestURI().startsWith("/api/public/")
+                  ? req.getHeader("Authorization")
+                  : browser.authorization(req, req.getMethod());
       if (header != null) {
         String actor, org, member;
         if (gateway == null) {

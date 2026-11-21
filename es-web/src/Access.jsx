@@ -47,11 +47,11 @@ export function Access({ connect, back }) {
             onSubmit={(e) => {
               e.preventDefault();
               perform(async () => {
-                const ticket = await request("/auth/login", null, {
+                await request("/auth/browser-login", {
                   method: "POST",
                   body: { login, password },
                 });
-                await connect(ticket.accessToken);
+                await connect();
               });
             }}
           >

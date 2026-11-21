@@ -1,5 +1,7 @@
 package com.lazy.examsystem.auth;
 
+import com.lazy.examsystem.persistence.OrgMapper;
+import com.lazy.examsystem.persistence.Rows.Organization;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -13,10 +15,14 @@ import org.springframework.web.bind.annotation.*;
 @ConditionalOnExpression("'${exam.auth.mode}' == 'session' or '${exam.auth.mode}' == 'gateway'")
 public class SessionController {
   private final AccountSessions sessions;
+  private final OrgMapper orgs;
+  private final BrowserSessionCookie browser;
   private final boolean gateway;
 
-  public SessionController(AccountSessions sessions, AuthProperties properties) {
+  public SessionController(AccountSessions sessions, OrgMapper orgs, AuthProperties properties) {
     this.sessions = sessions;
+    this.orgs = orgs;
+    this.browser = new BrowserSessionCookie(properties);
     this.gateway = properties.mode().equals("gateway");
   }
 
@@ -37,62 +43,104 @@ public class SessionController {
     }
   }
 
+  public record BrowserSession(
+      String accountId,
+      String login,
+      boolean platformAdmin,
+      java.time.Instant expiresAt,
+      Organization organization) {}
+
   @PostMapping("/login")
   ResponseEntity<AccountSessions.Ticket> login(
       @Valid @RequestBody Login input, HttpServletRequest request) {
-    String source = gateway ? request.getHeader("X-Exam-Client") : null;
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .body(sessions.login(input.login(), input.password(), source(request)));
+  }
+
+  @PostMapping("/browser-login")
+  ResponseEntity<Void> browserLogin(@Valid @RequestBody Login input, HttpServletRequest request) {
+    browser.requireSameOriginWrite(request);
+    var ticket = sessions.login(input.login(), input.password(), source(request));
+    return ResponseEntity.noContent()
+        .cacheControl(CacheControl.noStore())
+        .header(HttpHeaders.SET_COOKIE, browser.issue(ticket).toString())
+        .build();
+  }
+
+  @GetMapping("/browser-session")
+  ResponseEntity<BrowserSession> browserSession(HttpServletRequest request) {
+    var session =
+        sessions.verify(browser.browserAuthorization(request, request.getMethod())).session();
+    var account = orgs.account(session.accountId());
+    if (account == null || !account.active()) throw AccountSessions.unauthorized();
+    Organization organization =
+        session.orgId() == null || session.memberId() == null
+            ? null
+            : orgs.organizationForSession(session.orgId(), session.memberId(), session.accountId());
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
         .body(
-            sessions.login(
-                input.login(),
-                input.password(),
-                source == null ? request.getRemoteAddr() : source));
+            new BrowserSession(
+                account.id(),
+                account.loginKey(),
+                account.platformAdmin(),
+                session.expiresAt(),
+                organization));
   }
 
   @GetMapping("/session")
-  ResponseEntity<SessionView> session(
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
+  ResponseEntity<SessionView> session(HttpServletRequest request) {
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
-        .body(SessionView.from(sessions.verify(authorization).session()));
+        .body(SessionView.from(sessions.verify(authorization(request)).session()));
   }
 
   @PutMapping("/organization")
-  ResponseEntity<SessionView> select(
-      @RequestHeader(value = "Authorization", required = false) String authorization,
-      @Valid @RequestBody Select input) {
+  ResponseEntity<SessionView> select(HttpServletRequest request, @Valid @RequestBody Select input) {
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
-        .body(SessionView.from(sessions.select(authorization, input.orgId())));
+        .body(SessionView.from(sessions.select(authorization(request), input.orgId())));
   }
 
   @PostMapping("/logout")
-  ResponseEntity<Void> logout(
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
-    sessions.logout(authorization);
-    return ResponseEntity.noContent().build();
+  ResponseEntity<Void> logout(HttpServletRequest request) {
+    sessions.logout(authorization(request));
+    return closedSession(request);
   }
 
   @DeleteMapping("/organization")
-  ResponseEntity<Void> clearOrganization(
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
-    sessions.clearOrganization(authorization);
+  ResponseEntity<Void> clearOrganization(HttpServletRequest request) {
+    sessions.clearOrganization(authorization(request));
     return ResponseEntity.noContent().build();
   }
 
   @PostMapping("/logout-all")
-  ResponseEntity<Void> logoutAll(
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
-    sessions.logoutAll(authorization);
-    return ResponseEntity.noContent().build();
+  ResponseEntity<Void> logoutAll(HttpServletRequest request) {
+    sessions.logoutAll(authorization(request));
+    return closedSession(request);
   }
 
   @PutMapping("/password")
   ResponseEntity<Void> changePassword(
-      @RequestHeader(value = "Authorization", required = false) String authorization,
-      @Valid @RequestBody ChangePassword input) {
-    sessions.changePassword(authorization, input.currentPassword(), input.newPassword());
-    return ResponseEntity.noContent().build();
+      HttpServletRequest request, @Valid @RequestBody ChangePassword input) {
+    sessions.changePassword(authorization(request), input.currentPassword(), input.newPassword());
+    return closedSession(request);
+  }
+
+  private String source(HttpServletRequest request) {
+    String forwarded = gateway ? request.getHeader("X-Exam-Client") : null;
+    return forwarded == null ? request.getRemoteAddr() : forwarded;
+  }
+
+  private String authorization(HttpServletRequest request) {
+    return browser.authorization(request, request.getMethod());
+  }
+
+  private ResponseEntity<Void> closedSession(HttpServletRequest request) {
+    var response = ResponseEntity.noContent().cacheControl(CacheControl.noStore());
+    if (!browser.usesBearer(request))
+      response.header(HttpHeaders.SET_COOKIE, browser.expire().toString());
+    return response.build();
   }
 }

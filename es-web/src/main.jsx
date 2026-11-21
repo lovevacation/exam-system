@@ -4,7 +4,7 @@ import { BookOpen, ClipboardCheck, Settings } from "lucide-react";
 import { Access } from "./Access";
 import { Bank } from "./Bank";
 import { Attempt, Exams } from "./Exams";
-import { Frame, Notice } from "./ui";
+import { Brand, Frame, Notice } from "./ui";
 import { OrganizationPicker, Platform } from "./Platform";
 import { OrganizationManagement } from "./OrganizationManagement";
 import { demoOrg } from "./data";
@@ -18,7 +18,6 @@ const workspacePages = [
 ];
 
 function App() {
-  const [token, setToken] = useState("");
   const [account, setAccount] = useState(null);
   const [error, setError] = useState("");
   const [org, setOrg] = useState(null);
@@ -26,10 +25,46 @@ function App() {
   const entry = import.meta.env.VITE_EXAM_ENTRY;
   const [page, setPage] = useState(entry === "demo" ? "bank" : entry === "login" ? "access" : "platform");
   const [exam, setExam] = useState(null);
-  const call = useCallback(
-    (path, options) => request(path, token, options),
-    [token],
-  );
+  const [restoring, setRestoring] = useState(entry !== "demo");
+  const [restoreError, setRestoreError] = useState("");
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+
+  const reset = useCallback((page) => {
+    setAccount(null);
+    setOrg(null);
+    setManagement(null);
+    setExam(null);
+    setPage(page);
+  }, []);
+
+  const establish = useCallback((session) => {
+    setError("");
+    setAccount(session);
+    setOrg(session.organization);
+    setManagement(null);
+    setPage(session.organization ? "bank" : session.platformAdmin ? "management" : "platform");
+  }, []);
+
+  useEffect(() => {
+    if (entry === "demo") return;
+    const controller = new AbortController();
+    request("/auth/browser-session", { signal: controller.signal })
+      .then((session) => { if (!controller.signal.aborted) establish(session); })
+      .catch((e) => {
+        if (!controller.signal.aborted && e.status !== 401) setRestoreError(e.message);
+      })
+      .finally(() => { if (!controller.signal.aborted) setRestoring(false); });
+    return () => controller.abort();
+  }, [entry, establish, restoreAttempt]);
+
+  const call = useCallback(async (path, options) => {
+    try {
+      return await request(path, options);
+    } catch (e) {
+      if (e.status === 401 && !options?.signal?.aborted) reset("access");
+      throw e;
+    }
+  }, [reset]);
   const updateManagementNodes = useCallback((orgId, nodes) => {
     setManagement({ orgId, nodes });
   }, []);
@@ -56,45 +91,57 @@ function App() {
     setPage("bank");
   }, [call]);
 
-  async function connect(accessToken) {
-    const profile = await request("/me/platform-access", accessToken);
-    setToken(accessToken);
-    setAccount(profile);
-    setPage(profile.platformAdmin ? "management" : "platform");
+  async function connect() {
+    establish(await request("/auth/browser-session"));
   }
 
   async function openPlatform() {
     setError("");
     try {
-      if (org) await call("/auth/organization", { method: "DELETE" });
+      if (org) await request("/auth/organization", { method: "DELETE" });
     } catch (e) {
-      if (e.status !== 401) {
-        setError(e.message);
-        return;
-      }
-      setToken("");
-      setAccount(null);
-      setOrg(null);
-      setPage("platform");
+      if (e.status === 401) reset("access");
+      else setError(e.message);
       return;
     }
     setOrg(null);
+    setManagement(null);
     setExam(null);
     setPage(account?.platformAdmin ? "management" : "platform");
   }
 
   async function logout() {
     try {
-      await call("/auth/logout", { method: "POST" });
+      await request("/auth/logout", { method: "POST" });
     } catch (e) {
       if (e.status !== 401) throw e;
     }
-    setToken("");
-    setAccount(null);
-    setOrg(null);
-    setPage("platform");
+    reset("platform");
   }
 
+  if (restoring || restoreError) {
+    return (
+      <main className="platform-main platform-picker">
+        <Brand />
+        {restoring ? <p role="status">正在恢复会话…</p> : (
+          <>
+            <Notice error>无法恢复会话。{restoreError}</Notice>
+            <div className="platform-actions">
+              <button className="primary" onClick={() => {
+                setRestoreError("");
+                setRestoring(true);
+                setRestoreAttempt((value) => value + 1);
+              }}>重试</button>
+              <button className="secondary" onClick={() => {
+                setRestoreError("");
+                setPage("platform");
+              }}>访问公开资源</button>
+            </div>
+          </>
+        )}
+      </main>
+    );
+  }
   if (page === "access") return <Access connect={connect} back={() => setPage("platform")} />;
   if (page === "organizations") {
     return <OrganizationPicker call={call} select={select} back={openPlatform} />;

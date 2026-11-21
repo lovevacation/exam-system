@@ -63,10 +63,12 @@ public class SecurityConfig {
                 a.requestMatchers(
                         HttpMethod.POST,
                         "/api/auth/login",
+                        "/api/auth/browser-login",
                         "/api/auth/logout",
                         "/api/auth/logout-all")
                     .permitAll()
-                    .requestMatchers(HttpMethod.GET, "/api/auth/session")
+                    .requestMatchers(
+                        HttpMethod.GET, "/api/auth/session", "/api/auth/browser-session")
                     .permitAll()
                     .requestMatchers(HttpMethod.PUT, "/api/auth/organization", "/api/auth/password")
                     .permitAll()
@@ -96,7 +98,11 @@ public class SecurityConfig {
               ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
           .addFilterBefore(
               new SessionIdentityFilter(
-                  sessionProvider.getIfAvailable(), gatewayProvider.getIfAvailable(), db, json),
+                  sessionProvider.getIfAvailable(),
+                  gatewayProvider.getIfAvailable(),
+                  db,
+                  json,
+                  properties),
               AnonymousAuthenticationFilter.class);
     return http.build();
   }

@@ -1,5 +1,18 @@
 {
   "components": {
+    "parameters": {
+      "BrowserWrite": {
+        "description": "同源浏览器写入标记。使用会话 Cookie 时必填。",
+        "in": "header",
+        "name": "X-Exam-Browser",
+        "schema": {
+          "enum": [
+            "1"
+          ],
+          "type": "string"
+        }
+      }
+    },
     "responses": {
       "400": {
         "content": {
@@ -167,6 +180,34 @@
           },
           "tokenType": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.auth.SessionController.BrowserSession": {
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "login": {
+            "type": "string"
+          },
+          "organization": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/com.lazy.examsystem.persistence.Rows.Organization"
+              }
+            ],
+            "description": "当前机构上下文无效或未选机构时为 null。",
+            "nullable": true,
+            "type": "object"
+          },
+          "platformAdmin": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -3877,6 +3918,12 @@
       "bearerAuth": {
         "scheme": "bearer",
         "type": "http"
+      },
+      "browserSession": {
+        "description": "由同源浏览器自动携带，开发 HTTP 模式使用 exam-session-dev。写请求需 X-Exam-Browser: 1。",
+        "in": "cookie",
+        "name": "__Host-exam-session",
+        "type": "apiKey"
       }
     }
   },
@@ -3887,6 +3934,116 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/api/auth/browser-login": {
+      "post": {
+        "description": "账号密码登录及 Redis 会话。同源页面使用账号和密码登录，成功置入 HttpOnly 会话 Cookie。",
+        "operationId": "session_browserLogin_post_api_auth_browser_login",
+        "parameters": [
+          {
+            "description": "同源浏览器写入标记。使用会话 Cookie 时必填。",
+            "in": "header",
+            "name": "X-Exam-Browser",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "login": "demo-examinee",
+                "password": "example-only-1234"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.auth.SessionController.Login"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "完成",
+            "headers": {
+              "Set-Cookie": {
+                "description": "浏览器登录时写入会话，退出或改密时清除浏览器会话。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "description": "Redis 登录状态暂不可用"
+          }
+        },
+        "security": [],
+        "summary": "建立浏览器会话",
+        "tags": [
+          "账号登录与会话"
+        ],
+        "x-module": "es-auth"
+      }
+    },
+    "/api/auth/browser-session": {
+      "get": {
+        "description": "账号密码登录及 Redis 会话。使用浏览器 Cookie 恢复登录账号。仅在原机构成员绑定仍有效时返回机构。",
+        "operationId": "session_browserSession_get_api_auth_browser_session",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "accountId": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+                  "expiresAt": "2026-11-19T12:00:00Z",
+                  "login": "demo-examinee",
+                  "organization": null,
+                  "platformAdmin": false
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.auth.SessionController.BrowserSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "503": {
+            "description": "Redis 登录状态暂不可用"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "summary": "恢复浏览器会话",
+        "tags": [
+          "账号登录与会话"
+        ],
+        "x-module": "es-auth"
+      }
+    },
     "/api/auth/login": {
       "post": {
         "description": "账号密码登录及 Redis 会话。使用平台创建的账号和密码。返回随机令牌及截止时间。",
@@ -3948,13 +4105,28 @@
       "post": {
         "description": "账号密码登录及 Redis 会话。撤销当前令牌。对已失效的令牌可重复调用。",
         "operationId": "session_logout_post_api_auth_logout",
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
         "responses": {
           "204": {
-            "description": "完成"
+            "description": "完成",
+            "headers": {
+              "Set-Cookie": {
+                "description": "浏览器登录时写入会话，退出或改密时清除浏览器会话。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
           },
           "503": {
             "description": "Redis 登录状态暂不可用"
@@ -3963,6 +4135,9 @@
         "security": [
           {
             "bearerAuth": []
+          },
+          {
+            "browserSession": []
           }
         ],
         "summary": "POST /api/auth/logout",
@@ -3976,13 +4151,28 @@
       "post": {
         "description": "账号密码登录及 Redis 会话。推进账号版本，使所有旧会话在短缓存期内失效。",
         "operationId": "session_logoutAll_post_api_auth_logout_all",
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
         "responses": {
           "204": {
-            "description": "完成"
+            "description": "完成",
+            "headers": {
+              "Set-Cookie": {
+                "description": "浏览器登录时写入会话，退出或改密时清除浏览器会话。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
           },
           "409": {
             "$ref": "#/components/responses/409"
@@ -3994,6 +4184,9 @@
         "security": [
           {
             "bearerAuth": []
+          },
+          {
+            "browserSession": []
           }
         ],
         "summary": "POST /api/auth/logout-all",
@@ -4007,13 +4200,20 @@
       "delete": {
         "description": "账号密码登录及 Redis 会话。清除当前机构与成员绑定，保留当前登录会话。",
         "operationId": "session_clearOrganization_delete_api_auth_organization",
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
         "responses": {
           "204": {
             "description": "完成"
           },
           "401": {
             "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
           },
           "409": {
             "$ref": "#/components/responses/409"
@@ -4025,6 +4225,9 @@
         "security": [
           {
             "bearerAuth": []
+          },
+          {
+            "browserSession": []
           }
         ],
         "summary": "清除当前机构上下文",
@@ -4036,7 +4239,11 @@
       "put": {
         "description": "账号密码登录及 Redis 会话。校验有效人员绑定，选择本次会话使用的机构。",
         "operationId": "session_select_put_api_auth_organization",
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -4086,6 +4293,9 @@
         "security": [
           {
             "bearerAuth": []
+          },
+          {
+            "browserSession": []
           }
         ],
         "summary": "PUT /api/auth/organization",
@@ -4099,7 +4309,11 @@
       "put": {
         "description": "账号密码登录及 Redis 会话。验证旧密码，更新密码与账号版本。",
         "operationId": "session_changePassword_put_api_auth_password",
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -4116,13 +4330,24 @@
         },
         "responses": {
           "204": {
-            "description": "完成"
+            "description": "完成",
+            "headers": {
+              "Set-Cookie": {
+                "description": "浏览器登录时写入会话，退出或改密时清除浏览器会话。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/400"
           },
           "401": {
             "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
           },
           "409": {
             "$ref": "#/components/responses/409"
@@ -4134,6 +4359,9 @@
         "security": [
           {
             "bearerAuth": []
+          },
+          {
+            "browserSession": []
           }
         ],
         "summary": "PUT /api/auth/password",
@@ -4145,7 +4373,7 @@
     },
     "/api/auth/session": {
       "get": {
-        "description": "账号密码登录及 Redis 会话。查询当前令牌关联的账号、会话及已选机构。",
+        "description": "账号密码登录及 Redis 会话。查询会话的账号、截止时间及记录的机构绑定。",
         "operationId": "session_session_get_api_auth_session",
         "parameters": [],
         "responses": {
@@ -4175,6 +4403,9 @@
         "security": [
           {
             "bearerAuth": []
+          },
+          {
+            "browserSession": []
           }
         ],
         "summary": "GET /api/auth/session",
@@ -4663,6 +4894,9 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -5082,6 +5316,9 @@
               "format": "int64",
               "type": "integer"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "responses": {
@@ -5188,6 +5425,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -5274,6 +5514,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -5405,6 +5648,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -5642,6 +5888,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "responses": {
@@ -5702,6 +5951,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -5780,6 +6032,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -5854,6 +6109,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -6091,6 +6349,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -6176,6 +6437,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -6710,6 +6974,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -6843,6 +7110,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -7231,6 +7501,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -7565,6 +7838,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -7760,6 +8036,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -7832,6 +8111,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -7891,6 +8173,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -8061,6 +8346,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "responses": {
@@ -8476,6 +8764,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -8555,6 +8846,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -8710,6 +9004,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -8797,6 +9094,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -8942,6 +9242,9 @@
               "format": "int64",
               "type": "integer"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -9030,6 +9333,9 @@
               "format": "int64",
               "type": "integer"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -9105,6 +9411,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "responses": {
@@ -9158,6 +9467,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -9239,6 +9551,9 @@
               "format": "int64",
               "type": "integer"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -9324,6 +9639,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -9416,6 +9734,9 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -9483,6 +9804,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -9624,6 +9948,9 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -9708,6 +10035,9 @@
               "format": "int64",
               "type": "integer"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "responses": {
@@ -9816,6 +10146,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -9889,6 +10222,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -9963,6 +10299,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -10058,6 +10397,9 @@
               "format": "int64",
               "type": "integer"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "responses": {
@@ -10126,6 +10468,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -10325,6 +10670,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -10533,6 +10881,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -10748,6 +11099,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -11214,6 +11568,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -11304,6 +11661,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -11514,6 +11874,9 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -11590,6 +11953,9 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -11677,6 +12043,9 @@
               "format": "int64",
               "type": "integer"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "responses": {
@@ -11783,6 +12152,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -11877,6 +12249,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -12069,6 +12444,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -12142,6 +12520,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -12216,6 +12597,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -12456,6 +12840,9 @@
               "format": "int64",
               "type": "integer"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -12549,6 +12936,9 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -12686,6 +13076,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -12763,6 +13156,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -12830,6 +13226,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -12983,6 +13382,9 @@
               "format": "int64",
               "type": "integer"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -13071,6 +13473,9 @@
               "format": "int64",
               "type": "integer"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "responses": {
@@ -13177,6 +13582,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -13340,6 +13748,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -13434,6 +13845,9 @@
               "format": "int64",
               "type": "integer"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "responses": {
@@ -13495,6 +13909,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -13662,6 +14079,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "responses": {
@@ -14113,6 +14533,9 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -14273,6 +14696,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -14723,6 +15149,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -14806,6 +15235,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "responses": {
@@ -15082,6 +15514,11 @@
       "post": {
         "description": "管理请求按本机构和所选层级鉴权。仅平台管理。登录名唯一，密码至少 12 字符且 BCrypt 输入最多 72 字节。",
         "operationId": "organization_account_post_api_platform_accounts",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -15140,6 +15577,11 @@
       "post": {
         "description": "管理请求按本机构和所选层级鉴权。仅平台管理。accountId 指向首任根管理账号。",
         "operationId": "organization_org_post_api_platform_organizations",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -15256,6 +15698,11 @@
       "post": {
         "description": "匿名读取已公开资源。草稿和发布操作限平台管理员。以草稿创建平台资源。metadata 是 JSON，附件可选且最大 1 MiB。",
         "operationId": "platform_resource_create_post_api_platform_resources",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -15340,6 +15787,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
           }
         ],
         "requestBody": {
@@ -16304,6 +16754,9 @@
   "security": [
     {
       "bearerAuth": []
+    },
+    {
+      "browserSession": []
     },
     {
       "basicAuth": []

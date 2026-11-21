@@ -11,7 +11,8 @@ public record AuthProperties(
     String privateKey,
     String redisPrefix,
     long sessionSeconds,
-    int ipAttemptsPerMinute) {
+    int ipAttemptsPerMinute,
+    boolean cookieSecure) {
 
   @Override
   public String toString() {

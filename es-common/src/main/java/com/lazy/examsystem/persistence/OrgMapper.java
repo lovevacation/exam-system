@@ -22,6 +22,14 @@ public interface OrgMapper {
   @Select("SELECT * FROM organization WHERE id=#{org} FOR UPDATE")
   Organization lock(String org);
 
+  @Select(
+      """
+      SELECT o.* FROM organization o
+      JOIN org_member m ON m.org_id=o.id
+      WHERE o.id=#{org} AND m.id=#{member} AND m.account_id=#{account} AND m.active=TRUE
+      """)
+  Organization organizationForSession(String org, String member, String account);
+
   @Insert("INSERT INTO organization(id,name,root_node_id) VALUES(#{id},#{name},#{rootNodeId})")
   void insertOrg(Organization o);
 

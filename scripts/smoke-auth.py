@@ -10,6 +10,7 @@ import tempfile
 import urllib.error
 import urllib.request
 from contextlib import ExitStack
+from http.cookies import SimpleCookie
 
 from smoke_services import free_port, start_services
 
@@ -20,7 +21,7 @@ def key(*args, input_data=None):
     return subprocess.check_output(['openssl', *args], input=input_data)
 
 
-def request(base, method, path, token=None, payload=None, status=200, extra=None):
+def request(base, method, path, token=None, payload=None, status=200, extra=None, response_headers=False):
     headers = {'Content-Type': 'application/json', **(extra or {})}
     if token:
         headers['Authorization'] = 'Bearer ' + token
@@ -30,7 +31,8 @@ def request(base, method, path, token=None, payload=None, status=200, extra=None
         with urllib.request.urlopen(req, timeout=10) as res:
             assert res.status == status, (path, res.status, status)
             body = res.read()
-            return json.loads(body) if body and res.headers.get_content_type() == 'application/json' else body or None
+            value = json.loads(body) if body and res.headers.get_content_type() == 'application/json' else body or None
+            return (value, res.headers) if response_headers else value
     except urllib.error.HTTPError as error:
         assert error.code == status, (path, error.code, error.read().decode())
         return None
@@ -52,6 +54,7 @@ def main():
             'EXAM_DB_PASSWORD': '',
             'EXAM_SMOKE_SESSION': 'true',
             'EXAM_AUTH_REDIS_PREFIX': 'exam:smoke:' + secrets.token_hex(12) + ':',
+            'EXAM_AUTH_COOKIE_SECURE': 'true',
             'EXAM_AUTH_PRIVATE_KEY': base64.b64encode(private).decode(),
             'EXAM_AUTH_PUBLIC_KEY': base64.b64encode(public).decode(),
         }
@@ -61,14 +64,34 @@ def main():
                 endpoints = start_services(ROOT, directory, env, log, cleanup)
                 base = 'http://127.0.0.1:' + port + '/api'
 
-                def call(method, path, token=None, payload=None, status=200, extra=None):
-                    return request(base, method, path, token, payload, status, extra)
+                def call(method, path, token=None, payload=None, status=200, extra=None, response_headers=False):
+                    return request(base, method, path, token, payload, status, extra, response_headers)
+
+                browser_login = '/auth/browser-login'
+                browser_session = '/auth/browser-session'
+                browser_write = {'X-Exam-Browser': '1', 'Sec-Fetch-Site': 'same-origin'}
+
+                def browser_sign_in(username):
+                    result, headers = call('POST', browser_login, payload={'login': username, 'password': secret},
+                                           status=204, extra=browser_write, response_headers=True)
+                    assert result is None
+                    parsed = SimpleCookie(headers['Set-Cookie'])['__Host-exam-session']
+                    assert parsed['secure'] and parsed['httponly'] and parsed['samesite'] == 'Lax'
+                    assert parsed['path'] == '/' and not parsed['domain'] and int(parsed['max-age']) > 0
+                    return {'Cookie': '__Host-exam-session=' + parsed.value}
 
                 path = '/auth/login'
                 call('POST', path, payload={'login': 'platform', 'password': 'incorrect'}, status=401)
                 ticket = call('POST', path, payload={'login': 'platform', 'password': secret})
                 admin = ticket['accessToken']
                 assert call('GET', '/me/platform-access', admin)['platformAdmin']
+                call('POST', browser_login, payload={'login': 'platform', 'password': secret}, status=403)
+                call('POST', browser_login, payload={'login': 'platform', 'password': secret}, status=403,
+                     extra={**browser_write, 'Sec-Fetch-Site': 'same-site'})
+                browser_admin = browser_sign_in('platform')
+                restored = call('GET', browser_session, extra=browser_admin)
+                assert restored['platformAdmin'] and restored['organization'] is None
+                assert 'accessToken' not in restored
                 assert call('GET', '/me/organizations', admin) == []
                 public = '/public/platform/resources'
                 manage = '/platform/resources'
@@ -96,6 +119,16 @@ def main():
                 first = call('POST', '/platform/organizations', admin,
                              {'name': 'First', 'accountId': ticket['accountId']})
                 one = first['id']
+                call('PUT', '/auth/organization', payload={'orgId': one}, status=403, extra=browser_admin)
+                call('PUT', '/auth/organization', payload={'orgId': one}, extra={**browser_admin, **browser_write})
+                assert call('GET', browser_session, extra=browser_admin)['organization']['id'] == one
+                call('GET', '/organizations/' + one + '/exams/mine', extra=browser_admin)
+                call('POST', '/platform/accounts', payload={'login': 'denied', 'password': secret},
+                     status=403, extra=browser_admin)
+                call('POST', '/platform/accounts', payload={'login': 'denied', 'password': secret},
+                     status=403, extra={**browser_admin, **browser_write, 'Sec-Fetch-Site': 'cross-site'})
+                call('POST', '/platform/accounts', payload={'login': 'cookie-created', 'password': secret},
+                     extra={**browser_admin, **browser_write})
                 two = call('POST', '/platform/organizations', admin,
                            {'name': 'Second', 'accountId': ticket['accountId']})['id']
                 assert len(call('GET', '/me/organizations?limit=2', admin)) == 2
@@ -131,11 +164,25 @@ def main():
                 call('GET', org, user, status=403)
                 assert call('GET', '/me/organizations', user)[0]['id'] == one
                 call('PUT', '/auth/organization', user, {'orgId': one})
+                browser_student = browser_sign_in('student')
+                call('PUT', '/auth/organization', payload={'orgId': one},
+                     extra={**browser_student, **browser_write})
+                assert call('GET', browser_session, extra=browser_student)['organization']['id'] == one
                 revision = call('GET', org, admin)['policyRevision']
                 call('PUT', org + '/members/' + bound['id'] + '/state', admin,
                      {'contextNodeId': first['rootNodeId'], 'action': 'UNBIND', 'revision': revision})
                 call('GET', org, user, status=403)
+                assert call('GET', browser_session, extra=browser_student)['organization'] is None
+                call('GET', org, extra=browser_student, status=403)
+                call('GET', '/me/platform-access', extra=browser_student)
                 assert call('GET', '/me/organizations', user) == []
+                call('POST', '/auth/logout', extra=browser_admin, status=403)
+                _, signout_headers = call('POST', '/auth/logout', extra={**browser_admin, **browser_write},
+                                          status=204, response_headers=True)
+                clearing = SimpleCookie(signout_headers['Set-Cookie'])['__Host-exam-session']
+                assert clearing['max-age'] == '0' and not clearing.value
+                call('GET', browser_session, extra=browser_admin, status=401)
+                call('GET', public, extra=browser_admin)
                 another = call('POST', path, payload={'login': 'platform', 'password': secret})['accessToken']
                 call('POST', '/auth/logout', admin, status=204)
                 call('POST', '/auth/logout', admin, status=204)
@@ -146,13 +193,14 @@ def main():
                 call('PUT', '/auth/password', another,
                      {'currentPassword': secret, 'newPassword': new_password}, status=204)
                 call('GET', '/auth/session', old, status=401)
+                call('GET', browser_session, extra=browser_student)
                 call('POST', path, payload={'login': 'platform', 'password': secret}, status=401)
                 latest = call('POST', path, payload={'login': 'platform', 'password': new_password})['accessToken']
                 parallel = call('POST', path, payload={'login': 'platform', 'password': new_password})['accessToken']
                 call('POST', '/auth/logout-all', latest, status=204)
                 call('GET', '/auth/session', latest, status=401)
                 call('GET', '/auth/session', parallel, status=401)
-                print('PASS: Redis sessions, organization scope, platform publishing, gateway routing, logout and version revocation')
+                print('PASS: Bearer and browser sessions, CSRF, organization restore, gateway routing and revocation')
         except Exception:
             print(logfile.read_text())
             raise
