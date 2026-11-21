@@ -1515,3 +1515,72 @@ tr:hover td {
 .management-content .platform-card li {
   margin-bottom: 6px;
 }
+
+.space-workspace .page-heading .platform-actions {
+  align-items: end;
+}
+
+.space-workspace summary {
+  cursor: pointer;
+  margin: 12px 0;
+}
+
+.space-section-heading,
+.space-section-heading h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+
+.space-section-heading {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.space-section-heading h2 {
+  margin: 0;
+}
+
+.space-records {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.space-records li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid #e4e8f0;
+  padding: 10px 0;
+}
+
+.space-records small {
+  display: block;
+  color: #596985;
+  margin-top: 3px;
+}
+
+.space-dialog-form {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+}
+
+.space-dialog-form label {
+  display: grid;
+  gap: 6px;
+}
+
+.space-dialog-form label input,
+.space-dialog-form label select {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 11px;
+  color: inherit;
+  background: white;
+  border: 1px solid #d8dfec;
+  border-radius: 8px;
+}

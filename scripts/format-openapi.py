@@ -34,6 +34,8 @@ RULES = {
     ('organization', 'organizations'): '按已认证账号查找当前绑定且有效的机构成员记录。',
     ('organization', 'grant'): 'allowed=true 授予，false 显式关闭，null 移除配置并恢复继承。',
     ('organization', 'access'): 'level 为 0 关闭、1 读取、2 维护、3 管理。null 恢复继承。',
+    ('organization', 'previousBindings'): '按登录账号查询可恢复的旧机构人员绑定，无需选择机构。',
+    ('organization', 'reclaimOwnBinding'): '仅原绑定账号本人可确认。确认后保持人员停用，由机构根管理员恢复资格。',
     ('organization', 'reclaim'): '验证原绑定账号。重新绑定后由根管理恢复人员资格。',
     ('organization', 'learningPolicy'): '根管理操作。会话 1–86400 秒，成绩期限不短于会话且最多 31536000 秒，两者从开始时计。',
     ('organization', 'memberState'): '根管理操作。变更后至少保留一名可登录的根管理者，自退还要求同组接任。',
@@ -65,6 +67,7 @@ RULES = {
 }
 
 SUMMARIES = {
+    'previousBindings': '列出本人可恢复绑定', 'reclaimOwnBinding': '确认恢复本人绑定',
     'browserLogin': '建立浏览器会话', 'browserSession': '恢复浏览器会话',
     'platformAccess': '查询平台管理资格', 'publicList': '列出公开资源',
     'publicDetail': '读取公开资源', 'attachment': '下载公开附件', 'manage': '列出平台资源与草稿',
@@ -348,6 +351,9 @@ def export(doc):
                     success['example'] = {'mode': 'SCORE', 'revision': 1}
                 elif group == 'learning' and action == 'feedback':
                     success['example'] = {'solution': {'optionId': 'a'}, 'analysis': '2 能被 2 整除'}
+            if group == 'organization' and action == 'reclaimOwnBinding':
+                responses.pop('200', None)
+                responses['204'] = {'description': '绑定已确认，等待机构恢复人员资格'}
             codes = ['400', '404'] + ([] if public else ['401', '403'])
             if group == 'session':
                 codes = {

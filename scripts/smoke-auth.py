@@ -176,6 +176,21 @@ def main():
                 call('GET', org, extra=browser_student, status=403)
                 call('GET', '/me/platform-access', extra=browser_student)
                 assert call('GET', '/me/organizations', user) == []
+                previous = '/me/previous-bindings'
+                assert call('GET', previous, admin) == []
+                old_binding = call('GET', previous, extra=browser_student)
+                assert old_binding == [{'orgId': one, 'organizationName': 'First',
+                                        'memberId': bound['id'], 'memberName': 'Student'}]
+                reclaim = previous + '/' + one + '/' + bound['id']
+                call('POST', reclaim, admin, status=403)
+                call('POST', reclaim, extra=browser_student, status=403)
+                call('POST', reclaim, extra={**browser_student, **browser_write}, status=204)
+                assert call('GET', previous, extra=browser_student) == []
+                assert call('GET', '/me/organizations', user) == []
+                revision = call('GET', org, admin)['policyRevision']
+                call('PUT', org + '/members/' + bound['id'] + '/state', admin,
+                     {'contextNodeId': first['rootNodeId'], 'action': 'ENABLE', 'revision': revision})
+                assert call('GET', '/me/organizations', user)[0]['id'] == one
                 call('POST', '/auth/logout', extra=browser_admin, status=403)
                 _, signout_headers = call('POST', '/auth/logout', extra={**browser_admin, **browser_write},
                                           status=204, response_headers=True)

@@ -2860,6 +2860,23 @@
         ],
         "type": "object"
       },
+      "com.lazy.examsystem.persistence.OrgMapper.PreviousBinding": {
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "memberName": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "organizationName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "com.lazy.examsystem.persistence.Rows.Access": {
         "properties": {
           "accessLevel": {
@@ -3032,6 +3049,9 @@
             "type": "string"
           },
           "resourceId": {
+            "type": "string"
+          },
+          "title": {
             "type": "string"
           },
           "type": {
@@ -4523,6 +4543,129 @@
           }
         },
         "summary": "查询平台管理资格",
+        "tags": [
+          "机构与权限"
+        ],
+        "x-module": "es-organization"
+      }
+    },
+    "/api/me/previous-bindings": {
+      "get": {
+        "description": "管理请求按本机构和所选层级鉴权。按登录账号查询可恢复的旧机构人员绑定，无需选择机构。",
+        "operationId": "organization_previousBindings_get_api_me_previous_bindings",
+        "parameters": [
+          {
+            "description": "每页条数，1–100。",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "跳过的条目数，从 0 开始。",
+            "example": 0,
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/com.lazy.examsystem.persistence.OrgMapper.PreviousBinding"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "列出本人可恢复绑定",
+        "tags": [
+          "机构与权限"
+        ],
+        "x-module": "es-organization"
+      }
+    },
+    "/api/me/previous-bindings/{org}/{member}": {
+      "post": {
+        "description": "管理请求按本机构和所选层级鉴权。仅原绑定账号本人可确认。确认后保持人员停用，由机构根管理员恢复资格。",
+        "operationId": "organization_reclaimOwnBinding_post_api_me_previous_bindings_org_member_",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "member 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "member",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "绑定已确认，等待机构恢复人员资格"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "确认恢复本人绑定",
         "tags": [
           "机构与权限"
         ],

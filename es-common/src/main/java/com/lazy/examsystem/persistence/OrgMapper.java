@@ -213,6 +213,25 @@ public interface OrgMapper {
           + " account_id=#{actor}")
   int claimPreviousBinding(String org, String member, String actor);
 
+  @Update(
+      "UPDATE org_member SET account_id=#{actor}, active=FALSE WHERE org_id=#{org}"
+          + " AND id=#{member} AND account_id IS NULL AND active=FALSE")
+  int restoreUnboundMember(String org, String member, String actor);
+
+  record PreviousBinding(
+      String orgId, String organizationName, String memberId, String memberName) {}
+
+  @Select(
+      """
+      SELECT b.org_id,o.name AS organization_name,b.member_id,m.name AS member_name
+      FROM previous_member_binding b
+      JOIN organization o ON o.id=b.org_id
+      JOIN org_member m ON m.org_id=b.org_id AND m.id=b.member_id
+      WHERE b.account_id=#{actor} AND m.account_id IS NULL AND m.active=FALSE
+      ORDER BY b.org_id,b.member_id LIMIT #{limit} OFFSET #{offset}
+      """)
+  List<PreviousBinding> previousBindings(String actor, int limit, int offset);
+
   @Delete("DELETE FROM role_capability WHERE org_id=#{org} AND role_id=#{role}")
   void clearGrants(String org, String role);
 

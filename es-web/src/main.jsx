@@ -1,19 +1,22 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BookOpen, ClipboardCheck, Settings } from "lucide-react";
+import { BookOpen, ClipboardCheck, Layers, Settings } from "lucide-react";
 import { Access } from "./Access";
 import { Bank } from "./Bank";
+import { BindingRecovery } from "./BindingRecovery";
 import { Attempt, Exams } from "./Exams";
 import { Brand, Frame, Notice } from "./ui";
 import { OrganizationPicker, Platform } from "./Platform";
 import { OrganizationManagement } from "./OrganizationManagement";
 import { demoOrg } from "./data";
 import { id, request } from "./api";
+import { SpaceWorkspace } from "./spaces/SpaceWorkspace";
 import "./styles.css";
 
 const workspacePages = [
   { key: "bank", label: "题库管理", icon: BookOpen, component: Bank },
   { key: "exams", label: "我的考试", icon: ClipboardCheck, component: Exams },
+  { key: "spaces", label: "空间工作区", icon: Layers, component: SpaceWorkspace, requiresOrganization: true },
   { key: "org-management", label: "机构管理", icon: Settings, component: OrganizationManagement, requiresManagement: true },
 ];
 
@@ -146,6 +149,9 @@ function App() {
   if (page === "organizations") {
     return <OrganizationPicker call={call} select={select} back={openPlatform} />;
   }
+  if (page === "recover-binding" && account) {
+    return <BindingRecovery call={call} back={openPlatform} />;
+  }
   if (page === "platform" || page === "management") {
     return <Platform account={account} call={call} section={page} go={setPage} logout={logout} />;
   }
@@ -164,7 +170,9 @@ function App() {
       </main>
     );
   const active = workspacePages.find((item) => item.key === page) || workspacePages[0];
-  const menu = workspacePages.filter((item) => !item.requiresManagement || managementNodes.length > 0);
+  const menu = workspacePages.filter((item) =>
+    (!item.requiresOrganization || org) && (!item.requiresManagement || managementNodes.length > 0),
+  );
   const Page = active.component;
   return (
     <Frame

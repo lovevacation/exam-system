@@ -1,6 +1,6 @@
 import React from "react";
 import { useState } from "react";
-import { id, query } from "../api";
+import { SpaceSettings } from "../spaces/SpaceSettings";
 import { levels } from "./spaceLevels";
 import { Editor, Selector } from "./forms";
 
@@ -8,21 +8,6 @@ export function Spaces({ spaces, write, busy, root, call, base, refresh, loadMor
   const [spaceId, setSpaceId] = useState("");
   const item = spaces.find(({ space }) => space.id === spaceId);
   const space = item?.space;
-
-  function save(event) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    refresh(() => call(base + "/spaces/" + id(space.id), {
-      method: "PUT",
-      body: {
-        revision: space.revision,
-        name: data.get("name"),
-        description: data.get("description"),
-        status: data.get("status"),
-        publicRead: data.has("publicRead"),
-      },
-    }));
-  }
 
   return (
     <div className="management-forms">
@@ -38,20 +23,7 @@ export function Spaces({ spaces, write, busy, root, call, base, refresh, loadMor
           <p>{space.description || "暂无说明"} · {levels[item.effectiveLevel]}</p>
         )}
         {space && item.configuredLevel >= 3 && (
-          <form key={space.id + ":" + space.revision} onSubmit={save}>
-            <label>空间名称<input name="name" defaultValue={space.name} required maxLength={200} /></label>
-            <label>说明<textarea name="description" defaultValue={space.description} rows={3} maxLength={2000} /></label>
-            <label>状态<select name="status" defaultValue={space.status}>
-              <option value="ACTIVE">启用</option><option value="DISABLED">停用</option>
-            </select></label>
-            <label className="management-checkbox"><input name="publicRead" type="checkbox" defaultChecked={space.publicRead} /> 允许公开读取</label>
-            <div className="platform-actions">
-              <button className="primary" disabled={busy}>保存空间</button>
-              <button className="secondary" type="button" disabled={busy} onClick={() => {
-                if (window.confirm("删除此空空间？")) refresh(() => call(base + "/spaces/" + id(space.id) + query({ revision: String(space.revision) }), { method: "DELETE" }));
-              }}>删除空间</button>
-            </div>
-          </form>
+          <SpaceSettings {...{ space, busy, call, base, refresh }} />
         )}
       </section>
     </div>

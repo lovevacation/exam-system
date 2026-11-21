@@ -305,6 +305,7 @@ export function Platform({ account, call, section, go, logout }) {
           {account ? (
             <>
               <button className="primary" onClick={() => go("organizations")}>进入机构</button>
+              <button className="secondary" onClick={() => go("recover-binding")}>恢复人员绑定</button>
               <button className="secondary" disabled={leaving} onClick={leave}>退出登录</button>
             </>
           ) : <button className="primary" onClick={() => go("access")}>登录</button>}

@@ -464,8 +464,15 @@ public class OrganizationService {
     actor(actor);
     require(db.claimPreviousBinding(org, member, actor) == 1, 403, "需要原绑定账号本人验证");
     require(db.members(org).stream().noneMatch(m -> actor.equals(m.accountId())), 409, "账号已绑定其他人员");
-    db.memberState(org, member, actor, false);
+    require(db.restoreUnboundMember(org, member, actor) == 1, 409, "人员绑定状态已变化");
     audit(org, actor, "RECLAIM_BINDING", member, "原账号确认，等待恢复人员资格");
+  }
+
+  @Transactional(readOnly = true)
+  public List<OrgMapper.PreviousBinding> previousBindings(String actor, int limit, int offset) {
+    actor(actor);
+    require(limit >= 1 && limit <= 100 && offset >= 0 && offset <= 100000, 400, "分页参数不合法");
+    return db.previousBindings(actor, limit, offset);
   }
 
   public void roleState(

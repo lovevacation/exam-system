@@ -1,0 +1,35 @@
+import { useEffect, useState } from "react";
+import { query } from "./api";
+
+const PAGE_SIZE = 25;
+
+export function useOffsetList(call, path, refresh = 0) {
+  const [offset, setOffset] = useState(0);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const current = result?.path === path && result?.refresh === refresh && result?.offset === offset;
+
+  useEffect(() => {
+    if (!path) return;
+    const controller = new AbortController();
+    setError("");
+    call(path + query({ limit: PAGE_SIZE, offset }), { signal: controller.signal })
+      .then((items) => {
+        if (!controller.signal.aborted) setResult({ items, offset, refresh, path });
+      })
+      .catch((failure) => {
+        if (!controller.signal.aborted) setError(failure.message);
+      });
+    return () => controller.abort();
+  }, [call, path, offset, refresh, attempt]);
+
+  return {
+    items: current ? result.items : [],
+    loading: Boolean(path) && !current && !error,
+    error,
+    previous: offset > 0 ? () => setOffset(offset - PAGE_SIZE) : null,
+    next: current && result.items.length === PAGE_SIZE ? () => setOffset(offset + PAGE_SIZE) : null,
+    retry: () => setAttempt((value) => value + 1),
+  };
+}

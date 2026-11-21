@@ -114,6 +114,24 @@ public class OrganizationController {
     return service.organizations(p.getName(), after, limit);
   }
 
+  @GetMapping("/me/previous-bindings")
+  ResponseEntity<java.util.List<com.lazy.examsystem.persistence.OrgMapper.PreviousBinding>>
+      previousBindings(
+          Principal p,
+          @RequestParam(defaultValue = "20") int limit,
+          @RequestParam(defaultValue = "0") int offset) {
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .body(service.previousBindings(p.getName(), limit, offset));
+  }
+
+  @PostMapping("/me/previous-bindings/{org}/{member}")
+  ResponseEntity<Void> reclaimOwnBinding(
+      Principal p, @PathVariable String org, @PathVariable String member) {
+    service.claimPreviousBinding(org, p.getName(), member);
+    return ResponseEntity.noContent().build();
+  }
+
   @GetMapping("/organizations/{org}/directory/{directory}")
   java.util.List<?> directory(
       Principal p,

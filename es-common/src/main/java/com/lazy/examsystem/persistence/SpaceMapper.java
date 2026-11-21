@@ -51,10 +51,15 @@ public interface SpaceMapper {
   Resource resource(String org, String id);
 
   @Select(
-      "SELECT f.id,f.directory_id,f.resource_id,r.type FROM resource_ref f JOIN resource r ON"
-          + " r.org_id=f.org_id AND r.id=f.resource_id WHERE f.org_id=#{org} AND"
-          + " f.space_id=#{space} AND r.stage='SPACE' AND r.available=TRUE ORDER BY f.id LIMIT"
-          + " #{limit} OFFSET #{offset}")
+      """
+      SELECT f.id,f.directory_id,f.resource_id,r.type,qv.title
+      FROM resource_ref f JOIN resource r ON r.org_id=f.org_id AND r.id=f.resource_id
+      LEFT JOIN question q ON r.type='QUESTION' AND q.org_id=r.org_id AND q.id=r.id
+      LEFT JOIN question_version qv ON qv.org_id=q.org_id AND qv.question_id=q.id
+          AND qv.id=q.latest_version_id
+      WHERE f.org_id=#{org} AND f.space_id=#{space} AND r.stage='SPACE' AND r.available=TRUE
+      ORDER BY f.id LIMIT #{limit} OFFSET #{offset}
+      """)
   List<RefView> refs(String org, String space, int limit, int offset);
 
   @Select("SELECT COUNT(*) FROM resource_ref WHERE org_id=#{org} AND space_id=#{space}")

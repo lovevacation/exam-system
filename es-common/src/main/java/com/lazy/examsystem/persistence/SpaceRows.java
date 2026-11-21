@@ -26,5 +26,6 @@ public final class SpaceRows {
   public record Ref(
       String id, String orgId, String spaceId, String directoryId, String resourceId) {}
 
-  public record RefView(String id, String directoryId, String resourceId, String type) {}
+  public record RefView(
+      String id, String directoryId, String resourceId, String type, String title) {}
 }
