@@ -39,13 +39,16 @@ public class OrganizationTemplates {
       Map.of("bank", "教师题库", "learning", "学习资料", "archive", "正式成绩归档");
   private static final List<Plan> PLANS =
       List.of(
-          school(),
-          training(),
-          singleRole("manager", "层级管理员", manager(SCOPE)),
-          singleRole("organizer", "考试组织者", organizer(SCOPE, true)),
-          singleRole("teacher", "任课教师", teacher(SCOPE)),
-          singleRole("grader", "阅卷助教", grader(SCOPE)),
-          singleRole("student", "学生", student(SCOPE)));
+          school(false),
+          school(true),
+          training(false),
+          training(true),
+          singleRole("manager", manager(SCOPE, false)),
+          singleRole("grading-manager", manager(SCOPE, true)),
+          singleRole("organizer", organizer(SCOPE, true)),
+          singleRole("teacher", teacher(SCOPE)),
+          singleRole("grader", grader(SCOPE)),
+          singleRole("student", student(SCOPE)));
 
   private final OrganizationService organizations;
   private final OrganizationAccess access;
@@ -63,8 +66,12 @@ public class OrganizationTemplates {
     this.spaceDb = spaceDb;
   }
 
-  private static RoleSpec manager(String node) {
-    return new RoleSpec(node, "层级管理员", List.of(LEVEL_MANAGE), Map.of());
+  private static RoleSpec manager(String node, boolean delegatesGrading) {
+    return new RoleSpec(
+        node,
+        delegatesGrading ? "层级管理员（可授阅卷权）" : "层级管理员",
+        delegatesGrading ? List.of(LEVEL_MANAGE, GRADE) : List.of(LEVEL_MANAGE),
+        Map.of());
   }
 
   private static RoleSpec organizer(String node, boolean sharedArchive) {
@@ -91,29 +98,29 @@ public class OrganizationTemplates {
     return new RoleSpec(node, "学生", List.of(SELF_LEARN), Map.of("learning", 1));
   }
 
-  private static Plan singleRole(String id, String name, RoleSpec role) {
-    return new Plan(id, name, List.of(), List.of(role), PRIVATE_SPACES);
+  private static Plan singleRole(String id, RoleSpec role) {
+    return new Plan(id, role.name(), List.of(), List.of(role), PRIVATE_SPACES);
   }
 
-  private static Plan school() {
+  private static Plan school(boolean delegatesGrading) {
     return new Plan(
-        "school",
-        "学校教务",
+        delegatesGrading ? "school-local-grading" : "school",
+        delegatesGrading ? "学校教务（班级授予阅卷权）" : "学校教务",
         List.of(
             new NodeSpec("department", SCOPE, "教学部"),
             new NodeSpec("grade", "department", "年级"),
             new NodeSpec("class-a", "grade", "一班"),
             new NodeSpec("class-b", "grade", "二班")),
         List.of(
-            manager("department"),
-            manager("grade"),
+            manager("department", false),
+            manager("grade", false),
             organizer("grade", true),
-            manager("class-a"),
+            manager("class-a", delegatesGrading),
             organizer("class-a", false),
             teacher("class-a"),
             grader("class-a"),
             student("class-a"),
-            manager("class-b"),
+            manager("class-b", delegatesGrading),
             organizer("class-b", false),
             teacher("class-b"),
             grader("class-b"),
@@ -121,15 +128,15 @@ public class OrganizationTemplates {
         PRIVATE_SPACES);
   }
 
-  private static Plan training() {
+  private static Plan training(boolean delegatesGrading) {
     return new Plan(
-        "training",
-        "培训项目",
+        delegatesGrading ? "training-local-grading" : "training",
+        delegatesGrading ? "培训项目（班级授予阅卷权）" : "培训项目",
         List.of(new NodeSpec("project", SCOPE, "培训项目"), new NodeSpec("class", "project", "培训班")),
         List.of(
-            manager("project"),
+            manager("project", false),
             organizer("project", true),
-            manager("class"),
+            manager("class", delegatesGrading),
             teacher("class"),
             grader("class"),
             student("class")),

@@ -22,6 +22,9 @@ export function Templates({ base, call, context, root, view, refresh, busy, cont
   const choice = choices.find(({ plan }) => plan.id === selected);
   const plan = choice?.plan;
   const structure = Boolean(plan?.nodes.length);
+  const grantsGradingManagement = plan?.roles.some(({ capabilities }) =>
+    capabilities.includes("LEVEL_MANAGE") && capabilities.includes("GRADE"));
+  const hasManager = plan?.roles.some(({ capabilities }) => capabilities.includes("LEVEL_MANAGE"));
   const index = new Map(plan?.nodes.map((node) => [node.key, node]));
 
   function destination(key) {
@@ -66,6 +69,8 @@ export function Templates({ base, call, context, root, view, refresh, busy, cont
     </select></label>}
     {plan && <>
       <Notice error>{choice.reason}</Notice>
+      {grantsGradingManagement && <p>「层级管理员（可授阅卷权）」可在管理范围内配置阅卷权限、任命阅卷助教。管理员本人也可成为符合条件的阅卷候选人，实际批卷仍需考试负责人分派任务。</p>}
+      {hasManager && !grantsGradingManagement && <p>此模板的层级管理员只有层级管理权。阅卷身份的授权和任命由持有阅卷权的上级管理身份处理。</p>}
       {structure && <section className="question-subcard question-fields">
         <h3>将创建的组织层级</h3>
         <label>新分支名称<input maxLength={100} disabled={busy} value={branchName}

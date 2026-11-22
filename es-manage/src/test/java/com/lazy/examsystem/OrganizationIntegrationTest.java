@@ -190,6 +190,7 @@ class OrganizationIntegrationTest {
     String account =
         service.createAccount(platform, UUID.randomUUID().toString(), "test-password-123");
     var person = service.addMember(org, admin, role, account, "班级管理员");
+    assertFalse(graph.capability(manager.id(), Capability.GRADE));
     service.appointment(org, admin, role, manager.id(), person.id(), true);
     var delegated = httpBasic(db.account(account).loginKey(), "test-password-123");
     mvc.perform(get(path).with(delegated).param("contextNodeId", classNode.id()))
@@ -213,6 +214,69 @@ class OrganizationIntegrationTest {
                             db.lock(org).policyRevision()))))
         .andExpect(status().isForbidden());
     assertEquals(5, db.nodes(org).size());
+  }
+
+  @Test
+  void gradingTemplatesLetClassManagersAppointLocalGraders() throws Exception {
+    var auth = httpBasic(db.account(admin).loginKey(), "test-password-123");
+    String path = "/api/organizations/" + org + "/configuration-templates";
+    for (String template :
+        List.of("school-local-grading", "training-local-grading", "grading-manager")) {
+      mvc.perform(
+              post(path)
+                  .with(auth)
+                  .header("Idempotency-Key", template)
+                  .contentType("application/json")
+                  .content(
+                      json.writeValueAsString(
+                          Map.of(
+                              "contextNodeId",
+                              root,
+                              "templateId",
+                              template,
+                              "revision",
+                              db.lock(org).policyRevision()))))
+          .andExpect(status().isOk());
+    }
+
+    var configured = db.roles(org).stream().filter(r -> r.name().equals("层级管理员（可授阅卷权）")).toList();
+    var nodes = service.graph(org).nodes;
+    assertEquals(
+        Set.of("一班", "二班", "培训班", "测试机构"),
+        configured.stream()
+            .map(r -> nodes.get(r.nodeId()).name())
+            .collect(java.util.stream.Collectors.toSet()));
+    var local =
+        configured.stream()
+            .filter(r -> nodes.get(r.nodeId()).name().equals("一班"))
+            .findFirst()
+            .orElseThrow();
+    var localAccount = service.createAccount(platform, "local-" + org, "test-password-123");
+    var localMember = service.addMember(org, admin, role, localAccount, "班级管理员");
+    service.appointment(org, admin, role, local.id(), localMember.id(), true);
+    var graderAccount = service.createAccount(platform, "grader-" + org, "test-password-123");
+    var grader = service.addMember(org, admin, role, graderAccount, "阅卷人");
+    var scope = new OrganizationService.ManagementContext(local.nodeId(), null);
+    var helper = service.addRole(org, localAccount, scope, local.nodeId(), null, "本班阅卷人");
+    service.configure(org, localAccount, scope, helper.id(), Capability.GRADE, true);
+    service.appointment(org, localAccount, scope, helper.id(), grader.id(), true);
+    assertEquals(true, service.permissions(org, graderAccount, local.nodeId(), null).get("GRADE"));
+    assertEquals(
+        false, service.permissions(org, localAccount, local.nodeId(), null).get("EXAM_ORGANIZE"));
+
+    var sibling =
+        configured.stream()
+            .filter(r -> nodes.get(r.nodeId()).name().equals("二班"))
+            .findFirst()
+            .orElseThrow();
+    assertEquals(
+        403,
+        assertThrows(
+                DomainException.class,
+                () ->
+                    service.configure(
+                        org, localAccount, scope, sibling.id(), Capability.GRADE, true))
+            .status());
   }
 
   @Test

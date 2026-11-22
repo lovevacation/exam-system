@@ -5104,7 +5104,7 @@
     },
     "/api/organizations/{org}/configuration-templates": {
       "get": {
-        "description": "管理请求按本机构和所选层级鉴权。读取选定操作层级的推荐机构划分和身份。仅本层管理身份可列出，allowed 说明功能权限是否齐备。",
+        "description": "管理请求按本机构和所选层级鉴权。读取选定操作层级的推荐机构划分和身份。仅本层管理身份可列出，allowed 说明功能权限是否齐备。school-local-grading 与 training-local-grading 给新建班级管理员授予 GRADE。",
         "operationId": "organization_configurationTemplates_get_api_organizations_org_configuration_templates",
         "parameters": [
           {
