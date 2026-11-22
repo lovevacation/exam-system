@@ -896,11 +896,30 @@ class GradingIntegrationTest {
     error(404, () -> grades.archive(org, admin, exam, revision, readOnly));
     var archive = grades.archive(org, admin, exam, revision, space);
     assertEquals(archive, grades.archive(org, admin, exam, revision, space));
-    assertTrue(grades.archivedRosters(org, admin, space, "", 10).items().contains(archive));
+    var rosterEntry = grades.archivedRosters(org, admin, space, "", 10).items().getFirst();
+    assertEquals(archive.id(), rosterEntry.id());
+    assertEquals(archive.spaceId(), rosterEntry.spaceId());
+    assertEquals(exam, rosterEntry.examId());
     String resultRef = archiveSpaces.resourceRef(org, space, record.resultId());
     String snapshotRef = archiveSpaces.resourceRef(org, space, snapshot);
     var result = (View) grades.archivedBody(org, admin, space, resultRef);
     assertEquals(record.resultId(), result.id());
+    assertEquals(result, grades.archivedResults(org, admin, exam, "", 20).items().getFirst());
+    assertFalse(grades.archivedChanges(org, admin, exam, result.id(), "", 20).items().isEmpty());
+    error(404, () -> grades.archivedResults(org, graderAccount, exam, "", 20));
+    error(404, () -> grades.archivedChanges(org, graderAccount, exam, result.id(), "", 20));
+    error(404, () -> grades.result(org, admin, exam, result.id()));
+    assertFalse(
+        exams
+            .list(
+                org,
+                admin,
+                exams.mine(org, studentAccount, "", 10).items().getFirst().contextId(),
+                true,
+                "",
+                20)
+            .items()
+            .isEmpty());
     String attemptId = gdb.result(org, result.id()).attemptId();
     assertTrue(
         ((Map<?, ?>)
@@ -962,6 +981,10 @@ class GradingIntegrationTest {
     grades.removeRosterReference(org, admin, space, archive.id());
     error(404, () -> grades.archivedRoster(org, admin, space, archive.id(), "", 10));
     assertEquals(archive, grades.archive(org, admin, exam, revision, space));
+    assertEquals(score.result(), grades.personal(org, studentAccount, exam).result());
+    sql.update("DELETE FROM resource_ref WHERE id=?", resultRef);
+    assertTrue(grades.archivedResults(org, admin, exam, "", 20).items().isEmpty());
+    error(404, () -> grades.archivedChanges(org, admin, exam, result.id(), "", 20));
     assertEquals(score.result(), grades.personal(org, studentAccount, exam).result());
   }
 

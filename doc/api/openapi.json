@@ -796,6 +796,20 @@
         },
         "type": "object"
       },
+      "com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.GradingModel.ArchivedRoster": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.exam.GradingModel.ArchivedRoster"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.GradingModel.Change": {
         "properties": {
           "items": {
@@ -843,20 +857,6 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/com.lazy.examsystem.exam.GradingModel.View"
-            },
-            "type": "array"
-          },
-          "nextCursor": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.persistence.ExamMapper.Archive": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/com.lazy.examsystem.exam.persistence.ExamMapper.Archive"
             },
             "type": "array"
           },
@@ -999,6 +999,30 @@
             "type": "string"
           },
           "state": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.GradingModel.ArchivedRoster": {
+        "properties": {
+          "examId": {
+            "type": "string"
+          },
+          "examRevision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "spaceId": {
             "type": "string"
           },
           "title": {
@@ -1202,6 +1226,9 @@
           "examId": {
             "type": "string"
           },
+          "examTitle": {
+            "type": "string"
+          },
           "graderMemberId": {
             "type": "string"
           },
@@ -1251,6 +1278,9 @@
           "examId": {
             "type": "string"
           },
+          "examTitle": {
+            "type": "string"
+          },
           "graderMemberId": {
             "type": "string"
           },
@@ -1293,6 +1323,9 @@
       },
       "com.lazy.examsystem.exam.GradingModel.View": {
         "properties": {
+          "activeGraderName": {
+            "type": "string"
+          },
           "activeTaskId": {
             "type": "string"
           },
@@ -1301,6 +1334,9 @@
             "type": "integer"
           },
           "candidateId": {
+            "type": "string"
+          },
+          "candidateName": {
             "type": "string"
           },
           "corrected": {
@@ -5020,7 +5056,7 @@
     },
     "/api/organizations/{org}/exams": {
       "get": {
-        "description": "组织操作检查上下文的本层考试组织能力及负责人关系。个人入口校验冻结名单。可选 contextId 限定当前组织层级，服务端校验该层级资格并排除已归档活动。省略时返回所有当前有资格管理的本人考试。",
+        "description": "组织操作检查上下文的本层考试组织能力及负责人关系。个人入口校验冻结名单。可选 contextId 限定当前组织层级，服务端校验该层级资格并默认排除已归档活动。archived=true 时只列本层已归档活动。省略 contextId 时返回所有当前有资格管理的本人考试。",
         "operationId": "exam_list_get_api_organizations_org_exams",
         "parameters": [
           {
@@ -5041,6 +5077,17 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "是否仅列出已归档考试。为 true 时必须指定 contextId。",
+            "example": false,
+            "in": "query",
+            "name": "archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
             }
           },
           {
@@ -5909,6 +5956,182 @@
           }
         },
         "summary": "将正式考试归档至空间",
+        "tags": [
+          "阅卷、成绩与归档"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/exams/{exam}/archived-results": {
+      "get": {
+        "description": "阅卷校验考试范围和任务分派。归档访问检查当前空间权限，个人成绩按开放档位返回。仅当前负责人可读，校验本场组织资格、目标空间读权限，以及同机构下仍可读取的本场成绩引用。",
+        "operationId": "grading_archivedResults_get_api_organizations_org_exams_exam_archived_results",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "exam 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "exam",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "字符串游标从上一页末项取得。整数游标按版本或快照序号继续。",
+            "example": "",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 36,
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数，1–100。",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.GradingModel.View"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "列出本场归档成绩",
+        "tags": [
+          "阅卷、成绩与归档"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/exams/{exam}/archived-results/{result}/changes": {
+      "get": {
+        "description": "阅卷校验考试范围和任务分派。归档访问检查当前空间权限，个人成绩按开放档位返回。仅当前负责人可读，要求目标空间仍可读取该成绩引用且成绩属于本场。",
+        "operationId": "grading_archivedChanges_get_api_organizations_org_exams_exam_archived_results_result_changes",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "exam 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "exam",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "result 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "result",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "字符串游标从上一页末项取得。整数游标按版本或快照序号继续。",
+            "example": "",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 36,
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数，1–100。",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.GradingModel.Change"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "列出归档成绩的评分变更",
         "tags": [
           "阅卷、成绩与归档"
         ],
@@ -14508,7 +14731,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.persistence.ExamMapper.Archive"
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.GradingModel.ArchivedRoster"
                 }
               }
             },

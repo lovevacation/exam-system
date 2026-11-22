@@ -1761,3 +1761,22 @@ tr:hover td {
   width: auto;
   flex: none;
 }
+
+.answer-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.grading-criteria {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.grading-criteria .question-line {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+
+.exam-archive-list {
+  grid-column: 1 / -1;
+}

@@ -1,11 +1,12 @@
 import React, { useState } from "react";
 import { CalendarCheck, Plus } from "lucide-react";
 import { id, query } from "../api";
-import { Notice } from "../ui";
+import { Notice, PageControls } from "../ui";
 import { useIdempotentPost } from "../useIdempotentPost";
 import { ExamEditor, ReasonDialog } from "./ExamEditor";
-import { PageControls } from "./ExamConfig";
-import { displayTime, states, useCursorPage } from "./model";
+import { displayTime, states } from "./model";
+import { ExamGrading } from "../grading/ExamGrading";
+import { useCursorPage } from "../useCursorPage";
 
 function ExamList({ title, path, call, busy, action, select }) {
   const page = useCursorPage(call, path);
@@ -25,12 +26,15 @@ function ExamList({ title, path, call, busy, action, select }) {
 export function ExamWorkspace({ org, call, examContexts, reportUnsaved }) {
   const [contextId, setContextId] = useState("");
   const [editor, setEditor] = useState(null);
+  const [showArchives, setShowArchives] = useState(false);
+  const [archivedExam, setArchivedExam] = useState(null);
   const [target, setTarget] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const create = useIdempotentPost(call);
-  const base = "/organizations/" + id(org.id) + "/exams";
+  const organization = "/organizations/" + id(org.id);
+  const base = organization + "/exams";
   const context = examContexts.find((item) => item.id === contextId) || examContexts[0];
 
   async function run(action) {
@@ -52,8 +56,10 @@ export function ExamWorkspace({ org, call, examContexts, reportUnsaved }) {
     </header>
     <Notice error>{!target && error}</Notice>
     <Notice>{message}</Notice>
-    {!context ? <p>当前账号没有可组织考试的层级。</p> : editor ? <ExamEditor
-      key={editor.exam?.id || "new"} context={editor.context} initial={editor.exam}
+    {!context ? <p>当前账号没有可组织考试的层级。</p> : archivedExam ?
+      <ExamGrading exam={archivedExam} base={organization} call={call} archived back={() => setArchivedExam(null)} />
+      : editor ? <ExamEditor
+      key={editor.exam?.id || "new"} organization={organization} context={editor.context} initial={editor.exam}
       {...{ base, call, create, reportUnsaved }} close={(notice) => {
         setEditor(null);
         setMessage(notice || "");
@@ -72,12 +78,20 @@ export function ExamWorkspace({ org, call, examContexts, reportUnsaved }) {
           setEditor({ context, exam: null });
         }}><Plus size={17} /> 新建考试</button>
       </section>
-      <div className="management-forms" key={context.id}>
+      <div className="platform-actions">
+        <button type="button" className="secondary" disabled={busy} aria-pressed={showArchives} onClick={() => {
+          setShowArchives(!showArchives);
+          setError("");
+          setMessage("");
+        }}>{showArchives ? "显示未归档考试" : "显示已归档考试"}</button>
+      </div>
+      {showArchives ? <ExamList key={context.id} title="我负责的已归档考试" path={base + query({ contextId: context.id, archived: true })}
+        {...{ call, busy }} action="归档后纠错" select={setArchivedExam} /> : <div className="management-forms" key={context.id}>
         <ExamList title="我的考试活动" path={base + query({ contextId: context.id })} {...{ call, busy }} action="打开考试"
           select={(row) => run(async () => setEditor({ context, exam: await call(base + "/" + id(row.id)) }))} />
         <ExamList title="可接管考试" path={base + "/contexts/" + id(context.id) + "/takeovers"} {...{ call, busy }} action="接管考试"
           select={(row) => { setError(""); setMessage(""); setTarget(row); }} />
-      </div>
+      </div>}
       {target && <ReasonDialog action="接管考试" title={target.title} {...{ busy, error }} close={() => {
         setTarget(null);
         setError("");

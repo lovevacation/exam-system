@@ -368,11 +368,13 @@ public class ExamService {
   }
 
   @Transactional(readOnly = true)
-  public Page<Summary> list(String org, String actor, String context, String after, int limit) {
+  public Page<Summary> list(
+      String org, String actor, String context, boolean archived, String after, int limit) {
     page(after, limit);
+    require(!archived || context != null, 400, "归档列表需要指定组织层级");
     var m = context == null ? member(org, actor) : organizer(org, actor, context);
     var g = organization.graph(org, m.id());
-    var rows = db.list(org, m.id(), context, after, limit);
+    var rows = db.list(org, m.id(), context, archived, after, limit);
     return new Page<>(
         rows.stream()
             .filter(e -> g.allowsOperation(m.id(), e.contextId(), Capability.EXAM_ORGANIZE))

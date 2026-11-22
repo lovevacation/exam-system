@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { id, query } from "../api";
-import { Dialog, Notice } from "../ui";
-import { ExamConfig, ExamPaper, PageControls } from "./ExamConfig";
-import { configFields, displayTime, examConfig, participation, states, useCursorPage } from "./model";
+import { Dialog, Notice, PageControls } from "../ui";
+import { ExamConfig, ExamPaper } from "./ExamConfig";
+import { configFields, displayTime, examConfig, participation, states } from "./model";
+import { ExamGrading } from "../grading/ExamGrading";
+import { useCursorPage } from "../useCursorPage";
 
 export function ReasonDialog({ action, title, busy, error, close, confirm }) {
   const [reason, setReason] = useState("");
@@ -53,12 +55,13 @@ function FrozenRoster({ call, path }) {
   </section>;
 }
 
-export function ExamEditor({ initial, context, base, call, create, close, reportUnsaved }) {
+export function ExamEditor({ initial, context, base, organization, call, create, close, reportUnsaved }) {
   const [exam, setExam] = useState(initial);
   const [fields, setFields] = useState(() => configFields(initial));
   const [dirty, setDirty] = useState(false);
   const [preview, setPreview] = useState(null);
   const [dialog, setDialog] = useState(null);
+  const [grading, setGrading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
@@ -156,6 +159,9 @@ export function ExamEditor({ initial, context, base, call, create, close, report
     });
   }
 
+  if (grading) return <ExamGrading exam={exam} base={organization} call={call}
+    back={() => setGrading(false)} onArchive={close} />;
+
   return <section className="platform-card question-fields">
     <div className="question-section-heading">
       <div><h2>{exam?.title || "新建考试"}</h2><small>{context.path.join(" / ")}</small></div>
@@ -188,6 +194,7 @@ export function ExamEditor({ initial, context, base, call, create, close, report
       {exam.cancellationReason && <p>取消原因 · {exam.cancellationReason}</p>}
       <div className="platform-actions">
         <button type="button" className="secondary" onClick={() => setDialog("paper")}>查看绑定试卷</button>
+        {exam.state === "PUBLISHED" && <button type="button" className="secondary" onClick={() => setGrading(true)}>阅卷与成绩</button>}
         {exam.state === "PUBLISHED" && <button type="button" className="secondary" onClick={() => {
           setError("");
           setDialog("cancel");

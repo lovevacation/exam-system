@@ -114,6 +114,15 @@ export function Notice({ children, error = false }) {
   ) : null;
 }
 
+export function PageControls({ page, label }) {
+  return <>
+    <Notice error>{page.error}</Notice>
+    {page.busy && <p role="status">正在读取{label}…</p>}
+    {page.error && <button type="button" className="secondary" onClick={page.retry}>重试读取{label}</button>}
+    {page.next && !page.error && <button type="button" className="secondary" disabled={page.busy} onClick={page.more}>加载更多{label}</button>}
+  </>;
+}
+
 export function Dialog({ title, children, close }) {
   const ref = React.useRef(null);
   useEffect(() => {
@@ -202,6 +211,10 @@ export function QuestionBody({ content, answer, change, attachment }) {
           </button>
         );
       })}
+      {readOnly && content.type === "TEXT" && selected.text && <p className="answer-text">{selected.text}</p>}
+      {readOnly && content.type === "FILL" && answer && (b.blanks || []).map((key, i) =>
+        <p key={key}>填空 {i + 1} · {selected.blanks?.[key] ?? "未作答"}</p>
+      )}
       {!readOnly && content.type === "TEXT" && (
         <textarea
           className="field"

@@ -159,7 +159,7 @@ public class GradingService {
     spaces.requireReference(org, actor, space, ref, 1);
   }
 
-  public Page<ExamMapper.Archive> archivedRosters(
+  public Page<ArchivedRoster> archivedRosters(
       String org, String actor, String space, String after, int limit) {
     page(after, limit);
     spaces.requireLevel(org, actor, space, 1, false);
@@ -238,7 +238,7 @@ public class GradingService {
     }
   }
 
-  private TaskView taskView(Task t) {
+  private TaskView taskView(Task t, String examTitle) {
     return new TaskView(
         t.id(),
         t.examId(),
@@ -246,7 +246,8 @@ public class GradingService {
         t.kind(),
         t.state(),
         t.assignmentRevision(),
-        t.graderMemberId());
+        t.graderMemberId(),
+        examTitle);
   }
 
   public Page<View> results(String org, String actor, String exam, String after, int limit) {
@@ -258,6 +259,35 @@ public class GradingService {
     return new Page<>(
         rows.stream().map(r -> store.view(store.requireRow(org, r.id()))).toList(),
         rows.size() == limit ? rows.getLast().id() : null);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<View> archivedResults(
+      String org, String actor, String exam, String after, int limit) {
+    page(after, limit);
+    var archive = gradingArchive(org, actor, exam);
+    var rows = db.archivedResults(org, exam, archive.spaceId(), after, limit);
+    return new Page<>(
+        rows.stream().map(store::view).toList(), rows.size() == limit ? rows.getLast().id() : null);
+  }
+
+  private ExamMapper.Archive gradingArchive(String org, String actor, String exam) {
+    owned(org, actor, exam);
+    var archive = exams.archive(org, exam);
+    require(archive != null, 404, "考试尚未归档");
+    spaces.requireLevel(org, actor, archive.spaceId(), 1, false);
+    return archive;
+  }
+
+  @Transactional(readOnly = true)
+  public Page<Change> archivedChanges(
+      String org, String actor, String exam, String result, String after, int limit) {
+    page(after, limit);
+    var archive = gradingArchive(org, actor, exam);
+    archivedRead(archive, actor, result);
+    var row = store.requireRow(org, result, "SPACE");
+    require(row.examId().equals(exam), 404, "成绩不属于本场");
+    return changePage(org, result, after, limit);
   }
 
   public View result(String org, String actor, String exam, String result) {
@@ -350,7 +380,7 @@ public class GradingService {
               null);
       db.insertTask(t);
       require(db.assign(org, r.id(), r.assignmentRevision(), t.id()) == 1, 409, "分派已变化");
-      out.add(taskView(t));
+      out.add(taskView(t, e.title()));
     }
     orgs.audit(id(), org, actor, "ASSIGN_GRADING", exam, "count=" + out.size());
     return out;
@@ -429,7 +459,7 @@ public class GradingService {
     for (var item : saved.body().items())
       refs.put(item.position(), snapshots.content(saved, item.position()));
     return new Work(
-        taskView(gate.task()),
+        taskView(gate.task(), gate.exam().title()),
         store.view(r),
         store.answers(attempt(r)),
         refs,
@@ -455,11 +485,11 @@ public class GradingService {
 
   public Page<TaskView> examTasks(String org, String actor, String exam, String after, int limit) {
     page(after, limit);
-    owned(org, actor, exam);
+    var e = owned(org, actor, exam);
     require(exams.archive(org, exam) == null, 409, "考试已归档");
     var rows = db.examTasks(org, exam, after, limit);
     return new Page<>(
-        rows.stream().map(this::taskView).toList(),
+        rows.stream().map(task -> taskView(task, e.title())).toList(),
         rows.size() == limit ? rows.getLast().id() : null);
   }
 
@@ -485,9 +515,7 @@ public class GradingService {
     page(after, limit);
     var m = member(org, actor);
     var rows = db.tasks(org, m.id(), after, limit);
-    return new Page<>(
-        rows.stream().map(this::taskView).toList(),
-        rows.size() == limit ? rows.getLast().id() : null);
+    return new Page<>(rows, rows.size() == limit ? rows.getLast().id() : null);
   }
 
   private View update(Gate gate, Update in, boolean complete) {
@@ -666,6 +694,10 @@ public class GradingService {
     owned(org, actor, exam);
     Row r = store.requireRow(org, result);
     require(r.examId().equals(exam), 404, "成绩不属于本场");
+    return changePage(org, result, after, limit);
+  }
+
+  private Page<Change> changePage(String org, String result, String after, int limit) {
     var rows = db.changes(org, result, after, limit);
     return new Page<>(rows, rows.size() == limit ? rows.getLast().id() : null);
   }

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BookOpen, CalendarCheck, ClipboardCheck, FilePenLine, FileStack, Layers, Settings } from "lucide-react";
+import { BookOpen, CalendarCheck, ClipboardCheck, ClipboardList, FilePenLine, FileStack, Layers, Settings } from "lucide-react";
 import { Access } from "./Access";
 import { Bank } from "./Bank";
 import { BindingRecovery } from "./BindingRecovery";
@@ -14,11 +14,13 @@ import { SpaceWorkspace } from "./spaces/SpaceWorkspace";
 import { QuestionWorkspace } from "./questions/QuestionWorkspace";
 import { PaperWorkspace } from "./papers/PaperWorkspace";
 import { ExamWorkspace } from "./exam-organizer/ExamWorkspace";
+import { GradingWorkspace } from "./grading/GradingWorkspace";
 import "./styles.css";
 
 const workspacePages = [
   { key: "bank", label: "题库管理", icon: BookOpen, component: Bank },
   { key: "exams", label: "我的考试", icon: ClipboardCheck, component: Exams },
+  { key: "grading", label: "阅卷工作台", icon: ClipboardList, component: GradingWorkspace, requiresOrganization: true },
   { key: "exam-organizer", label: "考试组织", icon: CalendarCheck, component: ExamWorkspace, requiresExamOrganization: true },
   { key: "question-editor", label: "题目编辑", icon: FilePenLine, component: QuestionWorkspace, requiresQuestionEditing: true },
   { key: "papers", label: "组卷", icon: FileStack, component: PaperWorkspace, requiresPaperAssembly: true },

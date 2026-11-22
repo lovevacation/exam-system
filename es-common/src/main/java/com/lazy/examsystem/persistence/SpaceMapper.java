@@ -52,14 +52,20 @@ public interface SpaceMapper {
 
   @Select(
       """
-      SELECT f.id,f.directory_id,f.resource_id,r.type,qv.title
-      FROM resource_ref f JOIN resource r ON r.org_id=f.org_id AND r.id=f.resource_id
-      LEFT JOIN question q ON r.type='QUESTION' AND q.org_id=r.org_id AND q.id=r.id
-      LEFT JOIN question_version qv ON qv.org_id=q.org_id AND qv.question_id=q.id
-          AND qv.id=q.latest_version_id
-      WHERE f.org_id=#{org} AND f.space_id=#{space} AND r.stage='SPACE' AND r.available=TRUE
-      ORDER BY f.id LIMIT #{limit} OFFSET #{offset}
-      """)
+SELECT f.id,f.directory_id,f.resource_id,r.type,
+    COALESCE(qv.title,p.title,CASE WHEN c.id IS NOT NULL THEN CONCAT(e.title,' · ',c.member_name) END) AS title
+FROM resource_ref f JOIN resource r ON r.org_id=f.org_id AND r.id=f.resource_id
+LEFT JOIN question q ON r.type='QUESTION' AND q.org_id=r.org_id AND q.id=r.id
+LEFT JOIN question_version qv ON qv.org_id=q.org_id AND qv.question_id=q.id
+    AND qv.id=q.latest_version_id
+LEFT JOIN paper_snapshot p ON r.type='SNAPSHOT' AND p.org_id=r.org_id AND p.id=r.id
+LEFT JOIN exam_result g ON r.type='RESULT' AND g.org_id=r.org_id AND g.id=r.id
+LEFT JOIN exam_attempt a ON r.type='ATTEMPT' AND a.org_id=r.org_id AND a.id=r.id
+LEFT JOIN exam_candidate c ON c.org_id=r.org_id AND c.id=COALESCE(g.candidate_id,a.candidate_id)
+LEFT JOIN exam_activity e ON e.org_id=c.org_id AND e.id=c.exam_id
+WHERE f.org_id=#{org} AND f.space_id=#{space} AND r.stage='SPACE' AND r.available=TRUE
+ORDER BY f.id LIMIT #{limit} OFFSET #{offset}
+""")
   List<RefView> refs(String org, String space, int limit, int offset);
 
   @Select("SELECT COUNT(*) FROM resource_ref WHERE org_id=#{org} AND space_id=#{space}")

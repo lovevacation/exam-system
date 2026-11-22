@@ -10,6 +10,16 @@ import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface GradingMapper {
+  record Names(String candidateName, String graderName) {}
+
+  @Select(
+      "SELECT c.member_name AS candidate_name,m.name AS grader_name FROM exam_result r"
+          + " JOIN exam_candidate c ON c.org_id=r.org_id AND c.id=r.candidate_id"
+          + " LEFT JOIN grading_task t ON t.org_id=r.org_id AND t.id=r.active_task_id"
+          + " LEFT JOIN org_member m ON m.org_id=t.org_id AND m.id=t.grader_member_id"
+          + " WHERE r.org_id=#{org} AND r.id=#{result}")
+  Names names(String org, String result);
+
   @Select("SELECT * FROM exam_result WHERE org_id=#{org} AND id=#{id}")
   Row result(String org, String id);
 
@@ -31,6 +41,14 @@ public interface GradingMapper {
       "SELECT * FROM exam_result WHERE org_id=#{org} AND exam_id=#{exam} AND id>#{after} ORDER BY"
           + " id LIMIT #{limit}")
   List<Row> results(String org, String exam, String after, int limit);
+
+  @Select(
+      "SELECT r.* FROM exam_result r JOIN resource s ON s.org_id=r.org_id AND s.id=r.id WHERE"
+          + " r.org_id=#{org} AND r.exam_id=#{exam} AND r.id>#{after} AND s.type='RESULT' AND"
+          + " s.stage='SPACE' AND s.available=TRUE AND EXISTS (SELECT 1 FROM resource_ref f WHERE"
+          + " f.org_id=r.org_id AND f.space_id=#{space} AND f.resource_id=r.id) ORDER BY r.id LIMIT"
+          + " #{limit}")
+  List<Row> archivedResults(String org, String exam, String space, String after, int limit);
 
   @Update(
       "UPDATE exam_result SET"
@@ -78,9 +96,12 @@ public interface GradingMapper {
   int taskState(String org, String id, String state, String hash, LocalDateTime time);
 
   @Select(
-      "SELECT * FROM grading_task WHERE org_id=#{org} AND grader_member_id=#{member} AND"
-          + " id>#{after} ORDER BY id LIMIT #{limit}")
-  List<Task> tasks(String org, String member, String after, int limit);
+      "SELECT"
+          + " t.id,t.exam_id,t.result_id,t.kind,t.state,t.assignment_revision,t.grader_member_id,e.title"
+          + " AS exam_title FROM grading_task t JOIN exam_activity e ON e.org_id=t.org_id AND"
+          + " e.id=t.exam_id WHERE t.org_id=#{org} AND t.grader_member_id=#{member} AND"
+          + " t.id>#{after} ORDER BY t.id LIMIT #{limit}")
+  List<TaskView> tasks(String org, String member, String after, int limit);
 
   @Insert(
       "INSERT INTO"
@@ -98,20 +119,23 @@ public interface GradingMapper {
 
   @Select(
       "SELECT"
-          + " id,exam_id,result_id,task_id,grader_member_id,submitted_result_revision,kind,completed_at"
-          + " FROM grading_record WHERE org_id=#{org} AND task_id=#{task}")
+          + " r.id,r.exam_id,r.result_id,r.task_id,r.grader_member_id,r.submitted_result_revision,r.kind,r.completed_at,e.title"
+          + " AS exam_title FROM grading_record r JOIN exam_activity e ON e.org_id=r.org_id AND"
+          + " e.id=r.exam_id WHERE r.org_id=#{org} AND r.task_id=#{task}")
   Record recordByTask(String org, String task);
 
   @Select(
       "SELECT"
-          + " id,exam_id,result_id,task_id,grader_member_id,submitted_result_revision,kind,completed_at"
-          + " FROM grading_record WHERE org_id=#{org} AND id=#{id}")
+          + " r.id,r.exam_id,r.result_id,r.task_id,r.grader_member_id,r.submitted_result_revision,r.kind,r.completed_at,e.title"
+          + " AS exam_title FROM grading_record r JOIN exam_activity e ON e.org_id=r.org_id AND"
+          + " e.id=r.exam_id WHERE r.org_id=#{org} AND r.id=#{id}")
   Record record(String org, String id);
 
   @Select(
       "SELECT"
-          + " r.id,r.exam_id,r.result_id,r.task_id,r.grader_member_id,r.submitted_result_revision,r.kind,r.completed_at"
-          + " FROM grading_record r WHERE r.org_id=#{org} AND r.id>#{after} AND"
+          + " r.id,r.exam_id,r.result_id,r.task_id,r.grader_member_id,r.submitted_result_revision,r.kind,r.completed_at,e.title"
+          + " AS exam_title FROM grading_record r JOIN exam_activity e ON e.org_id=r.org_id AND"
+          + " e.id=r.exam_id WHERE r.org_id=#{org} AND r.id>#{after} AND"
           + " (r.grader_member_id=#{member} OR EXISTS(SELECT 1 FROM exam_organizer_history h WHERE"
           + " h.org_id=r.org_id AND h.exam_id=r.exam_id AND h.member_id=#{member})) ORDER BY r.id"
           + " LIMIT #{limit}")

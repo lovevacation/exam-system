@@ -88,12 +88,14 @@ SELECT e.id,e.context_id,e.title,e.state,e.revision,e.start_at,e.end_at FROM exa
 WHERE e.org_id=#{org} AND e.owner_member_id=#{owner} AND e.state&lt;&gt;'DISCARDED' AND e.id&gt;#{after}
 <if test="context != null">
   AND e.context_id=#{context}
-  AND NOT EXISTS (SELECT 1 FROM exam_archive a WHERE a.org_id=e.org_id AND a.exam_id=e.id)
+  AND <if test="!archived">NOT</if>
+  EXISTS (SELECT 1 FROM exam_archive a WHERE a.org_id=e.org_id AND a.exam_id=e.id)
 </if>
 ORDER BY e.id LIMIT #{limit}
 </script>
 """)
-  List<Summary> list(String org, String owner, String context, String after, int limit);
+  List<Summary> list(
+      String org, String owner, String context, boolean archived, String after, int limit);
 
   @Select(
       "SELECT e.id,e.context_id,e.title,e.state,e.revision,e.start_at,e.end_at FROM exam_activity e"
@@ -153,10 +155,12 @@ ORDER BY e.id LIMIT #{limit}
   int remainingBindings(String org, String snapshot);
 
   @Select(
-      "SELECT a.* FROM exam_archive a JOIN exam_roster_ref r ON r.archive_id=a.id WHERE"
-          + " a.org_id=#{org} AND a.space_id=#{space} AND a.id>#{after} ORDER BY a.id LIMIT"
-          + " #{limit}")
-  List<Archive> rosters(String org, String space, String after, int limit);
+      "SELECT a.id,a.org_id,a.exam_id,a.space_id,a.exam_revision,e.title FROM exam_archive a JOIN"
+          + " exam_roster_ref r ON r.archive_id=a.id JOIN exam_activity e ON e.org_id=a.org_id AND"
+          + " e.id=a.exam_id WHERE a.org_id=#{org} AND a.space_id=#{space} AND a.id>#{after} ORDER"
+          + " BY a.id LIMIT #{limit}")
+  List<com.lazy.examsystem.exam.GradingModel.ArchivedRoster> rosters(
+      String org, String space, String after, int limit);
 
   @Insert("INSERT INTO exam_roster_ref(archive_id) VALUES(#{id})")
   void addRosterRef(String id);

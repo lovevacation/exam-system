@@ -49,6 +49,8 @@ public final class GradingModel {
       String examId,
       String candidateId,
       String ownerMemberId,
+      String candidateName,
+      String activeGraderName,
       String examTitle,
       String outcome,
       String gradingState,
@@ -83,7 +85,8 @@ public final class GradingModel {
       String kind,
       String state,
       long assignmentRevision,
-      String graderMemberId) {}
+      String graderMemberId,
+      String examTitle) {}
 
   public record Assign(
       String resultId,
@@ -106,7 +109,8 @@ public final class GradingModel {
       String graderMemberId,
       long submittedResultRevision,
       String kind,
-      LocalDateTime completedAt) {}
+      LocalDateTime completedAt,
+      String examTitle) {}
 
   public record Change(
       String id,
@@ -128,6 +132,9 @@ public final class GradingModel {
       Map<String, AttemptModel.Answer> answers,
       Map<String, QuestionContent> references,
       String assignmentReason) {}
+
+  public record ArchivedRoster(
+      String id, String orgId, String examId, String spaceId, long examRevision, String title) {}
 
   public record Policy(String mode, long revision) {}
 

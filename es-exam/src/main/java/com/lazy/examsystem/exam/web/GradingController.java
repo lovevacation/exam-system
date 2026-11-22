@@ -34,7 +34,7 @@ public class GradingController {
   }
 
   @GetMapping("/spaces/{space}/exam-archives")
-  Page<com.lazy.examsystem.exam.persistence.ExamMapper.Archive> rosters(
+  Page<ArchivedRoster> rosters(
       Principal p,
       @PathVariable String org,
       @PathVariable String space,
@@ -94,6 +94,27 @@ public class GradingController {
       @RequestParam(defaultValue = "") String after,
       @RequestParam(defaultValue = "20") int limit) {
     return service.results(org, p.getName(), exam, after, limit);
+  }
+
+  @GetMapping("/exams/{exam}/archived-results")
+  Page<View> archivedResults(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String exam,
+      @RequestParam(defaultValue = "") String after,
+      @RequestParam(defaultValue = "20") int limit) {
+    return service.archivedResults(org, p.getName(), exam, after, limit);
+  }
+
+  @GetMapping("/exams/{exam}/archived-results/{result}/changes")
+  Page<Change> archivedChanges(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String exam,
+      @PathVariable String result,
+      @RequestParam(defaultValue = "") String after,
+      @RequestParam(defaultValue = "20") int limit) {
+    return service.archivedChanges(org, p.getName(), exam, result, after, limit);
   }
 
   @GetMapping("/exams/{exam}/results/{result}")

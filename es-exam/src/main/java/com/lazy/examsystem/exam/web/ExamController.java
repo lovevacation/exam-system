@@ -52,9 +52,10 @@ public class ExamController {
       Principal p,
       @PathVariable String org,
       @RequestParam(required = false) String contextId,
+      @RequestParam(defaultValue = "false") boolean archived,
       @RequestParam(defaultValue = "") String after,
       @RequestParam(defaultValue = "20") int limit) {
-    return service.list(org, p.getName(), contextId, after, limit);
+    return service.list(org, p.getName(), contextId, archived, after, limit);
   }
 
   @GetMapping("/mine")

@@ -5,11 +5,13 @@ import { Dialog, downloadFile, Notice, QuestionBody } from "../ui";
 import { Selector } from "../management/forms";
 import { pathName } from "../management/scope";
 import { useOffsetList } from "../useOffsetList";
+import { ExamArchives, ExamResource } from "./ExamArchives";
 import { useDirectoryChoices } from "./useDirectoryChoices";
 
 const typeLabels = {
   QUESTION: "题目", SNAPSHOT: "试卷快照", ATTEMPT: "答卷", RESULT: "成绩", ROSTER: "考试名单",
 };
+const archivedTypes = new Set(["SNAPSHOT", "ATTEMPT", "RESULT"]);
 const unshareable = new Set(["ATTEMPT", "RESULT"]);
 
 function refName(row) {
@@ -175,12 +177,17 @@ export function SpaceContents({ base, item, call, sources, run, refresh, busy, w
             <div><strong>{refName(row)}</strong><small>{typeLabels[row.type] || row.type} · {row.directoryId ? directoryNames.get(row.directoryId) || "其他页的目录" : "根目录"}</small></div>
             <div className="platform-actions">
               {row.type === "QUESTION" && <button className="text-button" aria-label={`查看 ${refName(row)}`} onClick={() => open({ kind: "question", row })}>查看题面</button>}
+              {archivedTypes.has(row.type) && <button type="button" className="text-button" onClick={() =>
+                open({ kind: "exam-resource", row })}>查看归档{typeLabels[row.type]}</button>}
               {canMaintain && <button className="text-button" disabled={busy} aria-label={`移除 ${refName(row)}`} onClick={() => removeReference(row)}>移除引用</button>}
             </div>
           </li>)}
         </ul>
         <ListStatus list={references} label="引用" empty="此页没有引用。" />
       </section>
+      {!item.space.publicRead && <ExamArchives {...{ call, path, canMaintain }} />}
+      {dialog?.kind === "exam-resource" && <ExamResource row={dialog.row}
+        path={path + "/refs/" + id(dialog.row.id) + "/exam-content"} {...{ call, close }} />}
       {canMaintain && dialog?.kind === "directory" && <DirectoryEditor directory={dialog.directory} choices={choices} error={writeError} save={saveDirectory} {...{ close, busy }} />}
       {dialog?.kind === "question" && <QuestionPreview questionPath={path + "/questions/refs/" + id(dialog.row.id)} {...{ call, close }} />}
       {canMaintain && dialog?.kind === "share" && <ShareDialog

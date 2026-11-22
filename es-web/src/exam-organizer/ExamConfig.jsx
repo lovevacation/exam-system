@@ -1,17 +1,9 @@
 import React, { useState } from "react";
 import { id } from "../api";
-import { Dialog, Notice, QuestionBody } from "../ui";
+import { Dialog, Notice, PageControls, QuestionBody } from "../ui";
 import { PaperQuestion } from "../papers/PaperQuestion";
-import { coordinateLabel, useCursorPage } from "./model";
-
-export function PageControls({ page, label }) {
-  return <>
-    <Notice error>{page.error}</Notice>
-    {page.busy && <p role="status">正在读取{label}…</p>}
-    {page.error && <button type="button" className="secondary" onClick={page.retry}>重试读取{label}</button>}
-    {page.next && !page.error && <button type="button" className="secondary" disabled={page.busy} onClick={page.more}>加载更多{label}</button>}
-  </>;
-}
+import { coordinateLabel } from "./model";
+import { useCursorPage } from "../useCursorPage";
 
 export function ExamPaper({ title, path, call, bound, close }) {
   const [paper, setPaper] = useState(null);

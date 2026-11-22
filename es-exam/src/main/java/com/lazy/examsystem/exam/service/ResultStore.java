@@ -107,11 +107,14 @@ public class ResultStore {
   }
 
   public View view(Row r) {
+    var names = db.names(r.orgId(), r.id());
     return new View(
         r.id(),
         r.examId(),
         r.candidateId(),
         r.ownerMemberId(),
+        names.candidateName(),
+        names.graderName(),
         r.examTitle(),
         r.outcome(),
         r.gradingState(),
