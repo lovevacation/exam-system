@@ -1806,3 +1806,87 @@ tr:hover td {
 .learning-positions {
   grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
 }
+
+.hierarchy-workspace {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.hierarchy-panel {
+  min-width: 0;
+}
+
+.hierarchy-panel .hierarchy {
+  max-height: 65dvh;
+  overflow: auto;
+  padding: 3px;
+}
+
+.hierarchy-branch {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hierarchy-branch .hierarchy-branch {
+  margin-inline-start: 12px;
+  padding-inline-start: 7px;
+  border-inline-start: 1px solid var(--line);
+}
+
+.hierarchy-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.hierarchy-label,
+.hierarchy-toggle {
+  color: inherit;
+  text-align: start;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.hierarchy-label {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+}
+
+.hierarchy-label small {
+  display: block;
+  color: var(--muted);
+}
+
+.hierarchy-toggle {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 32px;
+}
+
+button.hierarchy-label:hover,
+.hierarchy-toggle:hover {
+  background: #f5f7fd;
+}
+
+.hierarchy-label[aria-current="true"] {
+  background: #ebefff;
+  color: #304ed2;
+  font-weight: 700;
+}
+
+@media (max-width: 790px) {
+  .hierarchy-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hierarchy-panel .hierarchy {
+    max-height: 45dvh;
+  }
+}

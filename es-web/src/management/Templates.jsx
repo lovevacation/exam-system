@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { query } from "../api";
+import { Hierarchy } from "../components/Hierarchy";
 import { Notice } from "../ui";
 import { useIdempotentPost } from "../useIdempotentPost";
 import { useResource } from "../useResource";
@@ -69,7 +70,13 @@ export function Templates({ base, call, context, root, view, refresh, busy, cont
         <h3>将创建的组织层级</h3>
         <label>新分支名称<input maxLength={100} disabled={busy} value={branchName}
           placeholder={plan.nodes[0].name} onChange={(event) => setBranchName(event.target.value)} /></label>
-        <ul>{plan.nodes.map((node) => <li key={node.key}>{destination(node.key)}</li>)}</ul>
+        <Hierarchy key={plan.id} label="模板层级预览" openDepth={Infinity} nodes={[
+          { id: "scope", label: contextName, detail: "当前操作层级" },
+          ...plan.nodes.map((node) => ({
+            id: node.key, parentId: node.parent,
+            label: node.parent === "scope" ? branchName.trim() || node.name : node.name,
+          })),
+        ]} />
       </section>}
       <div className="table-scroll">
         <table>

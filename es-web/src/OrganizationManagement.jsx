@@ -12,8 +12,8 @@ import { Selector } from "./management/forms";
 import { pathName, within } from "./management/scope";
 
 const sections = [
-  { key: "people", label: "人员", icon: Users },
   { key: "levels", label: "组织层级", icon: Network },
+  { key: "people", label: "人员", icon: Users },
   { key: "roles", label: "身份与权限", icon: Shield },
   { key: "spaces", label: "空间管理", icon: Building2 },
   { key: "templates", label: "推荐配置", icon: LayoutTemplate },
@@ -24,7 +24,7 @@ export function OrganizationManagement({ org, call, contexts, updateContexts }) 
   const base = "/organizations/" + id(org.id);
   const [selectedContext, setContext] = useState("");
   const context = contexts.some((node) => node.id === selectedContext) ? selectedContext : contexts[0]?.id || "";
-  const [tab, setTab] = useState("people");
+  const [tab, setTab] = useState("levels");
   const [view, setView] = useState(null);
   const [spacePage, setSpacePage] = useState({ items: [], nextCursor: "" });
   const [version, setVersion] = useState(0);
@@ -118,7 +118,7 @@ export function OrganizationManagement({ org, call, contexts, updateContexts }) 
       {!view && error && <button className="secondary" onClick={() => { setError(""); setVersion(version + 1); }}>重试</button>}
       {view && context && <div key={context + ":" + tab}>
         {tab === "people" && <People {...{ view, nodes, nodeText, write, busy, root }} />}
-        {tab === "levels" && <Levels {...{ view, nodes, nodeText, nodeIndex: index, context, write, busy }} />}
+        {tab === "levels" && <Levels {...{ view, nodes, nodeText, nodeIndex: index, context, contexts, setContext, write, busy }} />}
         {tab === "roles" && <><Roles {...{ view, nodes, nodeText, nodeIndex: index, roles, roleText, write, busy, call, base, spaces: spacePage.items.map(({ space }) => space) }} />{loadMore}</>}
         {tab === "spaces" && <Spaces {...{ spaces: spacePage.items, write, busy, root, call, base, refresh, loadMore }} />}
         {tab === "templates" && <Templates {...{ base, call, context, root, view, refresh, busy }} contextName={nodeText(index.get(context))} />}

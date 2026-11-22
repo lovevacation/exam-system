@@ -9,6 +9,7 @@ export function paperPositions(structure) {
       key: group.id + ":" + (index + 1),
       number: ++number,
       section: section.title,
+      sectionId: section.id,
       group,
     }))),
   );

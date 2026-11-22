@@ -12,6 +12,8 @@ const capabilities = [
   ["GRADE", "阅卷"], ["SELF_LEARN", "允许自测"],
 ];
 export function Roles({ view, nodes, nodeText, nodeIndex, roles, roleText, write, busy, call, base, spaces }) {
+  const [capability, setCapability] = useState(capabilities[0][0]);
+  const contextual = capability === "LEVEL_MANAGE" || capability === "EXAM_ORGANIZE";
   const [nodeId, setNodeId] = useState("");
   const [roleId, setRoleId] = useState("");
   const [holders, setHolders] = useState(null);
@@ -55,9 +57,10 @@ export function Roles({ view, nodes, nodeText, nodeIndex, roles, roleText, write
             allowed: data.get("allowed") === "inherit" ? null : data.get("allowed") === "true",
           })}>
           <Selector label="目标身份" name="role" items={roles} text={roleText} />
-          <label>功能<select name="code">{capabilities.map(([key, text]) =>
+          <label>功能<select name="code" value={capability} onChange={(event) => setCapability(event.target.value)}>{capabilities.map(([key, text]) =>
             <option value={key} key={key}>{text}</option>)}</select></label>
-          <label>配置<select name="allowed"><option value="true">允许</option><option value="false">关闭</option><option value="inherit">恢复继承</option></select></label>
+          <label>配置<select name="allowed"><option value="true">允许</option><option value="false">关闭</option><option value="inherit">{contextual ? "删除本层授权" : "恢复继承"}</option></select></label>
+          {contextual && <small>此权限按身份所在层级显式配置。</small>}
         </Editor>
         <Editor title="配置空间档位" busy={busy} action={(data) => write("PUT",
           "/roles/" + id(data.get("role")) + "/spaces/" + id(data.get("space")), {

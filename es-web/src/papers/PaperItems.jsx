@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { id, query } from "../api";
 import { types } from "../data";
-import { Notice } from "../ui";
+import { Hierarchy } from "../components/Hierarchy";
+import { Notice, QuestionBody } from "../ui";
 import { paperPositions } from "./model";
 import { PaperQuestion } from "./PaperQuestion";
 import { QuestionPicker } from "./QuestionPicker";
@@ -67,12 +68,49 @@ function RandomFill({ call, path, paper, positions, busy, run }) {
   );
 }
 
+function PaperOutline({ sections, positions, byKey, selections, selected, onSelect }) {
+  function status(list) {
+    const filled = list.filter((position) => selections[position.key]);
+    const locked = filled.filter((position) => selections[position.key].locked).length;
+    return `已填 ${filled.length} / ${list.length} · 锁定 ${locked}`;
+  }
+  const nodes = sections.flatMap((section) => {
+    const sectionId = "section:" + section.id;
+    const sectionPositions = positions.filter((position) => position.sectionId === section.id);
+    return [
+      { id: sectionId, label: section.title, detail: status(sectionPositions), selectable: false },
+      ...section.groups.flatMap((group, index) => {
+        const groupId = "group:" + group.id;
+        const groupPositions = sectionPositions.filter((position) => position.group.id === group.id);
+        return [
+          { id: groupId, parentId: sectionId, label: `题组 ${index + 1} · ${types[group.type]} · 每题 ${group.maxScore} 分`,
+            detail: status(groupPositions), selectable: false },
+          ...groupPositions.map((position) => {
+            const selection = selections[position.key];
+            const item = byKey.get(position.key);
+            const detail = !selection ? "待选题" : [
+              item?.content ? "已填" : "来源不可用", selection.locked && "已锁定",
+            ].filter(Boolean).join(" · ");
+            return { id: position.key, parentId: groupId,
+              label: `第 ${position.number} 题${item?.content ? " · " + item.content.title : ""}`, detail };
+          }),
+        ];
+      }),
+    ];
+  });
+  return <Hierarchy {...{ nodes, selected, onSelect }} label="章节、题组与题位" openDepth={2} />;
+}
+
 export function PaperItems({ org, call, path, paper, spaces, busy, error, initialise, run }) {
   const [modal, setModal] = useState(null);
+  const [positionKey, setPositionKey] = useState("");
   const positions = paperPositions(paper.structure);
   const byKey = new Map(paper.items.map((item) => [item.position, item]));
   const bySpace = new Map(spaces.map((space) => [space.id, space.name]));
   const editing = paper.state === "DRAFT";
+  const position = positions.find((entry) => entry.key === positionKey) || positions[0];
+  const item = byKey.get(position?.key);
+  const selection = position && paper.selections[position.key];
   const close = () => { setModal(null); initialise(); };
 
   function itemPath(key) {
@@ -86,48 +124,43 @@ export function PaperItems({ org, call, path, paper, spaces, busy, error, initia
   return (
     <div>
       {editing && <RandomFill key={paper.revision} {...{ call, path, paper, positions, busy, run }} />}
-      <section className="platform-card">
-        <h2>题位</h2>
-        {!positions.length && <p>保存试卷结构后即可选题。</p>}
-        <ol className="space-records paper-position-list">
-          {positions.map((position) => {
-            const item = byKey.get(position.key);
-            const selection = item?.selection;
-            return (
-              <li key={position.key}>
-                <div>
-                  <strong>第 {position.number} 题 · {item?.content?.title || (selection ? "所选来源不可用" : "待选题")}</strong>
-                  <small>{position.section} · {types[position.group.type]} · {position.group.maxScore} 分
-                    {selection && " · " + (bySpace.get(selection.spaceId) || "原来源") +
-                      " · " + (selection.origin === "RANDOM" ? "随机" : "手工") +
-                      " · " + (selection.locked ? "已锁定" : "未锁定")}</small>
-                  {selection && <details><summary>计分项</summary>
-                    <ul>{Object.entries(selection.gradingPoints).map(([key, points]) =>
-                      <li key={key}>{key} · {points} 分</li>)}</ul>
-                  </details>}
-                </div>
-                <div className="platform-actions">
-                  {editing && <button className="secondary" type="button" disabled={busy}
-                    onClick={() => { initialise(); setModal({ kind: "pick", position }); }}>{selection ? "换题" : "手工选题"}</button>}
-                  {selection && editing && <>
-                    <button className="text-button" type="button" disabled={busy} onClick={() =>
-                      action(position.key, "/lock", "PUT", { revision: paper.revision, locked: !selection.locked }, "题位锁定状态已更新。")
-                    }>{selection.locked ? "解锁" : "锁定"}</button>
-                    <button className="text-button" type="button" disabled={busy} onClick={() => {
-                      if (window.confirm("清空这个题位？")) action(position.key,
-                        query({ revision: String(paper.revision) }), "DELETE", undefined, "题位已清空。");
-                    }}>清空</button>
-                  </>}
-                  {item?.content && <button className="text-button" type="button" onClick={() =>
-                    setModal({ kind: "working", position, content: item.content })}>查看题项</button>}
-                  {selection && <button className="text-button" type="button" onClick={() =>
-                    setModal({ kind: "source", position })}>查看原题</button>}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
+      <div className="hierarchy-workspace">
+        <section className="platform-card hierarchy-panel">
+          <h2>试卷大纲</h2>
+          {!positions.length ? <p>保存试卷结构后即可选题。</p> :
+            <PaperOutline sections={paper.structure.sections} {...{ positions, byKey }}
+              selections={paper.selections} selected={position.key} onSelect={setPositionKey} />}
+        </section>
+        {position && <section className="platform-card question-fields">
+          <h2>第 {position.number} 题 · {item?.content?.title || (selection ? "所选来源不可用" : "待选题")}</h2>
+          <p>{position.section} · {types[position.group.type]} · {position.group.maxScore} 分
+            {selection && " · " + (bySpace.get(selection.spaceId) || "原来源") +
+              " · " + (selection.origin === "RANDOM" ? "随机" : "手工") +
+              " · " + (selection.locked ? "已锁定" : "未锁定")}</p>
+          {item?.content && <QuestionBody content={item.content} />}
+          {selection && <details><summary>计分项</summary>
+            <ul>{Object.entries(selection.gradingPoints).map(([key, points]) =>
+              <li key={key}>{key} · {points} 分</li>)}</ul>
+          </details>}
+          <div className="platform-actions">
+            {editing && <button className="secondary" type="button" disabled={busy}
+              onClick={() => { initialise(); setModal({ kind: "pick", position }); }}>{selection ? "换题" : "手工选题"}</button>}
+            {selection && editing && <>
+              <button className="text-button" type="button" disabled={busy} onClick={() =>
+                action(position.key, "/lock", "PUT", { revision: paper.revision, locked: !selection.locked }, "题位锁定状态已更新。")
+              }>{selection.locked ? "解锁" : "锁定"}</button>
+              <button className="text-button" type="button" disabled={busy} onClick={() => {
+                if (window.confirm("清空这个题位？")) action(position.key,
+                  query({ revision: String(paper.revision) }), "DELETE", undefined, "题位已清空。");
+              }}>清空</button>
+            </>}
+            {item?.content && <button className="text-button" type="button" onClick={() =>
+              setModal({ kind: "working", position, content: item.content })}>查看题项</button>}
+            {selection && <button className="text-button" type="button" onClick={() =>
+              setModal({ kind: "source", position })}>查看原题</button>}
+          </div>
+        </section>}
+      </div>
       {modal?.kind === "pick" && <QuestionPicker {...{ org, call, spaces, busy, error, close }} position={modal.position}
         selection={paper.selections[modal.position.key]}
         used={new Set(Object.entries(paper.selections).filter(([key]) => key !== modal.position.key).map(([, value]) => value.questionId))}
