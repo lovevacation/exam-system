@@ -15,3 +15,8 @@ export function forSave(content) {
   }
   return { ...content, tags: (content.tags || []).filter((tag) => tag.trim()), body, solution };
 }
+
+export function answerFiles(content) {
+  const files = content.solution?.attachments || [];
+  return [...files, ...(content.body?.children || []).flatMap((item) => answerFiles(item.content))];
+}

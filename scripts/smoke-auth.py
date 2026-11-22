@@ -150,6 +150,11 @@ def main():
                 draft_attachments = org + '/question-drafts/' + question_draft['id'] + '/attachments'
                 assert call('GET', draft_attachments, admin) == []
                 call('GET', draft_attachments, status=401)
+                paper = call('POST', org + '/papers', admin, {'title': 'Paper workspace'},
+                             extra={'Idempotency-Key': 'paper-workspace-smoke'})
+                transfer_candidates = org + '/papers/' + paper['id'] + '/transfer-candidates'
+                assert call('GET', transfer_candidates, admin)['items'] == []
+                call('GET', transfer_candidates, status=401)
                 call('GET', org + '/exams/mine?limit=2', admin)
                 call('GET', '/public' + org + '/spaces')
                 student = call('POST', '/platform/accounts', admin,

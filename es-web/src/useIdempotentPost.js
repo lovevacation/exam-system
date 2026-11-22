@@ -1,6 +1,6 @@
 import { useCallback, useRef } from "react";
 
-export function useDraftRequest(call) {
+export function useIdempotentPost(call) {
   const attempts = useRef(new Map());
   return useCallback(async (path, body) => {
     const signature = JSON.stringify(body);

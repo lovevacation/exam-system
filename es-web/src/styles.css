@@ -1702,3 +1702,38 @@ tr:hover td {
 .question-maintenance-actions {
   margin: 18px 0 12px;
 }
+
+.paper-workspace .platform-card {
+  margin-bottom: 16px;
+}
+
+.paper-layout,
+.paper-position-list {
+  max-width: 1050px;
+}
+
+.paper-section,
+.paper-group,
+.paper-sources {
+  margin: 14px 0;
+}
+
+.paper-sources summary {
+  cursor: pointer;
+  margin-bottom: 10px;
+}
+
+.paper-source-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  align-items: end;
+  gap: 8px;
+}
+
+.paper-source-row button {
+  align-self: center;
+}
+
+.paper-position-list > li {
+  padding: 14px 0;
+}

@@ -436,6 +436,14 @@ class PaperIntegrationTest {
         DomainException.class, () -> papers.create(org, noFunction.account(), "越权", key()));
     var p = paper(layout(List.of(), group("g", Type.TEXT, 1, "1")));
     var receiver = person(true, 0);
+    assertEquals(
+        List.of(receiver.member()),
+        papers.transferCandidates(org, admin, p.id(), "", 20).items().stream()
+            .map(PaperService.TransferCandidate::id)
+            .toList());
+    assertThrows(
+        DomainException.class,
+        () -> papers.transferCandidates(org, receiver.account(), p.id(), "", 20));
     papers.transfer(org, admin, p.id(), p.revision(), receiver.member());
     assertThrows(DomainException.class, () -> papers.read(org, admin, p.id()));
     assertEquals(receiver.member(), papers.read(org, receiver.account(), p.id()).ownerMemberId());

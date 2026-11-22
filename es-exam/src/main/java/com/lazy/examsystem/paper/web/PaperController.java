@@ -250,6 +250,16 @@ public class PaperController {
     service.transfer(org, p.getName(), paper, in.revision(), in.memberId());
   }
 
+  @GetMapping("/{paper}/transfer-candidates")
+  Page<TransferCandidate> transferCandidates(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String paper,
+      @RequestParam(defaultValue = "") String after,
+      @RequestParam(defaultValue = "20") int limit) {
+    return service.transferCandidates(org, p.getName(), paper, after, limit);
+  }
+
   @DeleteMapping("/{paper}")
   void discard(
       Principal p,

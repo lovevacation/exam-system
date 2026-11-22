@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BookOpen, ClipboardCheck, FilePenLine, Layers, Settings } from "lucide-react";
+import { BookOpen, ClipboardCheck, FilePenLine, FileStack, Layers, Settings } from "lucide-react";
 import { Access } from "./Access";
 import { Bank } from "./Bank";
 import { BindingRecovery } from "./BindingRecovery";
@@ -12,12 +12,14 @@ import { demoOrg } from "./data";
 import { id, request } from "./api";
 import { SpaceWorkspace } from "./spaces/SpaceWorkspace";
 import { QuestionWorkspace } from "./questions/QuestionWorkspace";
+import { PaperWorkspace } from "./papers/PaperWorkspace";
 import "./styles.css";
 
 const workspacePages = [
   { key: "bank", label: "题库管理", icon: BookOpen, component: Bank },
   { key: "exams", label: "我的考试", icon: ClipboardCheck, component: Exams },
   { key: "question-editor", label: "题目编辑", icon: FilePenLine, component: QuestionWorkspace, requiresQuestionEditing: true },
+  { key: "papers", label: "组卷", icon: FileStack, component: PaperWorkspace, requiresPaperAssembly: true },
   { key: "spaces", label: "空间工作区", icon: Layers, component: SpaceWorkspace, requiresOrganization: true },
   { key: "org-management", label: "机构管理", icon: Settings, component: OrganizationManagement, requiresManagement: true },
 ];
@@ -201,6 +203,7 @@ function App() {
 
   const demo = !org;
   const canEditQuestions = Boolean(org && capabilities?.orgId === org.id && capabilities.permissions.QUESTION_MAINTAIN);
+  const canAssemble = Boolean(org && capabilities?.orgId === org.id && capabilities.permissions.PAPER_ASSEMBLE);
   const managementNodes = org && management?.orgId === org.id ? management.nodes : [];
   if (page === "attempt")
     return (
@@ -217,7 +220,7 @@ function App() {
   const active = workspacePages.find((item) => item.key === page) || workspacePages[0];
   const menu = workspacePages.filter((item) =>
     (!item.requiresOrganization || org) && (!item.requiresManagement || managementNodes.length > 0)
-      && (!item.requiresQuestionEditing || canEditQuestions),
+      && (!item.requiresQuestionEditing || canEditQuestions) && (!item.requiresPaperAssembly || canAssemble),
   );
   const Page = active.component;
   return (

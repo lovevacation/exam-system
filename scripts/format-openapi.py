@@ -48,6 +48,7 @@ RULES = {
     ('question', 'upload'): 'multipart/form-data，包含 revision、purpose 和 file。接受签名匹配的 PNG、JPEG、GIF、WebP、PDF。默认单文件上限 1 MiB。',
     ('question', 'save'): 'content 须匹配题型。草稿内嵌附件须来自该草稿且用途一致。',
     ('question', 'complete'): '生成不可变题目版本，提交时重查草稿、来源和目标权限。',
+    ('paper', 'transferCandidates'): '仅当前负责人查询。按账号有效且具备组卷资格筛选本机构接收人，分页可能为空但仍有后续游标。',
     ('paper', 'layout'): '结构按章节和题组定义，计分采用非负两位小数。',
     ('paper', 'fill'): '使用 fill-preview 的候选摘要检测候选变化。随机选择仍受题型、去重和当前空间权限约束。',
     ('paper', 'snapshotSubmit'): '整卷提交覆盖全部题位，包含原题、版本及真实空间引用，保存完整不可变快照。',
@@ -68,6 +69,7 @@ RULES = {
 }
 
 SUMMARIES = {
+    'transferCandidates': '列出试卷转交候选人',
     'draftAttachments': '列出草稿附件',
     'previousBindings': '列出本人可恢复绑定', 'reclaimOwnBinding': '确认恢复本人绑定',
     'browserLogin': '建立浏览器会话', 'browserSession': '恢复浏览器会话',

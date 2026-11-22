@@ -2642,6 +2642,31 @@
         },
         "type": "object"
       },
+      "com.lazy.examsystem.paper.service.PaperService.PageCom.lazy.examsystem.paper.service.PaperService.TransferCandidate": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.paper.service.PaperService.TransferCandidate"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.paper.service.PaperService.TransferCandidate": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "com.lazy.examsystem.paper.service.PaperService.View": {
         "properties": {
           "id": {
@@ -11870,6 +11895,89 @@
           }
         },
         "summary": "POST /api/organizations/{org}/papers/{paper}/transfer",
+        "tags": [
+          "组卷与快照"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/papers/{paper}/transfer-candidates": {
+      "get": {
+        "description": "编辑需要组卷资格和试卷业务关系。写入校验修订号和来源，快照保存后不可变。仅当前负责人查询。按账号有效且具备组卷资格筛选本机构接收人，分页可能为空但仍有后续游标。",
+        "operationId": "paper_transferCandidates_get_api_organizations_org_papers_paper_transfer_candidates",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "paper 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "paper",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "字符串游标从上一页末项取得。整数游标按版本或快照序号继续。",
+            "example": "",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 36,
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数，1–100。",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.paper.service.PaperService.PageCom.lazy.examsystem.paper.service.PaperService.TransferCandidate"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "列出试卷转交候选人",
         "tags": [
           "组卷与快照"
         ],

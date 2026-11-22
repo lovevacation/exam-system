@@ -93,6 +93,8 @@ public class PaperService {
 
   public record Page<T>(List<T> items, String nextCursor) {}
 
+  public record TransferCandidate(String id, String name) {}
+
   private record Loaded(
       QuestionRows.Head head,
       String versionId,
@@ -892,11 +894,7 @@ public class PaperService {
             .filter(m -> m.active() && m.id().equals(member))
             .findFirst()
             .orElseThrow(() -> new DomainException(404, "接收人员不存在"));
-    require(
-        organization.activeAccount(receiver.accountId())
-            && graph(org).allowsOperation(member, null, Capability.PAPER_ASSEMBLE),
-        403,
-        "接收人没有有效组卷资格");
+    require(canReceive(graph(org), receiver), 403, "接收人没有有效组卷资格");
     if (member.equals(p.ownerMemberId())) return;
     require(db.transfer(org, paper, revision, member) == 1, 409, "试卷已变化");
     audit(
@@ -905,6 +903,30 @@ public class PaperService {
         "TRANSFER_PAPER",
         paper,
         "previous=" + p.ownerMemberId() + "; receiver=" + member);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<TransferCandidate> transferCandidates(
+      String org, String actor, String paper, String after, int limit) {
+    Paper p = owned(org, actor, paper);
+    require(after != null && after.length() <= 36 && limit >= 1 && limit <= 100, 400, "分页参数非法");
+    var graph = graph(org);
+    var rows = orgs.memberPage(org, after, 100);
+    var candidates = new ArrayList<TransferCandidate>();
+    String cursor = after;
+    for (var member : rows) {
+      cursor = member.id();
+      if (member.active() && !p.ownerMemberId().equals(member.id()) && canReceive(graph, member)) {
+        candidates.add(new TransferCandidate(member.id(), member.name()));
+        if (candidates.size() == limit) return new Page<>(List.copyOf(candidates), cursor);
+      }
+    }
+    return new Page<>(List.copyOf(candidates), rows.size() == 100 ? cursor : null);
+  }
+
+  private boolean canReceive(PermissionGraph graph, Member member) {
+    return graph.allowsOperation(member.id(), null, Capability.PAPER_ASSEMBLE)
+        && organization.activeAccount(member.accountId());
   }
 
   public void discard(String org, String actor, String paper, long revision) {

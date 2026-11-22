@@ -6,7 +6,7 @@ import { Notice } from "../ui";
 import { DraftEditor } from "./DraftEditor";
 import { QuestionMaintenance } from "./QuestionMaintenance";
 import { TargetFields, targetValues } from "./TargetFields";
-import { useDraftRequest } from "./useDraftRequest";
+import { useIdempotentPost } from "../useIdempotentPost";
 
 export function QuestionWorkspace({ org, call, go, editingQuestion, reportUnsaved, canEditQuestions }) {
   const base = "/organizations/" + id(org.id);
@@ -21,7 +21,7 @@ export function QuestionWorkspace({ org, call, go, editingQuestion, reportUnsave
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [targetUnavailable, setTargetUnavailable] = useState(false);
-  const draftRequest = useDraftRequest(call);
+  const draftRequest = useIdempotentPost(call);
 
   useEffect(() => {
     if (!canEditQuestions) return;

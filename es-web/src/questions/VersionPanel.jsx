@@ -3,13 +3,9 @@ import { id, query } from "../api";
 import { types } from "../data";
 import { downloadFile, QuestionBody, Notice } from "../ui";
 import { ContentFields } from "./ContentFields";
+import { answerFiles } from "./content";
 
 const PAGE_SIZE = 20;
-
-function answerFiles(content) {
-  const files = content.solution?.attachments || [];
-  return [...files, ...(content.body?.children || []).flatMap((item) => answerFiles(item.content))];
-}
 
 export function VersionPanel({ path, call, row, canEdit, openEditor, allowAnswers = false, onVersion }) {
   const [versionId, setVersion] = useState(row.versionId);
