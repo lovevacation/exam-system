@@ -92,8 +92,15 @@ public final class ExamModel {
       LocalDateTime startAt,
       LocalDateTime endAt) {}
 
+  public record ContextChoice(String id, String name, List<String> path) {}
+
   public record CoordinateChoice(
-      String nodeId, String nodeName, String roleId, String roleName, String parentRoleId) {}
+      String nodeId,
+      String nodeName,
+      String roleId,
+      String roleName,
+      String parentRoleId,
+      List<String> nodePath) {}
 
   public record SnapshotChoice(
       String id, String paperId, int snapshotNo, String title, BigDecimal maxScore) {}

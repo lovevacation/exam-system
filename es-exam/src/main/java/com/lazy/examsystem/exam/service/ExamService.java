@@ -341,12 +341,38 @@ public class ExamService {
     require(after != null && after.length() <= 36 && limit >= 1 && limit <= 100, 400, "分页参数不合法");
   }
 
+  private List<String> nodePath(PermissionGraph graph, Node node) {
+    var path = new ArrayDeque<String>();
+    for (var current = node; current != null; current = graph.nodes.get(current.parentId())) {
+      path.addFirst(current.name());
+      if (current.parentId() == null) break;
+    }
+    return List.copyOf(path);
+  }
+
   @Transactional(readOnly = true)
-  public Page<Summary> list(String org, String actor, String after, int limit) {
-    page(after, limit);
+  public List<ContextChoice> contexts(String org, String actor) {
     var m = member(org, actor);
-    var g = graph(org);
-    var rows = db.list(org, m.id(), after, limit);
+    var g = organization.graph(org, m.id());
+    // 考试组织是上下文权限，同一成员只展开一次有效身份。
+    return g.held(m.id()).stream()
+        .filter(role -> g.local(role.id(), Capability.EXAM_ORGANIZE))
+        .map(Role::nodeId)
+        .distinct()
+        .map(g.nodes::get)
+        .map(node -> new ContextChoice(node.id(), node.name(), nodePath(g, node)))
+        .sorted(
+            Comparator.comparing((ContextChoice choice) -> String.join("/", choice.path()))
+                .thenComparing(ContextChoice::id))
+        .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public Page<Summary> list(String org, String actor, String context, String after, int limit) {
+    page(after, limit);
+    var m = context == null ? member(org, actor) : organizer(org, actor, context);
+    var g = organization.graph(org, m.id());
+    var rows = db.list(org, m.id(), context, after, limit);
     return new Page<>(
         rows.stream()
             .filter(e -> g.allowsOperation(m.id(), e.contextId(), Capability.EXAM_ORGANIZE))
@@ -373,7 +399,8 @@ public class ExamService {
                         g.nodes.get(r.nodeId()).name(),
                         r.id(),
                         r.name(),
-                        r.parentRoleId()))
+                        r.parentRoleId(),
+                        nodePath(g, g.nodes.get(r.nodeId()))))
             .toList();
     return new Page<>(rows, rows.size() == limit ? rows.getLast().roleId() : null);
   }
@@ -385,6 +412,13 @@ public class ExamService {
     var m = organizer(org, actor, context);
     var rows = db.snapshots(org, m.id(), after, limit);
     return new Page<>(rows, rows.size() == limit ? rows.getLast().id() : null);
+  }
+
+  @Transactional(readOnly = true)
+  public PaperSnapshotModel.View snapshotChoice(
+      String org, String actor, String context, String snapshot) {
+    var m = organizer(org, actor, context);
+    return snapshots.view(selectableSnapshot(org, m.id(), snapshot, false));
   }
 
   public Page<CandidateView> candidates(
@@ -416,8 +450,8 @@ public class ExamService {
   public Page<Summary> takeoverChoices(
       String org, String actor, String context, String after, int limit) {
     page(after, limit);
-    organizer(org, actor, context);
-    var rows = db.takeovers(org, context, after, limit);
+    var m = organizer(org, actor, context);
+    var rows = db.takeovers(org, context, m.id(), after, limit);
     return new Page<>(rows, rows.size() == limit ? rows.getLast().id() : null);
   }
 

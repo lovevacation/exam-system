@@ -10,10 +10,12 @@ public interface ExamMapper {
   String snapshotPaper(String org, String snapshot);
 
   @Select(
-      "SELECT id,context_id,title,state,revision,start_at,end_at FROM exam_activity WHERE"
-          + " org_id=#{org} AND context_id=#{context} AND state<>'DISCARDED' AND id>#{after} ORDER"
-          + " BY id LIMIT #{limit}")
-  List<Summary> takeovers(String org, String context, String after, int limit);
+      "SELECT e.id,e.context_id,e.title,e.state,e.revision,e.start_at,e.end_at FROM exam_activity e"
+          + " WHERE e.org_id=#{org} AND e.context_id=#{context} AND e.owner_member_id<>#{member}"
+          + " AND e.state<>'DISCARDED' AND e.id>#{after} AND NOT EXISTS"
+          + " (SELECT 1 FROM exam_archive a WHERE a.org_id=e.org_id AND a.exam_id=e.id)"
+          + " ORDER BY e.id LIMIT #{limit}")
+  List<Summary> takeovers(String org, String context, String member, String after, int limit);
 
   @Select("SELECT * FROM exam_activity WHERE org_id=#{org} AND id=#{id}")
   Row exam(String org, String id);
@@ -80,10 +82,18 @@ public interface ExamMapper {
   Candidate candidate(String org, String exam, String member);
 
   @Select(
-      "SELECT id,context_id,title,state,revision,start_at,end_at FROM exam_activity WHERE"
-          + " org_id=#{org} AND owner_member_id=#{owner} AND state<>'DISCARDED' AND id>#{after}"
-          + " ORDER BY id LIMIT #{limit}")
-  List<Summary> list(String org, String owner, String after, int limit);
+      """
+<script>
+SELECT e.id,e.context_id,e.title,e.state,e.revision,e.start_at,e.end_at FROM exam_activity e
+WHERE e.org_id=#{org} AND e.owner_member_id=#{owner} AND e.state&lt;&gt;'DISCARDED' AND e.id&gt;#{after}
+<if test="context != null">
+  AND e.context_id=#{context}
+  AND NOT EXISTS (SELECT 1 FROM exam_archive a WHERE a.org_id=e.org_id AND a.exam_id=e.id)
+</if>
+ORDER BY e.id LIMIT #{limit}
+</script>
+""")
+  List<Summary> list(String org, String owner, String context, String after, int limit);
 
   @Select(
       "SELECT e.id,e.context_id,e.title,e.state,e.revision,e.start_at,e.end_at FROM exam_activity e"

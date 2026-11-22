@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BookOpen, ClipboardCheck, FilePenLine, FileStack, Layers, Settings } from "lucide-react";
+import { BookOpen, CalendarCheck, ClipboardCheck, FilePenLine, FileStack, Layers, Settings } from "lucide-react";
 import { Access } from "./Access";
 import { Bank } from "./Bank";
 import { BindingRecovery } from "./BindingRecovery";
@@ -13,11 +13,13 @@ import { id, request } from "./api";
 import { SpaceWorkspace } from "./spaces/SpaceWorkspace";
 import { QuestionWorkspace } from "./questions/QuestionWorkspace";
 import { PaperWorkspace } from "./papers/PaperWorkspace";
+import { ExamWorkspace } from "./exam-organizer/ExamWorkspace";
 import "./styles.css";
 
 const workspacePages = [
   { key: "bank", label: "题库管理", icon: BookOpen, component: Bank },
   { key: "exams", label: "我的考试", icon: ClipboardCheck, component: Exams },
+  { key: "exam-organizer", label: "考试组织", icon: CalendarCheck, component: ExamWorkspace, requiresExamOrganization: true },
   { key: "question-editor", label: "题目编辑", icon: FilePenLine, component: QuestionWorkspace, requiresQuestionEditing: true },
   { key: "papers", label: "组卷", icon: FileStack, component: PaperWorkspace, requiresPaperAssembly: true },
   { key: "spaces", label: "空间工作区", icon: Layers, component: SpaceWorkspace, requiresOrganization: true },
@@ -30,6 +32,7 @@ function App() {
   const [org, setOrg] = useState(null);
   const [management, setManagement] = useState(null);
   const [capabilities, setCapabilities] = useState(null);
+  const [examAccess, setExamAccess] = useState(null);
   const [editingQuestion, setEditingQuestion] = useState(null);
   const unsaved = useRef(false);
   const reportUnsaved = useCallback((value) => { unsaved.current = value; }, []);
@@ -46,6 +49,7 @@ function App() {
     setOrg(null);
     setManagement(null);
     setCapabilities(null);
+    setExamAccess(null);
     setEditingQuestion(null);
     setExam(null);
     setPage(page);
@@ -57,6 +61,7 @@ function App() {
     setOrg(session.organization);
     setManagement(null);
     setCapabilities(null);
+    setExamAccess(null);
     setEditingQuestion(null);
     setPage(session.organization ? "bank" : session.platformAdmin ? "management" : "platform");
   }, []);
@@ -111,6 +116,13 @@ function App() {
       .catch((e) => {
         if (!controller.signal.aborted) setError("无法读取业务入口资格。" + e.message);
       });
+    call("/organizations/" + id(org.id) + "/exams/contexts", { signal: controller.signal })
+      .then((contexts) => {
+        if (!controller.signal.aborted) setExamAccess({ orgId: org.id, contexts });
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError("无法读取考试组织入口。" + e.message);
+      });
     return () => controller.abort();
   }, [call, org, updateManagementNodes]);
   const select = useCallback(async (target) => {
@@ -121,6 +133,7 @@ function App() {
     setError("");
     setManagement(null);
     setCapabilities(null);
+    setExamAccess(null);
     setEditingQuestion(null);
     setOrg(target);
     setPage("bank");
@@ -143,6 +156,7 @@ function App() {
     setOrg(null);
     setManagement(null);
     setCapabilities(null);
+    setExamAccess(null);
     setEditingQuestion(null);
     setExam(null);
     setPage(account?.platformAdmin ? "management" : "platform");
@@ -205,6 +219,7 @@ function App() {
   const canEditQuestions = Boolean(org && capabilities?.orgId === org.id && capabilities.permissions.QUESTION_MAINTAIN);
   const canAssemble = Boolean(org && capabilities?.orgId === org.id && capabilities.permissions.PAPER_ASSEMBLE);
   const managementNodes = org && management?.orgId === org.id ? management.nodes : [];
+  const examContexts = org && examAccess?.orgId === org.id ? examAccess.contexts : [];
   if (page === "attempt")
     return (
       <main className="attempt-page">
@@ -220,7 +235,8 @@ function App() {
   const active = workspacePages.find((item) => item.key === page) || workspacePages[0];
   const menu = workspacePages.filter((item) =>
     (!item.requiresOrganization || org) && (!item.requiresManagement || managementNodes.length > 0)
-      && (!item.requiresQuestionEditing || canEditQuestions) && (!item.requiresPaperAssembly || canAssemble),
+      && (!item.requiresQuestionEditing || canEditQuestions) && (!item.requiresPaperAssembly || canAssemble)
+      && (!item.requiresExamOrganization || examContexts.length > 0),
   );
   const Page = active.component;
   return (
@@ -240,6 +256,7 @@ function App() {
         call={call}
         go={navigate}
         {...{ canEditQuestions, openQuestion, editingQuestion, reportUnsaved }}
+        examContexts={examContexts}
         contexts={managementNodes}
         updateContexts={updateManagementNodes}
         open={(item) => {

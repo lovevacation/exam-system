@@ -132,7 +132,7 @@ export function Dialog({ title, children, close }) {
     >
       <header>
         <h2>{title}</h2>
-        <button className="icon-button" onClick={close} aria-label="关闭">
+        <button type="button" className="icon-button" onClick={close} aria-label="关闭">
           <X size={20} />
         </button>
       </header>

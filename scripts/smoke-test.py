@@ -181,8 +181,13 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary, ExitStack()
             assert saved_snapshot['snapshotNo'] == 1
             assert saved_snapshot['body']['items'][0]['content']['title'] == 'Persistent question'
             exam_base = '/organizations/' + org['id'] + '/exams'
+            contexts = request(exam_base + '/contexts', 'org-admin', admin_password)
+            assert any(context['id'] == node and len(context['path']) > 1 for context in contexts)
             choices = request(exam_base + '/contexts/' + node + '/snapshots', 'org-admin', admin_password)
             assert any(c['id'] == saved_snapshot['id'] for c in choices['items'])
+            snapshot_preview = request(exam_base + '/contexts/' + node + '/snapshots/' + saved_snapshot['id'],
+                                       'org-admin', admin_password)
+            assert snapshot_preview == saved_snapshot
             coordinates = request(exam_base + '/contexts/' + node + '/people-coordinates', 'org-admin', admin_password)
             assert any(c['roleId'] == inherited_role for c in coordinates['items'])
             utc_now = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -269,6 +274,10 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary, ExitStack()
                            headers={'Authorization': 'Basic ' + base64.b64encode(f'org-admin:{admin_password}'.encode()).decode()})
             with urllib.request.urlopen(file_request, timeout=5) as response:
                 assert response.read() == png
+            organized = request(exam_base + '?contextId=' + node, 'org-admin', admin_password)
+            assert [activity['id'] for activity in organized['items']] == [exam['id']]
+            takeovers = request(exam_base + '/contexts/' + node + '/takeovers', 'org-admin', admin_password)
+            assert takeovers['items'] == []
             restored_exam = request(exam_url, 'org-admin', admin_password)
             assert {k: v for k, v in restored_exam.items() if k != 'phase'} == {k: v for k, v in published_exam.items() if k != 'phase'}
             recovered_attempt = request(attempt_url, 'org-admin', admin_password)['attempt']

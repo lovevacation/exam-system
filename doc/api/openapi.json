@@ -628,6 +628,23 @@
         ],
         "type": "object"
       },
+      "com.lazy.examsystem.exam.ExamModel.ContextChoice": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "com.lazy.examsystem.exam.ExamModel.CoordinateChoice": {
         "properties": {
           "nodeId": {
@@ -635,6 +652,12 @@
           },
           "nodeName": {
             "type": "string"
+          },
+          "nodePath": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "parentRoleId": {
             "type": "string"
@@ -654,6 +677,7 @@
             "type": "string"
           },
           "contextId": {
+            "description": "考试组织层级 ID。",
             "type": "string"
           },
           "durationMinutes": {
@@ -889,6 +913,7 @@
       "com.lazy.examsystem.exam.ExamModel.Summary": {
         "properties": {
           "contextId": {
+            "description": "考试组织层级 ID。",
             "type": "string"
           },
           "endAt": {
@@ -928,6 +953,7 @@
             "type": "integer"
           },
           "contextId": {
+            "description": "考试组织层级 ID。",
             "type": "string"
           },
           "durationMinutes": {
@@ -1558,6 +1584,7 @@
             "$ref": "#/components/schemas/com.lazy.examsystem.exam.ExamModel.Config"
           },
           "contextId": {
+            "description": "考试组织层级 ID。",
             "minLength": 1,
             "type": "string"
           }
@@ -4993,7 +5020,7 @@
     },
     "/api/organizations/{org}/exams": {
       "get": {
-        "description": "组织操作检查上下文的本层考试组织能力及负责人关系。个人入口校验冻结名单。",
+        "description": "组织操作检查上下文的本层考试组织能力及负责人关系。个人入口校验冻结名单。可选 contextId 限定当前组织层级，服务端校验该层级资格并排除已归档活动。省略时返回所有当前有资格管理的本人考试。",
         "operationId": "exam_list_get_api_organizations_org_exams",
         "parameters": [
           {
@@ -5002,6 +5029,16 @@
             "in": "path",
             "name": "org",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "考试组织层级 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "query",
+            "name": "contextId",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -5153,9 +5190,59 @@
         "x-module": "es-exam"
       }
     },
+    "/api/organizations/{org}/exams/contexts": {
+      "get": {
+        "description": "组织操作检查上下文的本层考试组织能力及负责人关系。个人入口校验冻结名单。仅返回当前机构成员具备本层 EXAM_ORGANIZE 的层级及名称路径。",
+        "operationId": "exam_contexts_get_api_organizations_org_exams_contexts",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/com.lazy.examsystem.exam.ExamModel.ContextChoice"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "列出可组织考试的层级",
+        "tags": [
+          "考试与发布"
+        ],
+        "x-module": "es-exam"
+      }
+    },
     "/api/organizations/{org}/exams/contexts/{context}/people-coordinates": {
       "get": {
-        "description": "组织操作检查上下文的本层考试组织能力及负责人关系。个人入口校验冻结名单。",
+        "description": "组织操作检查上下文的本层考试组织能力及负责人关系。个人入口校验冻结名单。列出本层及下级的有效身份坐标，nodePath 表示从机构根开始的名称路径。按角色 ID 分页。",
         "operationId": "exam_coordinates_get_api_organizations_org_exams_contexts_context_people_coordinates",
         "parameters": [
           {
@@ -5169,7 +5256,7 @@
             }
           },
           {
-            "description": "context 请求参数。",
+            "description": "考试组织层级 ID。",
             "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
             "in": "path",
             "name": "context",
@@ -5252,7 +5339,7 @@
             }
           },
           {
-            "description": "context 请求参数。",
+            "description": "考试组织层级 ID。",
             "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
             "in": "path",
             "name": "context",
@@ -5319,9 +5406,76 @@
         "x-module": "es-exam"
       }
     },
+    "/api/organizations/{org}/exams/contexts/{context}/snapshots/{snapshot}": {
+      "get": {
+        "description": "组织操作检查上下文的本层考试组织能力及负责人关系。个人入口校验冻结名单。检查本层考试组织资格和本人用卷资格。只返回题面投影。",
+        "operationId": "exam_snapshot_get_api_organizations_org_exams_contexts_context_snapshots_snapshot_",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "考试组织层级 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "context",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "不可变整卷快照 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "snapshot",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.paper.PaperSnapshotModel.View"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "读取整卷快照题面",
+        "tags": [
+          "考试与发布"
+        ],
+        "x-module": "es-exam"
+      }
+    },
     "/api/organizations/{org}/exams/contexts/{context}/takeovers": {
       "get": {
-        "description": "组织操作检查上下文的本层考试组织能力及负责人关系。个人入口校验冻结名单。",
+        "description": "组织操作检查上下文的本层考试组织能力及负责人关系。个人入口校验冻结名单。按层级分页返回由其他负责人持有的未归档考试，接管需另行提交当前修订和理由。",
         "operationId": "exam_takeovers_get_api_organizations_org_exams_contexts_context_takeovers",
         "parameters": [
           {
@@ -5335,7 +5489,7 @@
             }
           },
           {
-            "description": "context 请求参数。",
+            "description": "考试组织层级 ID。",
             "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
             "in": "path",
             "name": "context",
@@ -11420,7 +11574,7 @@
             }
           },
           {
-            "description": "snapshot 请求参数。",
+            "description": "不可变整卷快照 ID。",
             "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
             "in": "path",
             "name": "snapshot",
@@ -11454,7 +11608,7 @@
             "$ref": "#/components/responses/404"
           }
         },
-        "summary": "GET /api/organizations/{org}/papers/{paper}/snapshots/{snapshot}",
+        "summary": "读取整卷快照题面",
         "tags": [
           "组卷与快照"
         ],
@@ -11487,7 +11641,7 @@
             }
           },
           {
-            "description": "snapshot 请求参数。",
+            "description": "不可变整卷快照 ID。",
             "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
             "in": "path",
             "name": "snapshot",
@@ -11610,7 +11764,7 @@
             }
           },
           {
-            "description": "snapshot 请求参数。",
+            "description": "不可变整卷快照 ID。",
             "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
             "in": "path",
             "name": "snapshot",
@@ -11687,7 +11841,7 @@
             }
           },
           {
-            "description": "snapshot 请求参数。",
+            "description": "不可变整卷快照 ID。",
             "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
             "in": "path",
             "name": "snapshot",

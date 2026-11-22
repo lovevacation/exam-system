@@ -1737,3 +1737,27 @@ tr:hover td {
 .paper-position-list > li {
   padding: 14px 0;
 }
+
+.exam-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.exam-context label {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.management-content .exam-coordinate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.exam-coordinate input[type="checkbox"] {
+  width: auto;
+  flex: none;
+}

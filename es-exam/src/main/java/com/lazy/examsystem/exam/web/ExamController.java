@@ -8,6 +8,7 @@ import com.lazy.examsystem.question.QuestionContent;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.security.Principal;
+import java.util.List;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
@@ -41,13 +42,19 @@ public class ExamController {
     return service.create(org, p.getName(), in.contextId(), in.config(), key);
   }
 
+  @GetMapping("/contexts")
+  List<ContextChoice> contexts(Principal p, @PathVariable String org) {
+    return service.contexts(org, p.getName());
+  }
+
   @GetMapping
   Page<Summary> list(
       Principal p,
       @PathVariable String org,
+      @RequestParam(required = false) String contextId,
       @RequestParam(defaultValue = "") String after,
       @RequestParam(defaultValue = "20") int limit) {
-    return service.list(org, p.getName(), after, limit);
+    return service.list(org, p.getName(), contextId, after, limit);
   }
 
   @GetMapping("/mine")
@@ -77,6 +84,15 @@ public class ExamController {
       @RequestParam(defaultValue = "") String after,
       @RequestParam(defaultValue = "20") int limit) {
     return service.snapshotChoices(org, p.getName(), context, after, limit);
+  }
+
+  @GetMapping("/contexts/{context}/snapshots/{snapshot}")
+  PaperSnapshotModel.View snapshot(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String context,
+      @PathVariable String snapshot) {
+    return service.snapshotChoice(org, p.getName(), context, snapshot);
   }
 
   @GetMapping("/contexts/{context}/takeovers")

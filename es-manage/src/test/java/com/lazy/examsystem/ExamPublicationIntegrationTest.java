@@ -539,6 +539,61 @@ class ExamPublicationIntegrationTest {
   }
 
   @Test
+  void organizerWorkspaceListsOnlyAuthorizedContextsAndOwnedDraftSnapshots() throws Exception {
+    var role =
+        db.roles(org).stream()
+            .filter(r -> r.nodeId().equals(clazz) && r.name().equals("教务"))
+            .findFirst()
+            .orElseThrow();
+    String other = orgs.createAccount(platform, id(), "test-password-123");
+    var m = orgs.addMember(org, admin, manager, other, "下级教务");
+    orgs.appointment(org, admin, manager, role.id(), m.id(), true);
+    var draft = draft();
+    String path = "/api/organizations/" + org + "/exams";
+    var owner = httpBasic(db.account(admin).loginKey(), "test-password-123");
+    var organizer = httpBasic(db.account(other).loginKey(), "test-password-123");
+    var learner = httpBasic(db.account(studentAccount).loginKey(), "test-password-123");
+
+    mvc.perform(get(path + "/contexts")).andExpect(status().isUnauthorized());
+    mvc.perform(get(path + "/contexts").with(learner))
+        .andExpect(status().isOk())
+        .andExpect(content().json("[]"));
+    mvc.perform(get(path + "/contexts").with(organizer))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].id").value(clazz))
+        .andExpect(jsonPath("$[0].path[2]").value("一班"));
+    mvc.perform(get(path).param("contextId", sibling).with(organizer))
+        .andExpect(status().isForbidden());
+    mvc.perform(get(path).param("contextId", clazz).with(owner))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].id").value(draft.id()));
+    mvc.perform(get(path).param("contextId", clazz).with(organizer))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items").isEmpty());
+    var takeovers = path + "/contexts/" + clazz + "/takeovers";
+    mvc.perform(get(takeovers).with(owner))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items").isEmpty());
+    mvc.perform(get(takeovers).with(organizer))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].id").value(draft.id()));
+
+    String preview = path + "/contexts/" + clazz + "/snapshots/" + snapshot;
+    String body =
+        mvc.perform(get(preview).with(owner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.body.items[0].content.title").value("题目"))
+            .andExpect(jsonPath("$.body.items[0].content.solution").doesNotExist())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertFalse(body.contains("SECRET-ANSWER"));
+    mvc.perform(get(preview).with(organizer)).andExpect(status().isNotFound());
+    mvc.perform(get(preview).with(learner)).andExpect(status().isForbidden());
+  }
+
+  @Test
   void coordinateViewIsBoundedByExamContext() {
     var options = exams.coordinateChoices(org, admin, clazz, "", 100).items();
     assertTrue(options.stream().anyMatch(c -> c.roleId().equals(classStudents)));
