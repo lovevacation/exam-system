@@ -13,9 +13,10 @@ import {
 } from "lucide-react";
 import { demoQuestions, demoSpaces, difficulty, types } from "./data";
 import { id, query } from "./api";
-import { Dialog, downloadFile, Notice, QuestionBody, questionPath } from "./ui";
+import { Dialog, Notice, QuestionBody, questionPath } from "./ui";
+import { VersionPanel } from "./questions/VersionPanel";
 
-export function Bank({ org, demo, call, go }) {
+export function Bank({ org, demo, call, go, canEditQuestions, openQuestion }) {
   const [spaces, setSpaces] = useState(demo ? demoSpaces : []);
   const [space, setSpace] = useState("");
   const [search, setSearch] = useState("");
@@ -26,7 +27,6 @@ export function Bank({ org, demo, call, go }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(!demo);
   const [detail, setDetail] = useState(null);
-  const [problem, setProblem] = useState("");
   const base = "/organizations/" + id(org.id);
   const after = cursors.at(-1);
   useEffect(() => {
@@ -41,7 +41,7 @@ export function Bank({ org, demo, call, go }) {
           { signal: controller.signal },
         );
         all.push(
-          ...page.items.filter((x) => x.effectiveLevel > 0).map((x) => x.space),
+          ...page.items.filter((x) => x.effectiveLevel > 0).map((x) => ({ ...x.space, level: x.effectiveLevel })),
         );
         after = page.nextCursor;
       } while (after);
@@ -111,24 +111,6 @@ export function Bank({ org, demo, call, go }) {
       controller.abort();
     };
   }, [after, base, call, demo, level, search, space, spaces, type]);
-
-  useEffect(() => {
-    if (!detail || demo) return;
-    const controller = new AbortController();
-    const row = detail.row;
-    call(questionPath(org.id, row) + "/versions/" + id(row.versionId), {
-      signal: controller.signal,
-    })
-      .then((data) =>
-        setDetail((current) =>
-          current?.row === row ? { row, content: data.content } : current,
-        ),
-      )
-      .catch((e) => {
-        if (e.name !== "AbortError") setProblem(e.message);
-      });
-    return () => controller.abort();
-  }, [detail?.row, org.id, call, demo]);
 
   function filter(setter, value) {
     setter(value);
@@ -292,7 +274,6 @@ export function Bank({ org, demo, call, go }) {
                       <button
                         className="question-link"
                         onClick={() => {
-                          setProblem("");
                           setDetail({
                             row,
                             content: demo ? row.content : null,
@@ -329,7 +310,6 @@ export function Bank({ org, demo, call, go }) {
                         className="icon-button row-open"
                         aria-label={"预览：" + row.title}
                         onClick={() => {
-                          setProblem("");
                           setDetail({
                             row,
                             content: demo ? row.content : null,
@@ -377,29 +357,13 @@ export function Bank({ org, demo, call, go }) {
       {detail && (
         <Dialog title="题目预览" close={() => setDetail(null)}>
           <div className="dialog-content">
-            <span className="type-pill">{types[detail.row.type]}</span>
-            <h3>{detail.row.title}</h3>
-            <Notice error>{problem}</Notice>
-            {detail.content ? (
-              <QuestionBody
-                content={detail.content}
-                attachment={
-                  !demo
-                    ? (file) =>
-                        downloadFile(
-                          call,
-                          questionPath(org.id, detail.row) +
-                            "/versions/" +
-                            id(detail.row.versionId) +
-                            "/attachments/" +
-                            id(file),
-                        ).catch((e) => setProblem(e.message))
-                    : undefined
-                }
-              />
-            ) : (
-              !problem && <p>正在读取题目…</p>
-            )}
+            {demo ? <>
+              <span className="type-pill">{types[detail.row.type]}</span>
+              <h3>{detail.row.title}</h3>
+              <QuestionBody content={detail.content} />
+            </> : <VersionPanel path={questionPath(org.id, detail.row)} call={call} row={detail.row}
+              canEdit={canEditQuestions && spaces.some((item) => item.id === detail.row.spaceId && item.level >= 2)}
+              openEditor={openQuestion} />}
           </div>
         </Dialog>
       )}

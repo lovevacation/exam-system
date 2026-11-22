@@ -44,6 +44,7 @@ RULES = {
     ('organization', 'category'): '分类为 STUDENT、STAFF、OTHER。同一成员可有多个归属分类。',
     ('space', 'attach'): '目录须属于目标空间。需来源 MANAGE 及目标 MAINTAIN。同一目录不能重复挂载同一资源。',
     ('space', 'update'): '修改需 MANAGE 和当前空间修订号。含个人考试资源的空间禁止公开。',
+    ('question', 'draftAttachments'): '仅当前编辑者可列出其有权维护草稿的附件。每项包含文件名、类型、大小和题面或答案用途。',
     ('question', 'upload'): 'multipart/form-data，包含 revision、purpose 和 file。接受签名匹配的 PNG、JPEG、GIF、WebP、PDF。默认单文件上限 1 MiB。',
     ('question', 'save'): 'content 须匹配题型。草稿内嵌附件须来自该草稿且用途一致。',
     ('question', 'complete'): '生成不可变题目版本，提交时重查草稿、来源和目标权限。',
@@ -67,6 +68,7 @@ RULES = {
 }
 
 SUMMARIES = {
+    'draftAttachments': '列出草稿附件',
     'previousBindings': '列出本人可恢复绑定', 'reclaimOwnBinding': '确认恢复本人绑定',
     'browserLogin': '建立浏览器会话', 'browserSession': '恢复浏览器会话',
     'platformAccess': '查询平台管理资格', 'publicList': '列出公开资源',

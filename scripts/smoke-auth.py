@@ -142,6 +142,14 @@ def main():
                 request(endpoints['ORG'], 'GET', org, admin, status=401)
                 call('GET', org + '/spaces?limit=2', admin)
                 call('GET', org + '/question-drafts?limit=2', admin)
+                question_space = call('POST', org + '/spaces', admin,
+                                      {'contextNodeId': first['rootNodeId'], 'name': 'Question editor'})['id']
+                question_draft = call('POST', org + '/question-drafts', admin,
+                                      {'targetSpaceId': question_space, 'type': 'TEXT'},
+                                      extra={'Idempotency-Key': 'question-editor-smoke'})
+                draft_attachments = org + '/question-drafts/' + question_draft['id'] + '/attachments'
+                assert call('GET', draft_attachments, admin) == []
+                call('GET', draft_attachments, status=401)
                 call('GET', org + '/exams/mine?limit=2', admin)
                 call('GET', '/public' + org + '/spaces')
                 student = call('POST', '/platform/accounts', admin,

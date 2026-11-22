@@ -321,12 +321,12 @@ export function QuestionBody({ content, answer, change, attachment }) {
   );
 }
 
-export function downloadFile(call, route) {
+export function downloadFile(call, route, fileName) {
   return call(route, { blob: true }).then((blob) => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = decodeURIComponent(route.split("/").at(-1));
+    link.download = fileName || decodeURIComponent(route.split("?")[0].split("/").at(-1));
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });

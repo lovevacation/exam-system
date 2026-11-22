@@ -92,6 +92,7 @@ public class QuestionService {
       String state,
       long questionRevision,
       String activeDraftId,
+      Long activeDraftRevision,
       QuestionContent content) {}
 
   public record VersionInfo(
@@ -596,8 +597,24 @@ public class QuestionService {
     Ref f = reference(org, actor, space, ref, 2);
     Head h = db.head(org, f.resourceId());
     Version v = version(org, h.id(), version == null ? h.latestVersionId() : version);
+    Long revision =
+        h.activeDraftId() == null ? null : db.activeDraftRevision(org, h.activeDraftId());
     return new MaintenanceView(
-        h.id(), ref, v.id(), v.versionNo(), h.state(), h.revision(), h.activeDraftId(), full(v));
+        h.id(),
+        ref,
+        v.id(),
+        v.versionNo(),
+        h.state(),
+        h.revision(),
+        h.activeDraftId(),
+        revision,
+        full(v));
+  }
+
+  @Transactional(readOnly = true)
+  public List<DraftAttachment> draftAttachments(String org, String actor, String draft) {
+    authorizeDraft(org, actor, draft, true);
+    return db.draftAttachments(org, draft);
   }
 
   @Transactional(readOnly = true)

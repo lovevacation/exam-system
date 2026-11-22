@@ -544,6 +544,17 @@ class QuestionBankIntegrationTest {
                 .param("purpose", "BODY")
                 .with(httpBasic(auth, "test-password-123")))
         .andExpect(status().isOk());
+    mvc.perform(get(prefix + "/attachments").with(httpBasic(auth, "test-password-123")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].fileName").value("q.png"))
+        .andExpect(jsonPath("$[0].purpose").value("BODY"))
+        .andExpect(jsonPath("$[0].fileData").doesNotExist());
+    var anotherEditor = person(2, true);
+    mvc.perform(
+            get(prefix + "/attachments")
+                .with(
+                    httpBasic(db.account(anotherEditor.account()).loginKey(), "test-password-123")))
+        .andExpect(status().isNotFound());
   }
 
   @Test
@@ -575,6 +586,9 @@ class QuestionBankIntegrationTest {
     spaces.removeRef(org, admin, space, c.refId());
     Person writer = person(2, true);
     orgs.configureSpace(org, admin, manager, writer.role(), other, 2);
+    var maintenance = questions.maintenance(org, writer.account(), other, ref.id(), null);
+    assertEquals(d.id(), maintenance.activeDraftId());
+    assertEquals(d.revision(), maintenance.activeDraftRevision());
     var taken = questions.takeover(org, writer.account(), d.id(), 0, "通过合法入口恢复", other, ref.id());
     assertEquals(ref.id(), taken.sourceRefId());
     var result = questions.complete(org, writer.account(), d.id(), taken.revision());

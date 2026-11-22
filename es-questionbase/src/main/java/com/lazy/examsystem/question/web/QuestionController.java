@@ -257,6 +257,12 @@ public class QuestionController {
         file.getBytes());
   }
 
+  @GetMapping("/question-drafts/{draft}/attachments")
+  List<DraftAttachment> draftAttachments(
+      Principal p, @PathVariable String org, @PathVariable String draft) {
+    return service.draftAttachments(org, p.getName(), draft);
+  }
+
   @GetMapping("/question-drafts/{draft}/attachments/{file}")
   ResponseEntity<byte[]> draftFile(
       Principal p,

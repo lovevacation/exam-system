@@ -5,6 +5,7 @@ import { Dialog, downloadFile, Notice, QuestionBody } from "../ui";
 import { Selector } from "../management/forms";
 import { pathName } from "../management/scope";
 import { useOffsetList } from "../useOffsetList";
+import { useDirectoryChoices } from "./useDirectoryChoices";
 
 const typeLabels = {
   QUESTION: "题目", SNAPSHOT: "试卷快照", ATTEMPT: "答卷", RESULT: "成绩", ROSTER: "考试名单",
@@ -27,29 +28,6 @@ function ListStatus({ list, empty, label }) {
       </div>}
     </>
   );
-}
-
-function useDirectoryChoices(call, path, needed, refresh) {
-  const [state, setState] = useState({ items: [], loading: true, error: "" });
-  useEffect(() => {
-    if (!needed) return;
-    const controller = new AbortController();
-    setState((current) => ({ ...current, loading: true, error: "" }));
-    async function load() {
-      const all = [];
-      const limit = 100;
-      for (let offset = 0; ; offset += limit) {
-        const page = await call(path + query({ offset, limit }), { signal: controller.signal });
-        all.push(...page);
-        if (page.length < limit) return all;
-      }
-    }
-    load()
-      .then((items) => { if (!controller.signal.aborted) setState({ items, loading: false, error: "" }); })
-      .catch((failure) => { if (!controller.signal.aborted) setState({ items: [], loading: false, error: failure.message }); });
-    return () => controller.abort();
-  }, [call, path, needed, refresh]);
-  return state;
 }
 
 function DirectoryChoice({ choices, label, name }) {

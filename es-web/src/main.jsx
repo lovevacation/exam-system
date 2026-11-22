@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BookOpen, ClipboardCheck, Layers, Settings } from "lucide-react";
+import { BookOpen, ClipboardCheck, FilePenLine, Layers, Settings } from "lucide-react";
 import { Access } from "./Access";
 import { Bank } from "./Bank";
 import { BindingRecovery } from "./BindingRecovery";
@@ -11,11 +11,13 @@ import { OrganizationManagement } from "./OrganizationManagement";
 import { demoOrg } from "./data";
 import { id, request } from "./api";
 import { SpaceWorkspace } from "./spaces/SpaceWorkspace";
+import { QuestionWorkspace } from "./questions/QuestionWorkspace";
 import "./styles.css";
 
 const workspacePages = [
   { key: "bank", label: "题库管理", icon: BookOpen, component: Bank },
   { key: "exams", label: "我的考试", icon: ClipboardCheck, component: Exams },
+  { key: "question-editor", label: "题目编辑", icon: FilePenLine, component: QuestionWorkspace, requiresQuestionEditing: true },
   { key: "spaces", label: "空间工作区", icon: Layers, component: SpaceWorkspace, requiresOrganization: true },
   { key: "org-management", label: "机构管理", icon: Settings, component: OrganizationManagement, requiresManagement: true },
 ];
@@ -25,6 +27,11 @@ function App() {
   const [error, setError] = useState("");
   const [org, setOrg] = useState(null);
   const [management, setManagement] = useState(null);
+  const [capabilities, setCapabilities] = useState(null);
+  const [editingQuestion, setEditingQuestion] = useState(null);
+  const unsaved = useRef(false);
+  const reportUnsaved = useCallback((value) => { unsaved.current = value; }, []);
+  const canLeave = () => !unsaved.current || window.confirm("当前编辑尚未保存。确定离开？");
   const entry = import.meta.env.VITE_EXAM_ENTRY;
   const [page, setPage] = useState(entry === "demo" ? "bank" : entry === "login" ? "access" : "platform");
   const [exam, setExam] = useState(null);
@@ -36,6 +43,8 @@ function App() {
     setAccount(null);
     setOrg(null);
     setManagement(null);
+    setCapabilities(null);
+    setEditingQuestion(null);
     setExam(null);
     setPage(page);
   }, []);
@@ -45,6 +54,8 @@ function App() {
     setAccount(session);
     setOrg(session.organization);
     setManagement(null);
+    setCapabilities(null);
+    setEditingQuestion(null);
     setPage(session.organization ? "bank" : session.platformAdmin ? "management" : "platform");
   }, []);
 
@@ -59,6 +70,16 @@ function App() {
       .finally(() => { if (!controller.signal.aborted) setRestoring(false); });
     return () => controller.abort();
   }, [entry, establish, restoreAttempt]);
+
+  useEffect(() => {
+    function beforeUnload(event) {
+      if (!unsaved.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => window.removeEventListener("beforeunload", beforeUnload);
+  }, []);
 
   const call = useCallback(async (path, options) => {
     try {
@@ -81,6 +102,13 @@ function App() {
       .catch((e) => {
         if (!controller.signal.aborted) setError("无法读取机构管理入口。" + e.message);
       });
+    call("/organizations/" + id(org.id) + "/permissions?node=" + id(org.rootNodeId), { signal: controller.signal })
+      .then((permissions) => {
+        if (!controller.signal.aborted) setCapabilities({ orgId: org.id, permissions });
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError("无法读取业务入口资格。" + e.message);
+      });
     return () => controller.abort();
   }, [call, org, updateManagementNodes]);
   const select = useCallback(async (target) => {
@@ -90,6 +118,8 @@ function App() {
     });
     setError("");
     setManagement(null);
+    setCapabilities(null);
+    setEditingQuestion(null);
     setOrg(target);
     setPage("bank");
   }, [call]);
@@ -99,6 +129,7 @@ function App() {
   }
 
   async function openPlatform() {
+    if (!canLeave()) return;
     setError("");
     try {
       if (org) await request("/auth/organization", { method: "DELETE" });
@@ -109,6 +140,8 @@ function App() {
     }
     setOrg(null);
     setManagement(null);
+    setCapabilities(null);
+    setEditingQuestion(null);
     setExam(null);
     setPage(account?.platformAdmin ? "management" : "platform");
   }
@@ -155,7 +188,19 @@ function App() {
   if (page === "platform" || page === "management") {
     return <Platform account={account} call={call} section={page} go={setPage} logout={logout} />;
   }
+  function navigate(next) {
+    if (page === next || !canLeave()) return;
+    setEditingQuestion(null);
+    setPage(next);
+  }
+
+  function openQuestion(row) {
+    setEditingQuestion(row);
+    setPage("question-editor");
+  }
+
   const demo = !org;
+  const canEditQuestions = Boolean(org && capabilities?.orgId === org.id && capabilities.permissions.QUESTION_MAINTAIN);
   const managementNodes = org && management?.orgId === org.id ? management.nodes : [];
   if (page === "attempt")
     return (
@@ -171,14 +216,15 @@ function App() {
     );
   const active = workspacePages.find((item) => item.key === page) || workspacePages[0];
   const menu = workspacePages.filter((item) =>
-    (!item.requiresOrganization || org) && (!item.requiresManagement || managementNodes.length > 0),
+    (!item.requiresOrganization || org) && (!item.requiresManagement || managementNodes.length > 0)
+      && (!item.requiresQuestionEditing || canEditQuestions),
   );
   const Page = active.component;
   return (
     <Frame
       page={active}
       menu={menu}
-      go={setPage}
+      go={navigate}
       org={org || demoOrg}
       demo={demo}
       onAccount={openPlatform}
@@ -189,7 +235,8 @@ function App() {
         org={org || demoOrg}
         demo={demo}
         call={call}
-        go={setPage}
+        go={navigate}
+        {...{ canEditQuestions, openQuestion, editingQuestion, reportUnsaved }}
         contexts={managementNodes}
         updateContexts={updateManagementNodes}
         open={(item) => {

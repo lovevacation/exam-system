@@ -176,6 +176,20 @@ public interface QuestionMapper extends QuestionCatalog {
   List<Link> draftLinks(String org, String draft);
 
   @Select(
+      """
+      SELECT a.id,a.file_name,a.mime_type,a.byte_size,d.purpose
+      FROM draft_attachment d
+      JOIN question_attachment a ON a.org_id=d.org_id AND a.id=d.attachment_id
+      WHERE d.org_id=#{org} AND d.draft_id=#{draft} AND a.file_data IS NOT NULL
+      ORDER BY a.file_name,a.id,d.purpose
+      """)
+  List<DraftAttachment> draftAttachments(String org, String draft);
+
+  @Select(
+      "SELECT revision FROM question_draft WHERE org_id=#{org} AND id=#{draft} AND state='ACTIVE'")
+  Long activeDraftRevision(String org, String draft);
+
+  @Select(
       "SELECT attachment_id,purpose FROM version_attachment WHERE org_id=#{org} AND"
           + " version_id=#{version}")
   List<Link> versionLinks(String org, String version);

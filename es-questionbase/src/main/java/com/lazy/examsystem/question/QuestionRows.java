@@ -59,6 +59,9 @@ public final class QuestionRows {
 
   public record Link(String attachmentId, String purpose) {}
 
+  public record DraftAttachment(
+      String id, String fileName, String mimeType, long byteSize, String purpose) {}
+
   public record Receipt(String requestHash, String targetId) {}
 
   public record Summary(

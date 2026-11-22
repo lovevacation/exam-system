@@ -3420,6 +3420,28 @@
         },
         "type": "object"
       },
+      "com.lazy.examsystem.question.QuestionRows.DraftAttachment": {
+        "properties": {
+          "byteSize": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "purpose": {
+            "description": "BODY 为题面附件，ANSWER 为答案附件。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "com.lazy.examsystem.question.service.QuestionService.BankItem": {
         "properties": {
           "difficulty": {
@@ -3540,6 +3562,10 @@
         "properties": {
           "activeDraftId": {
             "type": "string"
+          },
+          "activeDraftRevision": {
+            "format": "int64",
+            "type": "integer"
           },
           "content": {
             "$ref": "#/components/schemas/com.lazy.examsystem.question.QuestionContent"
@@ -12369,6 +12395,64 @@
       }
     },
     "/api/organizations/{org}/question-drafts/{draft}/attachments": {
+      "get": {
+        "description": "题库读取校验实际空间引用。草稿写入、维护答案还需题库维护能力和对应空间档位。仅当前编辑者可列出其有权维护草稿的附件。每项包含文件名、类型、大小和题面或答案用途。",
+        "operationId": "question_draftAttachments_get_api_organizations_org_question_drafts_draft_attachments",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "draft 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "draft",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/com.lazy.examsystem.question.QuestionRows.DraftAttachment"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "列出草稿附件",
+        "tags": [
+          "题库与附件"
+        ],
+        "x-module": "es-questionbase"
+      },
       "post": {
         "description": "题库读取校验实际空间引用。草稿写入、维护答案还需题库维护能力和对应空间档位。multipart/form-data，包含 revision、purpose 和 file。接受签名匹配的 PNG、JPEG、GIF、WebP、PDF。默认单文件上限 1 MiB。",
         "operationId": "question_upload_post_api_organizations_org_question_drafts_draft_attachments",
