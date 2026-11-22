@@ -8732,7 +8732,7 @@
     },
     "/api/organizations/{org}/learning/practice": {
       "post": {
-        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。固定一道来源题的版本及分值，作答提交后可查看反馈。",
+        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。固定一道有效来源题的版本及分值，作答提交后可查看反馈。",
         "operationId": "learning_practice_post_api_organizations_org_learning_practice",
         "parameters": [
           {
@@ -8810,7 +8810,7 @@
     },
     "/api/organizations/{org}/learning/records": {
       "get": {
-        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。",
+        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。按 ID 游标分页返回本人记录数组。满页时可用最后一条记录的 id 作为下一页 after。会话与成绩分别到期。",
         "operationId": "learning_records_get_api_organizations_org_learning_records",
         "parameters": [
           {
@@ -9217,7 +9217,7 @@
     },
     "/api/organizations/{org}/learning/records/{id}/items/{pos}/source": {
       "get": {
-        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。",
+        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。按记录定位原版本，仅返回当前有权读取的题面。记录到期后仍可尝试读取来源。",
         "operationId": "learning_source_get_api_organizations_org_learning_records_id_items_pos_source",
         "parameters": [
           {
@@ -9405,7 +9405,7 @@
     },
     "/api/organizations/{org}/learning/self-tests": {
       "post": {
-        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。一次 1–50 题，分别指定可读空间引用、不可变版本和分值。",
+        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。一次 1–50 道有效题目，按题目去重。分别指定可读空间引用、不可变版本和分值。",
         "operationId": "learning_start_post_api_organizations_org_learning_self_tests",
         "parameters": [
           {
@@ -9487,7 +9487,7 @@
     },
     "/api/organizations/{org}/learning/sessions/{id}": {
       "get": {
-        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。",
+        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。有效会话内可读取本人题面及已保存作答。题目来源须仍可读。会话到期或内存材料丢失返回 410。",
         "operationId": "learning_session_get_api_organizations_org_learning_sessions_id_",
         "parameters": [
           {

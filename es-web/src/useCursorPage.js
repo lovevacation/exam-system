@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { query } from "./api";
 
+const pageSize = 20;
+
 export function useCursorPage(call, path) {
   const [after, setAfter] = useState("");
   const [reload, setReload] = useState(0);
@@ -9,11 +11,14 @@ export function useCursorPage(call, path) {
     const controller = new AbortController();
     const separator = path.includes("?") ? "&" : "?";
     setState((current) => ({ ...current, error: "", busy: true }));
-    call(path + separator + query({ after, limit: 20 }).slice(1), { signal: controller.signal })
+    call(path + separator + query({ after, limit: pageSize }).slice(1), { signal: controller.signal })
       .then((page) => {
-        if (!controller.signal.aborted) setState((current) => ({
-          rows: after ? [...current.rows, ...page.items] : page.items,
-          next: page.nextCursor, error: "", busy: false,
+        if (controller.signal.aborted) return;
+        const items = Array.isArray(page) ? page : page.items;
+        const next = Array.isArray(page) ? (items.length === pageSize ? items.at(-1).id : null) : page.nextCursor;
+        setState((current) => ({
+          rows: after ? [...current.rows, ...items] : items,
+          next, error: "", busy: false,
         }));
       })
       .catch((failure) => {

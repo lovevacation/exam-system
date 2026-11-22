@@ -1780,3 +1780,12 @@ tr:hover td {
 .exam-archive-list {
   grid-column: 1 / -1;
 }
+
+.learning-layout {
+  display: grid;
+  gap: 16px;
+}
+
+.learning-positions {
+  grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+}

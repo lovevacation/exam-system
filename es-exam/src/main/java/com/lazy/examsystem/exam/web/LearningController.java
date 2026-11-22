@@ -3,6 +3,8 @@ package com.lazy.examsystem.exam.web;
 import com.lazy.examsystem.exam.AttemptModel.Answer;
 import com.lazy.examsystem.exam.service.LearningService;
 import com.lazy.examsystem.exam.service.LearningService.*;
+import com.lazy.examsystem.question.QuestionContent.Answers;
+import com.lazy.examsystem.question.service.QuestionService.VersionView;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.security.Principal;
@@ -91,13 +93,13 @@ public class LearningController {
   }
 
   @GetMapping("/records/{id}/items/{pos}/feedback")
-  Object feedback(
+  Answers feedback(
       Principal p, @PathVariable String org, @PathVariable String id, @PathVariable String pos) {
     return service.feedback(org, p.getName(), id, pos);
   }
 
   @GetMapping("/records/{id}/items/{pos}/source")
-  Object source(
+  VersionView source(
       Principal p,
       @PathVariable String org,
       @PathVariable String id,

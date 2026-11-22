@@ -16,7 +16,7 @@ import { id, query } from "./api";
 import { Dialog, Notice, QuestionBody, questionPath } from "./ui";
 import { VersionPanel } from "./questions/VersionPanel";
 
-export function Bank({ org, demo, call, go, canEditQuestions, openQuestion }) {
+export function Bank({ org, demo, call, go, canEditQuestions, openQuestion, canLearn, cart, addLearningPick, practiceQuestion }) {
   const [spaces, setSpaces] = useState(demo ? demoSpaces : []);
   const [space, setSpace] = useState("");
   const [search, setSearch] = useState("");
@@ -363,7 +363,22 @@ export function Bank({ org, demo, call, go, canEditQuestions, openQuestion }) {
               <QuestionBody content={detail.content} />
             </> : <VersionPanel path={questionPath(org.id, detail.row)} call={call} row={detail.row}
               canEdit={canEditQuestions && spaces.some((item) => item.id === detail.row.spaceId && item.level >= 2)}
-              openEditor={openQuestion} />}
+              openEditor={openQuestion} renderActions={canLearn ? (view) => {
+                if (view.state !== "ACTIVE") return null;
+                const pick = {
+                  questionId: view.questionId, title: view.content.title, versionNo: view.versionNo,
+                  spaceId: detail.row.spaceId, refId: view.refId, versionId: view.versionId, maxScore: "1",
+                };
+                const existing = cart.find((item) => item.questionId === pick.questionId);
+                const sameVersion = existing?.versionId === pick.versionId;
+                return <div className="platform-actions">
+                  <button type="button" className="secondary" onClick={() => practiceQuestion(pick)}>练习此题</button>
+                  <button type="button" className="secondary" disabled={sameVersion || (!existing && cart.length >= 50)}
+                    onClick={() => addLearningPick(pick)}>
+                    {sameVersion ? "已加入自测" : existing ? "换成当前版本" : `加入自测（${cart.length} / 50）`}
+                  </button>
+                </div>;
+              } : undefined} />}
           </div>
         </Dialog>
       )}

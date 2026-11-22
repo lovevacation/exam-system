@@ -7,7 +7,7 @@ import { answerFiles } from "./content";
 
 const PAGE_SIZE = 20;
 
-export function VersionPanel({ path, call, row, canEdit, openEditor, allowAnswers = false, onVersion }) {
+export function VersionPanel({ path, call, row, canEdit, openEditor, allowAnswers = false, onVersion, renderActions }) {
   const [versionId, setVersion] = useState(row.versionId);
   const [previous, setPrevious] = useState([0]);
   const [versions, setVersions] = useState([]);
@@ -74,6 +74,7 @@ export function VersionPanel({ path, call, row, canEdit, openEditor, allowAnswer
       <Notice error>{error}</Notice>
       {!view && !error && <p role="status">正在读取题目…</p>}
       {view && <>
+        {view.versionId === versionId && renderActions?.(view)}
         <QuestionBody content={view.content} attachment={download} />
         {answers && <section className="question-subcard">
           <h3>答案与解析</h3>

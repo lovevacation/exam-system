@@ -1,0 +1,97 @@
+import React, { useEffect, useState } from "react";
+import { id } from "../api";
+import { displayTime } from "../exam-organizer/model";
+import { downloadFile, Notice, QuestionBody, questionPath } from "../ui";
+import { learningModes } from "./model";
+
+export function ActiveSession({ org, call, path, session, reportUnsaved, updateRecord, reload, back }) {
+  const [answers, setAnswers] = useState(session.answers);
+  const [dirty, setDirty] = useState({});
+  const [revision, setRevision] = useState(session.record.revision);
+  const [position, setPosition] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [conflict, setConflict] = useState(false);
+  const [pendingSubmit, setPendingSubmit] = useState(null);
+  const unsaved = Object.keys(dirty).length > 0;
+  const sources = session.record.sources;
+  const source = sources[position];
+  const item = session.questions[source.position];
+
+  useEffect(() => {
+    reportUnsaved(unsaved || busy || pendingSubmit != null);
+    return () => reportUnsaved(false);
+  }, [reportUnsaved, unsaved, busy, pendingSubmit]);
+
+  function leave(action) {
+    if ((!unsaved && pendingSubmit == null) || window.confirm("有尚未确认保存的答卷变更。确定离开？")) action();
+  }
+
+  function change(value) {
+    setDirty((current) => ({ ...current, [source.position]: value }));
+    setAnswers((current) => {
+      const updated = { ...current };
+      if (value == null) delete updated[source.position];
+      else updated[source.position] = value;
+      return updated;
+    });
+  }
+
+  async function write(submit) {
+    if (submit && pendingSubmit == null && !window.confirm("确定提交本次作答并查看反馈？")) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      let current = pendingSubmit ?? revision;
+      if (unsaved) {
+        const saved = await call(path + "/answers", { method: "PATCH", body: { revision: current, answers: dirty } });
+        current = saved.revision;
+        setRevision(current);
+        setDirty({});
+      }
+      if (submit) {
+        setPendingSubmit(current);
+        const result = await call(path + "/submit", { method: "POST", body: { revision: current } });
+        updateRecord(result);
+      } else {
+        setNotice("作答已保存。");
+      }
+    } catch (failure) {
+      setError(failure.message);
+      if ([404, 409, 410].includes(failure.status)) setConflict(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function attachment(file) {
+    downloadFile(call, questionPath(org.id, source) + "/versions/" + id(source.versionId) + "/attachments/" + id(file))
+      .catch((failure) => setError(failure.message));
+  }
+
+  const editable = !busy && pendingSubmit == null && !conflict;
+  return <section className="platform-card question-fields">
+    <div className="question-section-heading">
+      <div><h2>{learningModes[session.record.mode]}作答</h2><small>作答及详情有效至 {displayTime(session.record.sessionEnd)}</small></div>
+      <button type="button" disabled={busy} className="secondary" onClick={() => leave(back)}>返回学习记录</button>
+    </div>
+    <Notice error>{error}</Notice><Notice>{notice}</Notice>
+    {conflict && <button type="button" className="secondary" onClick={() => leave(reload)}>重新读取学习记录</button>}
+    <div className="answer-grid learning-positions" aria-label="选择题目">{sources.map((entry, index) =>
+      <button type="button" key={entry.position} aria-pressed={index === position} aria-label={`第 ${index + 1} 题`}
+        className={index === position ? "current" : answers[entry.position] ? "answered" : ""}
+        onClick={() => setPosition(index)}>{index + 1}</button>)}</div>
+    <section className="question-subcard">
+      <h3>{position + 1}. {item.title}</h3>
+      <QuestionBody key={source.position} content={item} answer={answers[source.position]} change={editable ? change : undefined} attachment={attachment} />
+    </section>
+    <div className="platform-actions">
+      <button type="button" className="secondary" disabled={!editable || !unsaved} onClick={() => write(false)}>保存作答</button>
+      <button type="button" className="primary" disabled={busy || conflict} onClick={() => write(true)}>
+        {pendingSubmit != null ? "重试确认提交" : "提交作答"}
+      </button>
+    </div>
+  </section>;
+}

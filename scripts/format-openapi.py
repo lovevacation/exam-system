@@ -68,10 +68,13 @@ RULES = {
     ('grading', 'assign'): '每项提交真实阅卷人、成绩及两类修订号。纠错通过 CORRECTION 分派。',
     ('grading', 'policy'): '开放档位为 HIDDEN、SCORE、DETAILS。本人查分时按当前档位投影。',
     ('grading', 'archivedBody'): '按实际资源类型返回正式成绩、作答映射或整卷题面。',
-    ('learning', 'start'): '一次 1–50 题，分别指定可读空间引用、不可变版本和分值。',
-    ('learning', 'practice'): '固定一道来源题的版本及分值，作答提交后可查看反馈。',
+    ('learning', 'start'): '一次 1–50 道有效题目，按题目去重。分别指定可读空间引用、不可变版本和分值。',
+    ('learning', 'practice'): '固定一道有效来源题的版本及分值，作答提交后可查看反馈。',
     ('learning', 'submit'): '提交当前作答修订，客观题自动评分。源资格撤销后未判题标记 UNAVAILABLE。',
     ('learning', 'self'): '自评限有效会话内的未评分主观题，得分不得超过题项满分。',
+    ('learning', 'records'): '按 ID 游标分页返回本人记录数组。满页时可用最后一条记录的 id 作为下一页 after。会话与成绩分别到期。',
+    ('learning', 'session'): '有效会话内可读取本人题面及已保存作答。题目来源须仍可读。会话到期或内存材料丢失返回 410。',
+    ('learning', 'source'): '按记录定位原版本，仅返回当前有权读取的题面。记录到期后仍可尝试读取来源。',
     ('learning', 'feedback'): '限提交后、会话到期前访问。每次校验当前源空间和版本权限。',
 }
 
@@ -341,8 +344,6 @@ def export(doc):
                         for mime in ('image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf'):
                             formats[mime] = {'schema': {'type': 'string', 'format': 'binary'}}
                     else:
-                        if group == 'learning' and action in ('source', 'feedback'):
-                            schema = ref('question.service.QuestionService.VersionView' if action == 'source' else 'question.QuestionContent.Answers')
                         if action == 'archivedBody':
                             schema = {'oneOf': [ref('exam.GradingModel.View'), ref('paper.PaperSnapshotModel.View'),
                                                {'type': 'object', 'additionalProperties': ref('exam.AttemptModel.Answer')}]}

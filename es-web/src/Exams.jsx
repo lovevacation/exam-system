@@ -10,6 +10,7 @@ import {
   Timer,
 } from "lucide-react";
 import { id, instant, query } from "./api";
+import { PersonalResult } from "./learning/PersonalResult";
 import { demoExam, demoPaper, types } from "./data";
 import { Dialog, downloadFile, Notice, QuestionBody } from "./ui";
 
@@ -21,6 +22,7 @@ const outcomes = {
 };
 
 export function Exams({ org, demo, call, open }) {
+  const [selectedResult, setSelectedResult] = useState(null);
   const [exams, setExams] = useState(demo ? [demoExam] : []);
   const [cursor, setCursor] = useState("");
   const [next, setNext] = useState(null);
@@ -84,18 +86,19 @@ export function Exams({ org, demo, call, open }) {
                 </p>
               </div>
               <span className="type-pill">{state}</span>
-              <button
-                className="primary"
-                disabled={state !== "可参加"}
-                onClick={() => open(exam)}
-              >
-                {exam.participation === "IN_PROGRESS" ? "继续作答" : "进入考试"}{" "}
-                <ArrowRight size={17} />
-              </button>
+              <div className="platform-actions">
+                {!demo && (exam.phase === "ENDED" || exam.participation === "SUBMITTED") &&
+                  exam.state === "PUBLISHED" &&
+                  <button type="button" className="secondary" onClick={() => setSelectedResult(exam)}>查看成绩</button>}
+                {state === "可参加" && <button type="button" className="primary" onClick={() => open(exam)}>
+                  {exam.participation === "IN_PROGRESS" ? "继续作答" : "进入考试"} <ArrowRight size={17} />
+                </button>}
+              </div>
             </article>
           );
         })}
       </div>
+      {selectedResult && <PersonalResult exam={selectedResult} {...{ org, call }} close={() => setSelectedResult(null)} />}
       {loading && <div className="empty">正在读取考试…</div>}
       {!loading && !error && !exams.length && (
         <div className="empty">

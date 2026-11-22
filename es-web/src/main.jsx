@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BookOpen, CalendarCheck, ClipboardCheck, ClipboardList, FilePenLine, FileStack, Layers, Settings } from "lucide-react";
+import { BookOpen, CalendarCheck, ClipboardCheck, ClipboardList, FilePenLine, FileStack, GraduationCap, Layers, Settings } from "lucide-react";
 import { Access } from "./Access";
 import { Bank } from "./Bank";
 import { BindingRecovery } from "./BindingRecovery";
@@ -15,11 +15,13 @@ import { QuestionWorkspace } from "./questions/QuestionWorkspace";
 import { PaperWorkspace } from "./papers/PaperWorkspace";
 import { ExamWorkspace } from "./exam-organizer/ExamWorkspace";
 import { GradingWorkspace } from "./grading/GradingWorkspace";
+import { LearningWorkspace } from "./learning/LearningWorkspace";
 import "./styles.css";
 
 const workspacePages = [
   { key: "bank", label: "题库管理", icon: BookOpen, component: Bank },
   { key: "exams", label: "我的考试", icon: ClipboardCheck, component: Exams },
+  { key: "learning", label: "个人学习", icon: GraduationCap, component: LearningWorkspace, requiresOrganization: true },
   { key: "grading", label: "阅卷工作台", icon: ClipboardList, component: GradingWorkspace, requiresOrganization: true },
   { key: "exam-organizer", label: "考试组织", icon: CalendarCheck, component: ExamWorkspace, requiresExamOrganization: true },
   { key: "question-editor", label: "题目编辑", icon: FilePenLine, component: QuestionWorkspace, requiresQuestionEditing: true },
@@ -36,6 +38,8 @@ function App() {
   const [capabilities, setCapabilities] = useState(null);
   const [examAccess, setExamAccess] = useState(null);
   const [editingQuestion, setEditingQuestion] = useState(null);
+  const [cart, setCart] = useState([]);
+  const [practice, setPractice] = useState(null);
   const unsaved = useRef(false);
   const reportUnsaved = useCallback((value) => { unsaved.current = value; }, []);
   const canLeave = () => !unsaved.current || window.confirm("当前编辑尚未保存。确定离开？");
@@ -52,6 +56,8 @@ function App() {
     setManagement(null);
     setCapabilities(null);
     setExamAccess(null);
+    setCart([]);
+    setPractice(null);
     setEditingQuestion(null);
     setExam(null);
     setPage(page);
@@ -64,6 +70,8 @@ function App() {
     setManagement(null);
     setCapabilities(null);
     setExamAccess(null);
+    setCart([]);
+    setPractice(null);
     setEditingQuestion(null);
     setPage(session.organization ? "bank" : session.platformAdmin ? "management" : "platform");
   }, []);
@@ -136,6 +144,8 @@ function App() {
     setManagement(null);
     setCapabilities(null);
     setExamAccess(null);
+    setCart([]);
+    setPractice(null);
     setEditingQuestion(null);
     setOrg(target);
     setPage("bank");
@@ -159,6 +169,8 @@ function App() {
     setManagement(null);
     setCapabilities(null);
     setExamAccess(null);
+    setCart([]);
+    setPractice(null);
     setEditingQuestion(null);
     setExam(null);
     setPage(account?.platformAdmin ? "management" : "platform");
@@ -219,6 +231,7 @@ function App() {
 
   const demo = !org;
   const canEditQuestions = Boolean(org && capabilities?.orgId === org.id && capabilities.permissions.QUESTION_MAINTAIN);
+  const canLearn = Boolean(org && capabilities?.orgId === org.id && capabilities.permissions.SELF_LEARN);
   const canAssemble = Boolean(org && capabilities?.orgId === org.id && capabilities.permissions.PAPER_ASSEMBLE);
   const managementNodes = org && management?.orgId === org.id ? management.nodes : [];
   const examContexts = org && examAccess?.orgId === org.id ? examAccess.contexts : [];
@@ -258,6 +271,14 @@ function App() {
         call={call}
         go={navigate}
         {...{ canEditQuestions, openQuestion, editingQuestion, reportUnsaved }}
+        {...{ canLearn, cart, setCart, practice, setPractice }}
+        addLearningPick={(pick) => setCart((items) => items.some((item) => item.questionId === pick.questionId)
+          ? items.map((item) => item.questionId === pick.questionId ? { ...pick, maxScore: item.maxScore } : item)
+          : items.length < 50 ? [...items, pick] : items)}
+        practiceQuestion={(pick) => {
+          setPractice(pick);
+          navigate("learning");
+        }}
         examContexts={examContexts}
         contexts={managementNodes}
         updateContexts={updateManagementNodes}

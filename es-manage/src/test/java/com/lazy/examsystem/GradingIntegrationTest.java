@@ -252,6 +252,10 @@ class GradingIntegrationTest {
     orgs.configureSpace(org, admin, manager, studentRole, space, 1);
     var id = learning.start(org, studentAccount, picks).record().id();
     var lost = learning.start(org, studentAccount, picks).record().id();
+    var version = questions.read(org, admin, space, src.refId(), src.versionId(), false);
+    questions.state(org, admin, space, src.refId(), version.questionRevision(), "RETIRED");
+    error(409, () -> learning.start(org, studentAccount, picks));
+    error(409, () -> learning.practice(org, studentAccount, picks.getFirst()));
     assertThrows(DomainException.class, () -> learning.record(org, graderAccount, id));
     var rev =
         learning
@@ -266,6 +270,7 @@ class GradingIntegrationTest {
     var graded = learning.submit(org, studentAccount, id, rev);
     assertEquals(0, n("2").compareTo(graded.total()));
     assertEquals(graded, learning.submit(org, studentAccount, id, rev));
+    assertEquals("a", learning.feedback(org, studentAccount, id, "1").solution().optionId());
     orgs.configureSpace(org, admin, manager, studentRole, space, null);
     assertEquals(
         "UNAVAILABLE", learning.submit(org, studentAccount, lost, 0).marks().getFirst().method());

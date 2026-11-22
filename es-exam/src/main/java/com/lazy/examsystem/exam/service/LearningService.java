@@ -167,6 +167,7 @@ public class LearningService {
           400,
           "请选择明确题目版本");
       var view = questions.read(org, actor, pick.spaceId(), pick.refId(), pick.versionId(), false);
+      require(view.state().equals("ACTIVE"), 409, "停用题目不能用于新练习或自测");
       require(unique.add(view.questionId()), 400, "题目重复");
       String pos = Integer.toString(items.size() + 1);
       var points =
@@ -382,7 +383,7 @@ public class LearningService {
   }
 
   // 反馈须在有效会话内访问，且当前成员仍可读取原题来源。
-  public Object feedback(String org, String actor, String id, String position) {
+  public QuestionContent.Answers feedback(String org, String actor, String id, String position) {
     var r = own(org, actor, id);
     live(r);
     require(r.submittedRevision() != null, 409, "须先提交");
