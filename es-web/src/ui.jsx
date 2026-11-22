@@ -46,21 +46,26 @@ export function Frame({ page, menu, go, org, demo, onAccount, children }) {
             <small>机构工作区</small>
           </div>
         </div>
-        <p className="nav-caption">工作台</p>
-        <nav aria-label="工作台导航">
-          {menu.map(({ key, label, icon: Icon }) => (
-            <button
-              key={key}
-              className={"nav-item" + (page.key === key ? " active" : "")}
-              aria-current={page.key === key ? "page" : undefined}
-              onClick={() => {
-                go(key);
-                setMobile(false);
-              }}
-            >
-              <Icon size={19} />
-              {label}
-            </button>
+        <nav id="workspace-navigation" className="workspace-nav" aria-label="工作台导航">
+          {menu.map((group) => (
+            <div key={group.key} className="workspace-nav-group" role="group" aria-labelledby={"workspace-group-" + group.key}>
+              <p id={"workspace-group-" + group.key} className="nav-caption">{group.label}</p>
+              {group.pages.map(({ key, label, icon: Icon }) => (
+                <button
+                  type="button"
+                  key={key}
+                  className={"nav-item" + (page.key === key ? " active" : "")}
+                  aria-current={page.key === key ? "page" : undefined}
+                  onClick={() => {
+                    go(key);
+                    setMobile(false);
+                  }}
+                >
+                  <Icon size={19} aria-hidden="true" />
+                  {label}
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="sidebar-bottom">
@@ -81,7 +86,9 @@ export function Frame({ page, menu, go, org, demo, onAccount, children }) {
           <div className="crumb">
             <button
               className="icon-button mobile-menu"
-              aria-label="打开菜单"
+              aria-label={mobile ? "收起菜单" : "打开菜单"}
+              aria-controls="workspace-navigation"
+              aria-expanded={mobile}
               onClick={() => setMobile(!mobile)}
             >
               <Menu size={22} />

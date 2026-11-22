@@ -18,17 +18,43 @@ import { GradingWorkspace } from "./grading/GradingWorkspace";
 import { LearningWorkspace } from "./learning/LearningWorkspace";
 import "./styles.css";
 
-const workspacePages = [
-  { key: "bank", label: "题库管理", icon: BookOpen, component: Bank },
-  { key: "exams", label: "我的考试", icon: ClipboardCheck, component: Exams },
-  { key: "learning", label: "个人学习", icon: GraduationCap, component: LearningWorkspace, requiresOrganization: true },
-  { key: "grading", label: "阅卷工作台", icon: ClipboardList, component: GradingWorkspace, requiresOrganization: true },
-  { key: "exam-organizer", label: "考试组织", icon: CalendarCheck, component: ExamWorkspace, requiresExamOrganization: true },
-  { key: "question-editor", label: "题目编辑", icon: FilePenLine, component: QuestionWorkspace, requiresQuestionEditing: true },
-  { key: "papers", label: "组卷", icon: FileStack, component: PaperWorkspace, requiresPaperAssembly: true },
-  { key: "spaces", label: "空间工作区", icon: Layers, component: SpaceWorkspace, requiresOrganization: true },
-  { key: "org-management", label: "机构管理", icon: Settings, component: OrganizationManagement, requiresManagement: true },
+const workspaceGroups = [
+  {
+    key: "learning",
+    label: "学习与考试",
+    pages: [
+      { key: "exams", label: "我的考试", icon: ClipboardCheck, component: Exams },
+      { key: "learning", label: "个人学习", icon: GraduationCap, component: LearningWorkspace, requiresOrganization: true },
+    ],
+  },
+  {
+    key: "teaching",
+    label: "教学资源",
+    pages: [
+      { key: "bank", label: "题库管理", icon: BookOpen, component: Bank },
+      { key: "question-editor", label: "题目编辑", icon: FilePenLine, component: QuestionWorkspace, requiresQuestionEditing: true },
+      { key: "papers", label: "组卷", icon: FileStack, component: PaperWorkspace, requiresPaperAssembly: true },
+    ],
+  },
+  {
+    key: "exams",
+    label: "考务管理",
+    pages: [
+      { key: "exam-organizer", label: "考试组织", icon: CalendarCheck, component: ExamWorkspace, requiresExamOrganization: true },
+      { key: "grading", label: "阅卷工作台", icon: ClipboardList, component: GradingWorkspace, requiresOrganization: true },
+    ],
+  },
+  {
+    key: "organization",
+    label: "机构与空间",
+    pages: [
+      { key: "spaces", label: "空间工作区", icon: Layers, component: SpaceWorkspace, requiresOrganization: true },
+      { key: "org-management", label: "机构管理", icon: Settings, component: OrganizationManagement, requiresManagement: true },
+    ],
+  },
 ];
+const workspacePages = workspaceGroups.flatMap((group) => group.pages);
+const defaultWorkspacePage = workspacePages.find((item) => item.key === "bank");
 
 function App() {
   const [account, setAccount] = useState(null);
@@ -247,12 +273,14 @@ function App() {
         />
       </main>
     );
-  const active = workspacePages.find((item) => item.key === page) || workspacePages[0];
-  const menu = workspacePages.filter((item) =>
+  const active = workspacePages.find((item) => item.key === page) || defaultWorkspacePage;
+  const canSee = (item) =>
     (!item.requiresOrganization || org) && (!item.requiresManagement || managementNodes.length > 0)
       && (!item.requiresQuestionEditing || canEditQuestions) && (!item.requiresPaperAssembly || canAssemble)
-      && (!item.requiresExamOrganization || examContexts.length > 0),
-  );
+      && (!item.requiresExamOrganization || examContexts.length > 0);
+  const menu = workspaceGroups
+    .map((group) => ({ ...group, pages: group.pages.filter(canSee) }))
+    .filter((group) => group.pages.length > 0);
   const Page = active.component;
   return (
     <Frame

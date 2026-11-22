@@ -150,12 +150,26 @@ h3 {
   color: var(--muted);
   margin-top: 3px;
 }
+.sidebar > .brand,
+.sidebar > .workspace-mark,
+.sidebar-bottom {
+  flex-shrink: 0;
+}
+.workspace-nav {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 18px;
+  padding: 2px;
+}
+.workspace-nav-group + .workspace-nav-group {
+  margin-top: 12px;
+}
 .nav-caption {
-  color: #78869c;
-  font-size: 10px;
+  color: #617089;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.1em;
-  margin: 29px 10px 9px;
+  margin: 0 9px 4px;
 }
 .nav-item,
 .account-link {
@@ -172,6 +186,9 @@ h3 {
   font-size: 13px;
   font-weight: 600;
   margin-bottom: 3px;
+}
+.workspace-nav .nav-item {
+  padding-block: 8px;
 }
 .nav-item:hover,
 .account-link:hover {
