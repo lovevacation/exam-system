@@ -122,9 +122,11 @@ public class SpaceController {
       Principal p,
       @PathVariable String org,
       @PathVariable String space,
+      @RequestParam(required = false) String directoryId,
+      @RequestParam(required = false) SpaceService.ReferenceType type,
       @RequestParam(defaultValue = "20") int limit,
       @RequestParam(defaultValue = "0") int offset) {
-    return service.refs(org, p.getName(), space, false, limit, offset);
+    return service.refs(org, p.getName(), space, false, directoryId, type, limit, offset);
   }
 
   @PostMapping("/{space}/references")

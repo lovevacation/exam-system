@@ -16032,7 +16032,7 @@
     },
     "/api/organizations/{org}/spaces/{space}/references": {
       "get": {
-        "description": "空间档位为关闭、读取、维护和管理。目录只负责分类。",
+        "description": "空间档位为关闭、读取、维护和管理。目录只负责分类。可用 directoryId 筛选直接目录，传 root 仅列根目录，省略则列整个空间。type 可限定资源类型。筛选先于 limit 和 offset 分页。",
         "operationId": "space_references_get_api_organizations_org_spaces_space_references",
         "parameters": [
           {
@@ -16052,6 +16052,33 @@
             "name": "space",
             "required": true,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "directoryId 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "query",
+            "name": "directoryId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "type 请求参数。",
+            "example": "QUESTION",
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "enum": [
+                "QUESTION",
+                "PAPER",
+                "SNAPSHOT",
+                "ATTEMPT",
+                "RESULT"
+              ],
               "type": "string"
             }
           },

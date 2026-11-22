@@ -57,6 +57,7 @@ public interface SpaceMapper {
 
   @Select(
       """
+<script>
 SELECT f.id,f.directory_id,f.resource_id,r.type,
     COALESCE(qv.title,p.title,CASE WHEN c.id IS NOT NULL THEN CONCAT(e.title,' · ',c.member_name) END) AS title
 FROM resource_ref f JOIN resource r ON r.org_id=f.org_id AND r.id=f.resource_id
@@ -69,9 +70,18 @@ LEFT JOIN exam_attempt a ON r.type='ATTEMPT' AND a.org_id=r.org_id AND a.id=r.id
 LEFT JOIN exam_candidate c ON c.org_id=r.org_id AND c.id=COALESCE(g.candidate_id,a.candidate_id)
 LEFT JOIN exam_activity e ON e.org_id=c.org_id AND e.id=c.exam_id
 WHERE f.org_id=#{org} AND f.space_id=#{space} AND r.stage='SPACE' AND r.available=TRUE
+<if test="directory != null">
+  <choose>
+    <when test='directory == "root"'>AND f.directory_id IS NULL</when>
+    <otherwise>AND f.directory_id=#{directory}</otherwise>
+  </choose>
+</if>
+<if test="type != null">AND r.type=#{type}</if>
 ORDER BY f.id LIMIT #{limit} OFFSET #{offset}
+</script>
 """)
-  List<RefView> refs(String org, String space, int limit, int offset);
+  List<RefView> refs(
+      String org, String space, String directory, String type, int limit, int offset);
 
   @Select("SELECT COUNT(*) FROM resource_ref WHERE org_id=#{org} AND space_id=#{space}")
   int refCount(String org, String space);

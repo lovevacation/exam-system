@@ -37,6 +37,7 @@ RULES = {
     ('organization', 'previousBindings'): '按登录账号查询可恢复的旧机构人员绑定，无需选择机构。',
     ('organization', 'reclaimOwnBinding'): '仅原绑定账号本人可确认。确认后保持人员停用，由机构根管理员恢复资格。',
     ('organization', 'reclaim'): '验证原绑定账号。重新绑定后由根管理恢复人员资格。',
+    ('space', 'references'): '可用 directoryId 筛选直接目录，传 root 仅列根目录，省略则列整个空间。type 可限定资源类型。筛选先于 limit 和 offset 分页。',
     ('organization', 'configurationTemplates'): '读取选定操作层级的推荐机构划分和身份。仅本层管理身份可列出，allowed 说明功能权限是否齐备。school-local-grading 与 training-local-grading 给新建班级管理员授予 GRADE。',
     ('organization', 'applyTemplate'): '必须发送 Idempotency-Key，并提供当前机构策略 revision。原子创建层级、身份及授权。仅机构根层级的结构模板可以启用 includeSpaces。branchName 可替换第一级名称。',
     ('organization', 'learningPolicy'): '根管理操作。会话 1–86400 秒，成绩期限不短于会话且最多 31536000 秒，两者从开始时计。',

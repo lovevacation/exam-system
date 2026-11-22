@@ -3,6 +3,7 @@ import { query } from "../api";
 
 export function useDirectoryChoices(call, path, needed, refresh = 0) {
   const [state, setState] = useState({ items: [], loading: true, error: "" });
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!needed) return;
     const controller = new AbortController();
@@ -20,6 +21,7 @@ export function useDirectoryChoices(call, path, needed, refresh = 0) {
       .then((items) => { if (!controller.signal.aborted) setState({ items, path, loading: false, error: "" }); })
       .catch((failure) => { if (!controller.signal.aborted) setState({ items: [], path, loading: false, error: failure.message }); });
     return () => controller.abort();
-  }, [call, path, needed, refresh]);
-  return state.path === path ? state : { items: [], loading: needed, error: "" };
+  }, [call, path, needed, refresh, attempt]);
+  const result = state.path === path ? state : { items: [], loading: needed, error: "" };
+  return { ...result, retry: () => setAttempt((value) => value + 1) };
 }

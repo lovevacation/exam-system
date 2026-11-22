@@ -208,13 +208,35 @@ public class SpaceService {
   @Transactional(readOnly = true)
   public List<RefView> refs(
       String org, String actor, String space, boolean publicOnly, int limit, int offset) {
+    return refs(org, actor, space, publicOnly, null, null, limit, offset);
+  }
+
+  public enum ReferenceType {
+    QUESTION,
+    PAPER,
+    SNAPSHOT,
+    ATTEMPT,
+    RESULT
+  }
+
+  @Transactional(readOnly = true)
+  public List<RefView> refs(
+      String org,
+      String actor,
+      String space,
+      boolean publicOnly,
+      String directoryId,
+      ReferenceType type,
+      int limit,
+      int offset) {
     paging(limit, offset);
     if (publicOnly) read(org, null, space, true);
     else {
       organization.member(org, actor);
       access.requireLevel(org, actor, space, 1, false);
     }
-    return db.refs(org, space, limit, offset);
+    if (!"root".equals(directoryId)) directory(org, space, directoryId);
+    return db.refs(org, space, directoryId, type == null ? null : type.name(), limit, offset);
   }
 
   /** 共享时添加指向同一资源的新引用，分别校验来源管理权和目标维护权。 */

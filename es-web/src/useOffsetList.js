@@ -14,7 +14,8 @@ export function useOffsetList(call, path, refresh = 0) {
     if (!path) return;
     const controller = new AbortController();
     setError("");
-    call(path + query({ limit: PAGE_SIZE, offset }), { signal: controller.signal })
+    const delimiter = path.includes("?") ? "&" : "?";
+    call(path + delimiter + query({ limit: PAGE_SIZE, offset }).slice(1), { signal: controller.signal })
       .then((items) => {
         if (!controller.signal.aborted) setResult({ items, offset, refresh, path });
       })

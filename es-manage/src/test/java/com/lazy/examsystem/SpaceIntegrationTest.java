@@ -273,6 +273,47 @@ class SpaceIntegrationTest {
   }
 
   @Test
+  void referenceFiltersApplyBeforePagingAndCheckDirectoryScope() throws Exception {
+    var parent = service.createDirectory(org, admin, space, null, "教材");
+    var child = service.createDirectory(org, admin, space, parent.id(), "习题");
+    String rootRef = reference(space, "QUESTION", "SPACE");
+    String nestedRef = reference(space, "QUESTION", "SPACE");
+    String first = reference(space, "QUESTION", "SPACE");
+    String second = reference(space, "QUESTION", "SPACE");
+    String snapshot = reference(space, "SNAPSHOT", "SPACE");
+    for (String ref : List.of(first, second, snapshot))
+      sql.update("UPDATE resource_ref SET directory_id=? WHERE id=?", parent.id(), ref);
+    sql.update("UPDATE resource_ref SET directory_id=? WHERE id=?", child.id(), nestedRef);
+
+    String route = "/api/organizations/" + org + "/spaces/" + space + "/references";
+    var reader = httpBasic(db.account(person).loginKey(), "test-password-123");
+    mvc.perform(get(route).with(reader).param("directoryId", parent.id()))
+        .andExpect(status().isNotFound());
+    level(1);
+    mvc.perform(get(route).with(reader).param("directoryId", "root"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].id").value(rootRef));
+    mvc.perform(
+            get(route)
+                .with(reader)
+                .param("directoryId", parent.id())
+                .param("type", "QUESTION")
+                .param("limit", "1")
+                .param("offset", "1"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].id").value(Collections.max(List.of(first, second))));
+    mvc.perform(get(route).with(reader).param("directoryId", parent.id()).param("type", "SNAPSHOT"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].id").value(snapshot));
+    String other = orgs.createSpace(org, admin, manager, "其他空间");
+    var outside = service.createDirectory(org, admin, other, null, "其他目录");
+    mvc.perform(get(route).with(reader).param("directoryId", outside.id()))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
   void privateResultsCannotBePublishedOrShared() {
     String r = reference(space, "RESULT", "SPACE");
     assertThrows(DomainException.class, () -> change(Status.ACTIVE, true));

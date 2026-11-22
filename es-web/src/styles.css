@@ -1890,3 +1890,14 @@ button.hierarchy-label:hover,
     max-height: 45dvh;
   }
 }
+
+.space-all-resources {
+  width: 100%;
+  margin-bottom: 6px;
+}
+
+.space-directory-path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
