@@ -1912,6 +1912,112 @@
         },
         "type": "object"
       },
+      "com.lazy.examsystem.organization.service.OrganizationTemplates.Applied": {
+        "properties": {
+          "nodes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "roles": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "spaces": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.organization.service.OrganizationTemplates.Choice": {
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/com.lazy.examsystem.organization.service.OrganizationTemplates.Plan"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.organization.service.OrganizationTemplates.NodeSpec": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.organization.service.OrganizationTemplates.Plan": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.organization.service.OrganizationTemplates.NodeSpec"
+            },
+            "type": "array"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.organization.service.OrganizationTemplates.RoleSpec"
+            },
+            "type": "array"
+          },
+          "spaces": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.organization.service.OrganizationTemplates.RoleSpec": {
+        "properties": {
+          "capabilities": {
+            "items": {
+              "enum": [
+                "LEVEL_MANAGE",
+                "EXAM_ORGANIZE",
+                "QUESTION_MAINTAIN",
+                "PAPER_ASSEMBLE",
+                "GRADE",
+                "SELF_LEARN"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "spaces": {
+            "additionalProperties": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "com.lazy.examsystem.organization.web.OrganizationController.AccountInput": {
         "properties": {
           "login": {
@@ -1928,6 +2034,39 @@
         "required": [
           "login",
           "password"
+        ],
+        "type": "object"
+      },
+      "com.lazy.examsystem.organization.web.OrganizationController.ApplyTemplate": {
+        "properties": {
+          "branchName": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "contextNodeId": {
+            "description": "所选操作层级 ID。",
+            "minLength": 1,
+            "type": "string"
+          },
+          "includeSpaces": {
+            "type": "boolean"
+          },
+          "revision": {
+            "description": "当前业务对象修订号，过期修订按接口规则返回 409。",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "templateId": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "contextNodeId",
+          "revision",
+          "templateId"
         ],
         "type": "object"
       },
@@ -4957,6 +5096,146 @@
           }
         },
         "summary": "分页查询权限审计",
+        "tags": [
+          "机构与权限"
+        ],
+        "x-module": "es-organization"
+      }
+    },
+    "/api/organizations/{org}/configuration-templates": {
+      "get": {
+        "description": "管理请求按本机构和所选层级鉴权。读取选定操作层级的推荐机构划分和身份。仅本层管理身份可列出，allowed 说明功能权限是否齐备。",
+        "operationId": "organization_configurationTemplates_get_api_organizations_org_configuration_templates",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "所选操作层级 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "query",
+            "name": "contextNodeId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/com.lazy.examsystem.organization.service.OrganizationTemplates.Choice"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "列出机构推荐配置",
+        "tags": [
+          "机构与权限"
+        ],
+        "x-module": "es-organization"
+      },
+      "post": {
+        "description": "管理请求按本机构和所选层级鉴权。必须发送 Idempotency-Key，并提供当前机构策略 revision。原子创建层级、身份及授权。仅机构根层级的结构模板可以启用 includeSpaces。branchName 可替换第一级名称。",
+        "operationId": "organization_applyTemplate_post_api_organizations_org_configuration_templates",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "客户端请求键，1–100 字符。同键重试应使用相同请求内容。",
+            "example": "示例",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "branchName": "教学部",
+                "contextNodeId": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+                "includeSpaces": true,
+                "revision": 0,
+                "templateId": "school"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.organization.web.OrganizationController.ApplyTemplate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.organization.service.OrganizationTemplates.Applied"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "应用机构推荐配置",
         "tags": [
           "机构与权限"
         ],

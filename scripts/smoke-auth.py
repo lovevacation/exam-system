@@ -142,6 +142,16 @@ def main():
                 request(endpoints['ORG'], 'GET', org, admin, status=401)
                 call('GET', org + '/spaces?limit=2', admin)
                 call('GET', org + '/question-drafts?limit=2', admin)
+                template_path = org + '/configuration-templates'
+                scope = first['rootNodeId']
+                assert any(row['plan']['id'] == 'training' and row['allowed']
+                           for row in call('GET', template_path + '?contextNodeId=' + scope, admin))
+                call('GET', template_path + '?contextNodeId=' + scope, status=401)
+                revision = call('GET', org, admin)['policyRevision']
+                applied = call('POST', template_path, admin,
+                               {'contextNodeId': scope, 'templateId': 'training', 'revision': revision},
+                               extra={'Idempotency-Key': 'training-smoke'})
+                assert applied == {'nodes': 2, 'roles': 6, 'spaces': 0}
                 question_space = call('POST', org + '/spaces', admin,
                                       {'contextNodeId': first['rootNodeId'], 'name': 'Question editor'})['id']
                 question_draft = call('POST', org + '/question-drafts', admin,

@@ -28,6 +28,8 @@ import org.springframework.test.web.servlet.MockMvc;
 class OrganizationIntegrationTest {
   @Autowired OrganizationService service;
   @Autowired OrgMapper db;
+  @Autowired SpaceMapper spaces;
+  @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
   @Autowired PasswordEncoder encoder;
   @Autowired MockMvc mvc;
   String platform, admin, org, root, role, member;
@@ -79,6 +81,138 @@ class OrganizationIntegrationTest {
     mvc.perform(get("/api/me/organizations").with(auth))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].id").value(org));
+  }
+
+  @Test
+  void templatesAreAtomicAndIdempotentAndCannotExceedTheSelectedScope() throws Exception {
+    var auth = httpBasic(db.account(admin).loginKey(), "test-password-123");
+    String path = "/api/organizations/" + org + "/configuration-templates";
+    String suffix = " · 学习资料";
+    service.createSpace(org, admin, role, "冲突分支" + suffix);
+    int previousSpaceCount = spaces.page(org, "", 100).size();
+    long revision = db.lock(org).policyRevision();
+
+    mvc.perform(get(path).with(auth).param("contextNodeId", root))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].plan.id").value("school"))
+        .andExpect(jsonPath("$[0].allowed").value(true));
+    mvc.perform(get(path).param("contextNodeId", root)).andExpect(status().isUnauthorized());
+    mvc.perform(
+            post(path)
+                .with(auth)
+                .header("Idempotency-Key", "collision")
+                .contentType("application/json")
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "contextNodeId",
+                            root,
+                            "templateId",
+                            "school",
+                            "branchName",
+                            "冲突分支",
+                            "includeSpaces",
+                            true,
+                            "revision",
+                            revision))))
+        .andExpect(status().isConflict());
+    assertEquals(previousSpaceCount, spaces.page(org, "", 100).size());
+    assertEquals(revision, db.lock(org).policyRevision());
+
+    String school =
+        json.writeValueAsString(
+            Map.of(
+                "contextNodeId",
+                root,
+                "templateId",
+                "school",
+                "branchName",
+                "新校区",
+                "includeSpaces",
+                true,
+                "revision",
+                revision));
+    for (int i = 0; i < 2; i++) {
+      mvc.perform(
+              post(path)
+                  .with(auth)
+                  .header("Idempotency-Key", "school")
+                  .contentType("application/json")
+                  .content(school))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.spaces").value(3));
+    }
+    mvc.perform(
+            post(path)
+                .with(auth)
+                .header("Idempotency-Key", "stale")
+                .contentType("application/json")
+                .content(school.replace("新校区", "旧修订校区")))
+        .andExpect(status().isConflict());
+    assertEquals(5, db.nodes(org).size());
+    assertEquals(previousSpaceCount + 3, spaces.page(org, "", 100).size());
+    assertEquals(1, db.assignments(org).size());
+    var graph = service.graph(org);
+    var classNode =
+        db.nodes(org).stream().filter(node -> node.name().equals("一班")).findFirst().orElseThrow();
+    var student =
+        db.roles(org).stream()
+            .filter(r -> r.nodeId().equals(classNode.id()) && r.name().equals("学生"))
+            .findFirst()
+            .orElseThrow();
+    assertTrue(graph.capability(student.id(), Capability.SELF_LEARN));
+    assertFalse(graph.capability(student.id(), Capability.EXAM_ORGANIZE));
+    var archive =
+        spaces.page(org, "", 100).stream()
+            .filter(row -> row.name().equals("新校区 · 正式成绩归档"))
+            .findFirst()
+            .orElseThrow();
+    assertFalse(archive.publicRead());
+    assertEquals(0, graph.level(student.id(), archive.id()));
+    var classOrganizer =
+        db.roles(org).stream()
+            .filter(r -> r.nodeId().equals(classNode.id()) && r.name().equals("考试组织者"))
+            .findFirst()
+            .orElseThrow();
+    assertEquals(0, graph.level(classOrganizer.id(), archive.id()));
+    var gradeOrganizer =
+        db.roles(org).stream()
+            .filter(r -> r.nodeId().equals(classNode.parentId()) && r.name().equals("考试组织者"))
+            .findFirst()
+            .orElseThrow();
+    assertEquals(2, graph.level(gradeOrganizer.id(), archive.id()));
+
+    var manager =
+        db.roles(org).stream()
+            .filter(r -> r.nodeId().equals(classNode.id()) && r.name().equals("层级管理员"))
+            .findFirst()
+            .orElseThrow();
+    String account =
+        service.createAccount(platform, UUID.randomUUID().toString(), "test-password-123");
+    var person = service.addMember(org, admin, role, account, "班级管理员");
+    service.appointment(org, admin, role, manager.id(), person.id(), true);
+    var delegated = httpBasic(db.account(account).loginKey(), "test-password-123");
+    mvc.perform(get(path).with(delegated).param("contextNodeId", classNode.id()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].allowed").value(false));
+    mvc.perform(get(path).with(delegated).param("contextNodeId", root))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            post(path)
+                .with(delegated)
+                .header("Idempotency-Key", "delegated")
+                .contentType("application/json")
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "contextNodeId",
+                            classNode.id(),
+                            "templateId",
+                            "organizer",
+                            "revision",
+                            db.lock(org).policyRevision()))))
+        .andExpect(status().isForbidden());
+    assertEquals(5, db.nodes(org).size());
   }
 
   @Test

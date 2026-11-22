@@ -1,11 +1,14 @@
 package com.lazy.examsystem.organization.web;
 
 import com.lazy.examsystem.common.Capability;
+import com.lazy.examsystem.organization.service.OrganizationCommands;
 import com.lazy.examsystem.organization.service.OrganizationService;
+import com.lazy.examsystem.organization.service.OrganizationTemplates;
 import com.lazy.examsystem.persistence.Rows.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.security.Principal;
+import java.util.List;
 import java.util.Map;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -16,11 +19,12 @@ import org.springframework.web.bind.annotation.*;
 public class OrganizationController {
   private final OrganizationService service;
 
-  private final com.lazy.examsystem.organization.service.OrganizationCommands commands;
+  private final OrganizationCommands commands;
+  private final OrganizationTemplates templates;
 
   public OrganizationController(
-      OrganizationService service,
-      com.lazy.examsystem.organization.service.OrganizationCommands commands) {
+      OrganizationService service, OrganizationCommands commands, OrganizationTemplates templates) {
+    this.templates = templates;
     this.commands = commands;
     this.service = service;
   }
@@ -150,6 +154,46 @@ public class OrganizationController {
   @GetMapping("/organizations/{org}/management-nodes")
   java.util.List<Node> managementNodes(Principal p, @PathVariable String org) {
     return service.managementNodes(org, p.getName());
+  }
+
+  public record ApplyTemplate(
+      @NotBlank String contextNodeId,
+      @NotBlank String templateId,
+      @Size(max = 100) String branchName,
+      boolean includeSpaces,
+      @NotNull @Min(0) Long revision) {}
+
+  @GetMapping("/organizations/{org}/configuration-templates")
+  List<OrganizationTemplates.Choice> configurationTemplates(
+      Principal p, @PathVariable String org, @RequestParam String contextNodeId) {
+    return templates.catalog(org, p.getName(), contextNodeId);
+  }
+
+  @PostMapping("/organizations/{org}/configuration-templates")
+  OrganizationTemplates.Applied applyTemplate(
+      Principal p,
+      @PathVariable String org,
+      @RequestHeader("Idempotency-Key") String key,
+      @Valid @RequestBody ApplyTemplate in) {
+    var context = new OrganizationService.ManagementContext(in.contextNodeId(), null);
+    return commands.create(
+        org,
+        p.getName(),
+        context,
+        in.contextNodeId(),
+        "configuration-template",
+        key,
+        in.revision(),
+        in,
+        OrganizationTemplates.Applied.class,
+        () ->
+            templates.apply(
+                org,
+                p.getName(),
+                in.contextNodeId(),
+                in.templateId(),
+                in.branchName(),
+                in.includeSpaces()));
   }
 
   @PostMapping("/organizations/{org}/members")

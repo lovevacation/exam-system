@@ -349,7 +349,16 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary, ExitStack()
             process = start(log)
             assert request(record_url, 'smoke-grader', admin_password) == corrected
             assert request(exam_url + '/results/' + result['id'], 'org-admin', admin_password) == corrected
-            print('PASS: HTTP publication/attempt persistence, automatic grading, scoped grader selection, correction, immutable completion receipt and result/record persistence after restart')
+            org_path = '/organizations/' + org['id']
+            revision = request(org_path, 'org-admin', admin_password)['policyRevision']
+            applied = request(org_path + '/configuration-templates', 'org-admin', admin_password,
+                              {'contextNodeId': org['rootNodeId'], 'templateId': 'training', 'includeSpaces': True,
+                               'branchName': 'Smoke training', 'revision': revision}, request_key='training-config')
+            assert applied == {'nodes': 2, 'roles': 6, 'spaces': 3}
+            created_spaces = request(org_path + '/spaces?limit=100', 'org-admin', admin_password)['items']
+            assert sum(s['space']['name'].startswith('Smoke training · ') and not s['space']['publicRead']
+                       for s in created_spaces) == 3
+            print('PASS: HTTP publication/attempt persistence, automatic grading, scoped grader selection, correction, immutable completion receipt, result/record persistence after restart, and training template')
         except Exception:
             log.flush()
             log.seek(0)

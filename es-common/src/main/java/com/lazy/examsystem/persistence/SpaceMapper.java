@@ -12,6 +12,11 @@ public interface SpaceMapper {
   @Select("SELECT * FROM space WHERE org_id=#{org} AND id>#{after} ORDER BY id LIMIT #{limit}")
   List<Space> page(String org, String after, int limit);
 
+  @Select(
+      "SELECT COUNT(*) FROM space WHERE org_id=#{org} AND status<>'DELETED' AND"
+          + " LOWER(name)=LOWER(#{name})")
+  int existsByName(String org, String name);
+
   @Update(
       "UPDATE space SET"
           + " name=#{name},description=#{description},status=#{status},public_read=#{publicRead},revision=revision+1"

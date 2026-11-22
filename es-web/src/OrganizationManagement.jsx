@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { Building2, History, Network, Settings, Shield, Users } from "lucide-react";
+import { Building2, History, LayoutTemplate, Network, Settings, Shield, Users } from "lucide-react";
 import { id, query } from "./api";
 import { Notice } from "./ui";
 import { Audit } from "./management/Audit";
 import { Levels } from "./management/Levels";
 import { People } from "./management/People";
 import { Roles } from "./management/Roles";
+import { Templates } from "./management/Templates";
 import { Spaces } from "./management/Spaces";
 import { Selector } from "./management/forms";
 import { pathName, within } from "./management/scope";
@@ -15,6 +16,7 @@ const sections = [
   { key: "levels", label: "组织层级", icon: Network },
   { key: "roles", label: "身份与权限", icon: Shield },
   { key: "spaces", label: "空间管理", icon: Building2 },
+  { key: "templates", label: "推荐配置", icon: LayoutTemplate },
   { key: "audit", label: "审计与设置", icon: History },
 ];
 
@@ -119,6 +121,7 @@ export function OrganizationManagement({ org, call, contexts, updateContexts }) 
         {tab === "levels" && <Levels {...{ view, nodes, nodeText, nodeIndex: index, context, write, busy }} />}
         {tab === "roles" && <><Roles {...{ view, nodes, nodeText, nodeIndex: index, roles, roleText, write, busy, call, base, spaces: spacePage.items.map(({ space }) => space) }} />{loadMore}</>}
         {tab === "spaces" && <Spaces {...{ spaces: spacePage.items, write, busy, root, call, base, refresh, loadMore }} />}
+        {tab === "templates" && <Templates {...{ base, call, context, root, view, refresh, busy }} contextName={nodeText(index.get(context))} />}
         {tab === "audit" && <Audit {...{ view, context, base, call, busy, root, write }} />}
       </div>}
     </div>
