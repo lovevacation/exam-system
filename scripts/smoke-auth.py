@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify Redis login through the four services and the Caddy session profile."""
+import argparse
 import base64
 import json
 import os
@@ -38,7 +39,110 @@ def request(base, method, path, token=None, payload=None, status=200, extra=None
         return None
 
 
+def verify_grading_delegation(call, password):
+    def login(name):
+        return call('POST', '/auth/login', payload={'login': name, 'password': password})
+
+    root_session = login('platform')
+    root_token = root_session['accessToken']
+    org = call('POST', '/platform/organizations', root_token,
+               {'name': '阅卷授权验收机构', 'accountId': root_session['accountId']})
+    base = '/organizations/' + org['id']
+    root = org['rootNodeId']
+    call('PUT', '/auth/organization', root_token, {'orgId': org['id']})
+
+    def node(name):
+        return call('POST', base + '/nodes', root_token, {
+            'contextNodeId': root, 'parentId': root, 'name': name,
+        })['id']
+
+    def role(node_id, name):
+        return call('POST', base + '/roles', root_token, {
+            'contextNodeId': root, 'nodeId': node_id, 'name': name,
+        })['id']
+
+    def grant(token, scope, role_id, code, status=200):
+        call('PUT', base + f'/roles/{role_id}/capabilities/{code}', token,
+             {'contextNodeId': scope, 'allowed': True}, status=status)
+
+    def appoint(token, scope, role_id, member, status=200):
+        call('PUT', base + f'/roles/{role_id}/members/{member}', token,
+             {'contextNodeId': scope, 'assigned': True}, status=status)
+
+    def member(login_name, name):
+        account = call('POST', '/platform/accounts', root_token,
+                       {'login': login_name, 'password': password})
+        person = call('POST', base + '/members', root_token,
+                      {'contextNodeId': root, 'accountId': account['id'], 'name': name})
+        token = login(login_name)['accessToken']
+        call('PUT', '/auth/organization', token, {'orgId': org['id']})
+        return person['id'], token
+
+    def allowed(token, scope, capability):
+        return call('GET', base + '/permissions?node=' + scope, token)[capability]
+
+    class_a, class_b = node('一班'), node('二班')
+    manager = role(class_a, '一班管理员')
+    grader = role(class_a, '独立阅卷身份')
+    new_grader = role(class_a, '一班待授权身份')
+    outside = role(class_b, '二班待授权身份')
+    manager_member, manager_token = member('class-manager', '班级管理员')
+    candidate, candidate_token = member('grader-candidate', '待任命阅卷人')
+    observer, observer_token = member('grant-observer', '待授权身份持有人')
+    grant(root_token, root, manager, 'LEVEL_MANAGE')
+    grant(root_token, root, grader, 'GRADE')
+    appoint(root_token, root, manager, manager_member)
+    appoint(root_token, root, new_grader, observer)
+    appoint(root_token, root, outside, observer)
+
+    # Follow the same read paths used by the app to check durable state after denial.
+    def assert_unchanged(before):
+        after = call('GET', base, root_token)
+        assert after['policyRevision'] == before['policyRevision'], '拒绝后策略修订发生变化'
+
+        def assignments(view):
+            return {(row['memberId'], row['roleId']) for row in view['assignments']}
+
+        assert assignments(after) == assignments(before), '拒绝后任命记录发生变化'
+
+    def assert_denied(scope, target_role, existing_grader):
+        before = call('GET', base, root_token)
+        grant(manager_token, scope, target_role, 'GRADE', status=403)
+        appoint(manager_token, scope, existing_grader, candidate, status=403)
+        assert_unchanged(before)
+        assert not allowed(observer_token, scope, 'GRADE'), '拒绝后目标身份仍被授予了阅卷权'
+        assert not allowed(candidate_token, scope, 'GRADE'), '拒绝后候选人获得了阅卷权'
+
+    assert_denied(class_a, new_grader, grader)
+    print('PASS: 仅有层级管理权时，授予阅卷权与任命阅卷人均被拒绝。')
+
+    appoint(root_token, root, grader, manager_member)
+    assert allowed(manager_token, class_a, 'GRADE'), '独立阅卷身份应允许本人阅卷'
+    assert_denied(class_a, new_grader, grader)
+    print('PASS: 同账号的独立阅卷身份可供本人使用，不能用于管理身份授权。')
+
+    grant(root_token, root, manager, 'GRADE')
+    # The same login session picks up the updated role, without issuing a fresh token.
+    grant(manager_token, class_a, new_grader, 'GRADE')
+    appoint(manager_token, class_a, new_grader, candidate)
+    assert allowed(observer_token, class_a, 'GRADE'), '目标身份的授权未生效'
+    assert allowed(candidate_token, class_a, 'GRADE'), '合法任命未生效'
+    print('PASS: 管理身份获授阅卷权后，班级管理员可配置并任命本班阅卷人。')
+
+    before = call('GET', base, root_token)
+    grant(manager_token, class_a, outside, 'GRADE', status=403)
+    grant(manager_token, class_b, outside, 'GRADE', status=403)
+    assert_unchanged(before)
+    assert not allowed(observer_token, class_b, 'GRADE'), '越权拒绝后二班身份被授予了阅卷权'
+    assert not allowed(candidate_token, class_b, 'GRADE'), '本班阅卷权越过了同级班级'
+    print('PASS: 跨班授权被拒绝，策略修订与任命记录保持一致。')
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--grading-delegation-only', action='store_true',
+                        help='Run only grading delegation through real HTTP and Redis sessions')
+    args = parser.parse_args()
     secret = secrets.token_hex(16)
     private = key('genpkey', '-algorithm', 'ED25519', '-outform', 'DER')
     public = key('pkey', '-inform', 'DER', '-pubout', '-outform', 'DER', input_data=private)
@@ -66,6 +170,10 @@ def main():
 
                 def call(method, path, token=None, payload=None, status=200, extra=None, response_headers=False):
                     return request(base, method, path, token, payload, status, extra, response_headers)
+
+                if args.grading_delegation_only:
+                    verify_grading_delegation(call, secret)
+                    return
 
                 browser_login = '/auth/browser-login'
                 browser_session = '/auth/browser-session'
