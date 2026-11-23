@@ -3,18 +3,21 @@
 Usage: JAVA=/path/to/java python3 scripts/smoke-test.py
 No existing database or fixed bootstrap credentials are used.
 """
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 import argparse
 from smoke_services import start_services, stop_process
 from datetime import datetime, timedelta, timezone
 import base64
 import json
+from math import ceil
 import os
 from pathlib import Path
 import secrets
 import socket
 import subprocess
 import tempfile
+from threading import Barrier
 import time
 import urllib.request
 import urllib.error
@@ -24,8 +27,95 @@ JAR = ROOT / 'es-manage/target/es-manage-0.0.1-SNAPSHOT.jar'
 parser = argparse.ArgumentParser()
 parser.add_argument('--services', action='store_true', help='Run four service jars behind Caddy')
 parser.add_argument('--mysql', action='store_true', help='Use a disposable MySQL 8.4 Docker container')
+parser.add_argument('--concurrency', action='store_true', help='Run synchronized HTTP races for save, submit and reassignment')
+parser.add_argument('--load-users', type=int, default=0, metavar='N',
+                    help='Also exercise a synchronized start, save and deadline for 1–64 candidates')
 args = parser.parse_args()
+if not 0 <= args.load_users <= 64:
+    parser.error('--load-users expects 0–64 candidates')
 assert args.services or JAR.exists(), 'Run ./mvnw package first'
+
+def simultaneous_requests(operations):
+    barrier = Barrier(len(operations))
+
+    def send(operation):
+        barrier.wait(timeout=10)
+        try:
+            return 200, operation()
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, error.read().decode('utf-8', errors='replace')
+
+    with ThreadPoolExecutor(max_workers=len(operations)) as workers:
+        return list(workers.map(send, operations))
+
+
+def exercise_concentrated_exam(request, org, node, snapshot, platform_secret, admin_secret, users):
+    base = '/organizations/' + org['id']
+    root = org['rootNodeId']
+    admin = 'org-admin'
+    role = request(base + '/roles', admin, admin_secret,
+                   {'contextNodeId': root, 'nodeId': node, 'name': 'Concentrated exam candidates'})['id']
+    logins = [f'load-candidate-{index + 1}' for index in range(users)]
+    for login in logins:
+        account = request('/platform/accounts', 'platform', platform_secret,
+                          {'login': login, 'password': admin_secret})['id']
+        member = request(base + '/members', admin, admin_secret,
+                         {'contextNodeId': root, 'accountId': account, 'name': login})['id']
+        request(base + f'/roles/{role}/members/{member}', admin, admin_secret,
+                {'contextNodeId': root, 'assigned': True}, method='PUT')
+
+    exams = base + '/exams'
+    now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+    start = now + timedelta(seconds=5)
+    end = start + timedelta(seconds=20)
+    exam = request(exams, admin, admin_secret, {'contextId': node, 'config': {
+        'title': 'Concentrated exam', 'snapshotId': snapshot,
+        'startAt': start.isoformat(), 'endAt': end.isoformat(), 'durationMinutes': 2,
+        'selectors': [{'nodeId': node, 'roleId': role}],
+    }}, request_key='concentrated-exam')
+    path = exams + '/' + exam['id']
+    preview = request(path + '/candidate-preview', admin, admin_secret, {'revision': 0})
+    assert preview['count'] == users, preview
+    request(path + '/publish', admin, admin_secret,
+            {'revision': 0, 'expectedRosterDigest': preview['digest']})
+
+    def wait_until(moment):
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        time.sleep(max(0, (moment - now).total_seconds() + .2))
+
+    def wave(label, endpoint, payload, method):
+        def run(login):
+            started = time.perf_counter()
+            reply = request(path + endpoint, login, admin_secret, payload, method=method)
+            return reply, (time.perf_counter() - started) * 1000
+
+        started = time.perf_counter()
+        responses = simultaneous_requests([lambda login=login: run(login) for login in logins])
+        elapsed = time.perf_counter() - started
+        errors = [status for status, _ in responses if status != 200]
+        assert not errors, (label, errors)
+        latencies = sorted(value[1] for _, value in responses)
+        print(f'{label}: {users}/{users} HTTP 200, {users / elapsed:.1f} req/s, '
+              f'p95 {latencies[ceil(users * .95) - 1]:.0f} ms, max {latencies[-1]:.0f} ms', flush=True)
+        return [value[0] for _, value in responses]
+
+    wait_until(start)
+    started = wave('Concentrated start', '/attempt/start', {}, 'POST')
+    assert all(item['attempt']['revision'] == 0 for item in started)
+    saved = wave('Concentrated save', '/attempt/answers',
+                 {'revision': 0, 'answers': {'single:1': {'optionId': 'a'}}}, 'PUT')
+    assert all(item['accepted'] and item['attempt']['revision'] == 1 for item in saved)
+    wait_until(end)
+    closed = wave('Writes at the cutoff', '/attempt/answers',
+                  {'revision': 1, 'answers': {'single:1': {'optionId': 'b'}}}, 'PUT')
+    assert all(not item['accepted'] and item['code'] == 'DEADLINE_PASSED'
+               and item['attempt']['state'] == 'AUTO_SUBMITTED' for item in closed)
+    results = request(path + '/results?limit=100', admin, admin_secret)['items']
+    assert len(results) == users and len({item['candidateId'] for item in results}) == users
+    assert all(item['totalScore'] == 2.5 for item in results), results
+    print(f'PASS: {users} distinct results, confirmed saves survived the cutoff', flush=True)
+
 
 with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary, ExitStack() as resources:
     with socket.socket() as sock:
@@ -217,8 +307,28 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary, ExitStack()
             student_paper = request(attempt_url + '/paper', 'org-admin', admin_password)
             assert student_paper['snapshotId'] == saved_snapshot['id']
             assert 'solution' not in json.dumps(student_paper) and 'analysis' not in json.dumps(student_paper)
-            saved_attempt = request(attempt_url + '/answers', 'org-admin', admin_password,
-                                    {'revision': 0, 'answers': {'single:1': {'optionId': 'b'}}}, method='PUT')
+            if args.concurrency:
+                competing_answers = [
+                    {'single:1': {'optionId': 'b'}, 'single:2': {'optionId': choice}}
+                    for choice in ['a', 'b']
+                ]
+
+                def save_answers(answers):
+                    return request(attempt_url + '/answers', 'org-admin', admin_password,
+                                   {'revision': 0, 'answers': answers}, method='PUT')
+
+                replies = simultaneous_requests([lambda: save_answers(competing_answers[0]),
+                                                 lambda: save_answers(competing_answers[1])])
+                assert sorted(status for status, _ in replies) == [200, 409], replies
+                winner = next(index for index, (status, _) in enumerate(replies) if status == 200)
+                saved_attempt = replies[winner][1]
+                current = request(attempt_url, 'org-admin', admin_password)['attempt']
+                assert current == saved_attempt['attempt']
+                assert current['answers']['single:2']['optionId'] == competing_answers[winner]['single:2']['optionId']
+                print('PASS: concurrent writes at the same revision persist only the winning answer', flush=True)
+            else:
+                saved_attempt = request(attempt_url + '/answers', 'org-admin', admin_password,
+                                        {'revision': 0, 'answers': {'single:1': {'optionId': 'b'}}}, method='PUT')
             assert saved_attempt['accepted'] is True and saved_attempt['attempt']['revision'] == 1
 
             original = request('/organizations/' + org['id'], 'org-admin', admin_password)
@@ -292,14 +402,31 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary, ExitStack()
                     'org-admin', admin_password, {'actorRole': role, 'assigned': False}, method='PUT')
             # Losing the live classification does not remove the already-frozen personal entry.
             assert request(exam_url + '/my-entry', 'org-admin', admin_password)['candidateId'] == frozen_roster[0]['id']
-            submitted = request(attempt_url + '/submit', 'org-admin', admin_password, {'revision': 1, 'answers': {}})
+            submission = {'revision': recovered_attempt['revision'],
+                          'answers': {'single:2': None} if args.concurrency else {}}
+
+            def submit():
+                return request(attempt_url + '/submit', 'org-admin', admin_password, submission)
+
+            if args.concurrency:
+                replies = simultaneous_requests([submit] * 8)
+                assert all(status == 200 for status, _ in replies), replies
+                submitted = replies[0][1]
+                assert all(reply['accepted'] and reply['attempt'] == submitted['attempt']
+                           for _, reply in replies), replies
+            else:
+                submitted = submit()
+                assert submit()['attempt'] == submitted['attempt']
             assert submitted['accepted'] is True and submitted['attempt']['state'] == 'SUBMITTED'
             assert submitted['attempt']['answers']['single:1']['optionId'] == 'b'
-            retry = request(attempt_url + '/submit', 'org-admin', admin_password, {'revision': 1, 'answers': {}})
-            assert retry['attempt'] == submitted['attempt']
             request('/organizations/' + org['id'] + '/nodes/' + node + '/members/' + original['members'][0]['id'],
                     'org-admin', admin_password, {'actorRole': role, 'assigned': True}, method='PUT')
-            result = request(exam_url + '/results', 'org-admin', admin_password)['items'][0]
+            results = request(exam_url + '/results', 'org-admin', admin_password)['items']
+            assert len(results) == 1, results
+            result = results[0]
+            if args.concurrency:
+                assert result['candidateId'] == frozen_roster[0]['id'], result
+                print('PASS: eight concurrent submissions return one answer state and one result', flush=True)
             assert result['gradingState'] == 'FINAL' and result['totalScore'] == 0
             assert all(i['sourceSpaceId'] == space and i['sourceRefId'] for i in result['items'])
             grader_account = request('/platform/accounts', 'platform', password,
@@ -318,36 +445,75 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary, ExitStack()
             task = request(exam_url + '/grading-assignments', 'org-admin', admin_password,
                            {'assignments': [{'resultId': result['id'], 'resultRevision': 0, 'assignmentRevision': 0,
                                              'graderMemberId': grader_member, 'kind': 'CORRECTION', 'reason': 'Review scoring'}]})[0]
+            grader_login = 'smoke-grader'
+            if args.concurrency:
+                alternate_login = 'smoke-grader-alternate'
+                alternate_account = request('/platform/accounts', 'platform', password,
+                                            {'login': alternate_login, 'password': admin_password})['id']
+                alternate_member = request('/organizations/' + org['id'] + '/members', 'org-admin', admin_password,
+                                           {'actorRole': role, 'accountId': alternate_account, 'name': 'Alternate grader'})['id']
+                request('/organizations/' + org['id'] + '/roles/' + grader_role + '/members/' + alternate_member,
+                        'org-admin', admin_password, {'actorRole': role, 'assigned': True}, method='PUT')
+
+                def reassign(member, reason):
+                    return request(exam_url + '/grading-assignments', 'org-admin', admin_password,
+                                   {'assignments': [{'resultId': result['id'], 'resultRevision': result['revision'],
+                                      'assignmentRevision': task['assignmentRevision'], 'graderMemberId': member,
+                                      'kind': 'CORRECTION', 'reason': reason}]})[0]
+
+                replies = simultaneous_requests([lambda: reassign(grader_member, 'Retain reviewer'),
+                                                 lambda: reassign(alternate_member, 'Change reviewer')])
+                assert sorted(status for status, _ in replies) == [200, 409], replies
+                winning_task = next(reply for status, reply in replies if status == 200)
+                tasks = request(exam_url + '/grading-assignments', 'org-admin', admin_password)['items']
+                assert {item['id']: item['state'] for item in tasks} == {task['id']: 'REPLACED',
+                                                                        winning_task['id']: 'ACTIVE'}, tasks
+                current_result = request(exam_url + '/results/' + result['id'], 'org-admin', admin_password)
+                assert current_result['activeTaskId'] == winning_task['id'], current_result
+                assert current_result['assignmentRevision'] == task['assignmentRevision'] + 1
+                old_task_path = '/organizations/' + org['id'] + '/grading/tasks/' + task['id'] + '/complete'
+                try:
+                    request(old_task_path, grader_login, admin_password,
+                            {'assignmentRevision': task['assignmentRevision'], 'resultRevision': result['revision'],
+                             'scores': [], 'reason': 'Stale task'})
+                except urllib.error.HTTPError as error:
+                    assert error.code == 409
+                else:
+                    raise AssertionError('Replaced grading task still accepts writes')
+                task = winning_task
+                if task['graderMemberId'] == alternate_member:
+                    grader_login = alternate_login
+                print('PASS: concurrent reassignment leaves one active task and rejects old task writes', flush=True)
             task_url = '/organizations/' + org['id'] + '/grading/tasks/' + task['id']
             grant_url = f"/organizations/{org['id']}/roles/{grader_role}/capabilities/GRADE"
             permission_url = f"/organizations/{org['id']}/permissions?node={node}"
             request(grant_url, 'org-admin', admin_password,
                     {'contextNodeId': org['rootNodeId'], 'allowed': False}, method='PUT')
-            assert request(permission_url, 'smoke-grader', admin_password)['GRADE'] is False
+            assert request(permission_url, grader_login, admin_password)['GRADE'] is False
             try:
-                request(task_url, 'smoke-grader', admin_password)
+                request(task_url, grader_login, admin_password)
             except urllib.error.HTTPError as denied:
                 assert denied.code == 403
             else:
                 raise AssertionError('Revoked grader could still read assigned work')
             request(grant_url, 'org-admin', admin_password,
                     {'contextNodeId': org['rootNodeId'], 'allowed': True}, method='PUT')
-            assert request(permission_url, 'smoke-grader', admin_password)['GRADE'] is True
-            work = request(task_url, 'smoke-grader', admin_password)
+            assert request(permission_url, grader_login, admin_password)['GRADE'] is True
+            work = request(task_url, grader_login, admin_password)
             assert work['references']['single:1']['solution']['optionId'] == 'a'
-            completion = {'assignmentRevision': 1, 'resultRevision': 0,
+            completion = {'assignmentRevision': task['assignmentRevision'], 'resultRevision': result['revision'],
                           'scores': [{'position': 'single:1', 'leafKey': 'item', 'earnedScore': '1.00', 'comment': 'Reviewed'}],
                           'reason': 'Confirmed score correction'}
-            record = request(task_url + '/complete', 'smoke-grader', admin_password, completion)
-            assert request(task_url + '/complete', 'smoke-grader', admin_password, completion) == record
+            record = request(task_url + '/complete', grader_login, admin_password, completion)
+            assert request(task_url + '/complete', grader_login, admin_password, completion) == record
             record_url = '/organizations/' + org['id'] + '/grading/records/' + record['id'] + '/result'
-            corrected = request(record_url, 'smoke-grader', admin_password)
+            corrected = request(record_url, grader_login, admin_password)
             assert corrected['id'] == result['id'] and corrected['totalScore'] == 1 and corrected['corrected'] is True
             assert all(i['sourceSpaceId'] == space and i['sourceRefId'] for i in corrected['items'])
             process.close()
             process = None
             process = start(log)
-            assert request(record_url, 'smoke-grader', admin_password) == corrected
+            assert request(record_url, grader_login, admin_password) == corrected
             assert request(exam_url + '/results/' + result['id'], 'org-admin', admin_password) == corrected
             org_path = '/organizations/' + org['id']
             revision = request(org_path, 'org-admin', admin_password)['policyRevision']
@@ -358,6 +524,9 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary, ExitStack()
             created_spaces = request(org_path + '/spaces?limit=100', 'org-admin', admin_password)['items']
             assert sum(s['space']['name'].startswith('Smoke training · ') and not s['space']['publicRead']
                        for s in created_spaces) == 3
+            if args.load_users:
+                exercise_concentrated_exam(request, org, node, saved_snapshot['id'],
+                                           password, admin_password, args.load_users)
             print('PASS: HTTP publication/attempt persistence, automatic grading, scoped grader selection, correction, immutable completion receipt, result/record persistence after restart, and training template')
         except Exception:
             log.flush()
