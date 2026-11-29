@@ -6,11 +6,17 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface ExamMapper {
+  String SUMMARY_COLUMNS =
+      "e.id,e.context_id,e.title,CASE WHEN e.invalidation_reason IS NULL THEN e.state"
+          + " ELSE 'INVALIDATED' END AS state,e.revision,e.start_at,e.end_at";
+
   @Select("SELECT paper_id FROM paper_snapshot WHERE org_id=#{org} AND id=#{snapshot}")
   String snapshotPaper(String org, String snapshot);
 
   @Select(
-      "SELECT e.id,e.context_id,e.title,e.state,e.revision,e.start_at,e.end_at FROM exam_activity e"
+      "SELECT "
+          + SUMMARY_COLUMNS
+          + " FROM exam_activity e"
           + " WHERE e.org_id=#{org} AND e.context_id=#{context} AND e.owner_member_id<>#{member}"
           + " AND e.state<>'DISCARDED' AND e.id>#{after} AND NOT EXISTS"
           + " (SELECT 1 FROM exam_archive a WHERE a.org_id=e.org_id AND a.exam_id=e.id)"
@@ -19,6 +25,15 @@ public interface ExamMapper {
 
   @Select("SELECT * FROM exam_activity WHERE org_id=#{org} AND id=#{id}")
   Row exam(String org, String id);
+
+  @Select(
+      value = "SELECT * FROM exam_activity WHERE org_id=#{org} AND id=#{id} FOR SHARE",
+      databaseId = "mysql")
+  @Select("SELECT * FROM exam_activity WHERE org_id=#{org} AND id=#{id} FOR UPDATE")
+  Row share(String org, String id);
+
+  @Select("SELECT * FROM exam_activity WHERE org_id=#{org} AND id=#{id} FOR UPDATE")
+  Row lock(String org, String id);
 
   @Insert(
       "INSERT INTO"
@@ -63,6 +78,13 @@ public interface ExamMapper {
 
   @Update(
       "UPDATE exam_activity SET"
+          + " invalidation_reason=#{reason},revision=revision+1,updated_at=CURRENT_TIMESTAMP"
+          + " WHERE org_id=#{org} AND id=#{id} AND revision=#{revision}"
+          + " AND state='PUBLISHED' AND invalidation_reason IS NULL")
+  int invalidate(String org, String id, long revision, String reason);
+
+  @Update(
+      "UPDATE exam_activity SET"
           + " owner_member_id=#{member},revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE"
           + " org_id=#{org} AND id=#{id} AND revision=#{revision}")
   int owner(String org, String id, long revision, String member);
@@ -81,10 +103,18 @@ public interface ExamMapper {
           + " exam_candidate WHERE org_id=#{org} AND exam_id=#{exam} AND member_id=#{member}")
   Candidate candidate(String org, String exam, String member);
 
+  // 冻结考生行在首次作答前就存在，可用于协调答卷创建和后续结算。
   @Select(
-      """
-<script>
-SELECT e.id,e.context_id,e.title,e.state,e.revision,e.start_at,e.end_at FROM exam_activity e
+      "SELECT id,exam_id,member_id,member_name,snapshot_id,participation,sources_json FROM"
+          + " exam_candidate WHERE org_id=#{org} AND exam_id=#{exam} AND member_id=#{member}"
+          + " FOR UPDATE")
+  Candidate lockCandidate(String org, String exam, String member);
+
+  @Select(
+      "<script> SELECT "
+          + SUMMARY_COLUMNS
+          + """
+ FROM exam_activity e
 WHERE e.org_id=#{org} AND e.owner_member_id=#{owner} AND e.state&lt;&gt;'DISCARDED' AND e.id&gt;#{after}
 <if test="context != null">
   AND e.context_id=#{context}
@@ -98,7 +128,9 @@ ORDER BY e.id LIMIT #{limit}
       String org, String owner, String context, boolean archived, String after, int limit);
 
   @Select(
-      "SELECT e.id,e.context_id,e.title,e.state,e.revision,e.start_at,e.end_at FROM exam_activity e"
+      "SELECT "
+          + SUMMARY_COLUMNS
+          + " FROM exam_activity e"
           + " JOIN exam_candidate c ON c.org_id=e.org_id AND c.exam_id=e.id WHERE e.org_id=#{org}"
           + " AND c.member_id=#{member} AND e.state IN ('PUBLISHED','CANCELLED') AND e.id>#{after}"
           + " ORDER BY e.id LIMIT #{limit}")

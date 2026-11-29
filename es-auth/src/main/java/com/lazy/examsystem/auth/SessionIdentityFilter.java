@@ -53,11 +53,12 @@ final class SessionIdentityFilter extends OncePerRequestFilter {
       String header =
           gateway != null
               ? req.getHeader(GatewayIdentity.HEADER)
-              : req.getRequestURI().startsWith("/api/public/")
+              : req.getRequestURI().startsWith("/api/public/platform/resources")
                   ? req.getHeader("Authorization")
                   : browser.authorization(req, req.getMethod());
       if (header != null) {
         String actor, org, member;
+        GatewayIdentity.Identity identity = null;
         if (gateway == null) {
           var s = sessions.verify(header).session();
           actor = s.accountId();
@@ -67,11 +68,12 @@ final class SessionIdentityFilter extends OncePerRequestFilter {
           String uri =
               req.getRequestURI()
                   + (req.getQueryString() == null ? "" : "?" + req.getQueryString());
-          var id = gateway.verify(header, req.getMethod(), uri);
-          actor = id.accountId();
-          org = id.orgId();
-          member = id.memberId();
+          identity = gateway.verify(header, req.getMethod(), uri);
+          actor = identity.accountId();
+          org = identity.orgId();
+          member = identity.memberId();
         }
+        // 机构业务路径绑定当前会话选中的机构。对外资料的路径前缀独立，只要求登录。
         var context =
             ORGANIZATION.matcher(UriUtils.decode(req.getRequestURI(), StandardCharsets.UTF_8));
         if (context.find()) {
@@ -82,9 +84,10 @@ final class SessionIdentityFilter extends OncePerRequestFilter {
           if (current == null || !member.equals(current.id()))
             throw new DomainException(403, "机构成员绑定已变化");
         }
-        SecurityContextHolder.getContext()
-            .setAuthentication(
-                UsernamePasswordAuthenticationToken.authenticated(actor, null, List.of()));
+        var authentication =
+            UsernamePasswordAuthenticationToken.authenticated(actor, null, List.of());
+        authentication.setDetails(identity);
+        SecurityContextHolder.getContext().setAuthentication(authentication);
       }
     } catch (DomainException ex) {
       SecurityContextHolder.clearContext();

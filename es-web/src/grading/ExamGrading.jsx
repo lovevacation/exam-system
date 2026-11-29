@@ -3,6 +3,7 @@ import { id } from "../api";
 import { Dialog, downloadFile, Notice, PageControls } from "../ui";
 import { useCursorPage } from "../useCursorPage";
 import { useResource } from "../useResource";
+import { displayTime } from "../exam-organizer/model";
 import { AssignDialog } from "./AssignDialog";
 import { ArchiveDialog, ResultPolicy } from "./GradingControls";
 import { itemAttachment, ResultHeading, ResultScores, ScoreChanges, WorkQuestions } from "./ResultView";
@@ -53,7 +54,7 @@ function ResultManagement({ call, base, path, contextId, archived, published, sa
         </div>
         <div className="platform-actions">
           <button type="button" className="secondary" onClick={() => { setFocused(row); setDialog("scores"); }}>成绩与变更</button>
-          {!archived && published && row.outcome === "NORMAL" && <button type="button" className="secondary"
+          {!archived && row.outcome === "NORMAL" && <button type="button" className="secondary"
             onClick={() => { setFocused(row); setDialog("work"); }}>查看答卷</button>}
           {canAssign(row) && <button type="button" className="secondary" onClick={() => {
             setFocused(row);
@@ -73,6 +74,51 @@ function ResultManagement({ call, base, path, contextId, archived, published, sa
     </Dialog>}
     {dialog === "work" && <OwnerWork {...{ call, path, close }} result={focused} />}
   </>;
+}
+
+function FailedScoring({ call, path }) {
+  const [visible, setVisible] = useState(false);
+  const [pending, setPending] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const queue = path + "/submission-jobs";
+  const page = useCursorPage(call, visible ? queue + "/failed" : "");
+
+  async function recover(row) {
+    setPending(row.attemptId);
+    setError("");
+    setMessage("");
+    try {
+      await call(queue + "/" + id(row.attemptId) + "/recover", {
+        method: "POST", body: { recoveryRevision: row.recoveryRevision },
+      });
+      setMessage("已重新排队评分，可刷新成绩查看进度。");
+      page.refresh();
+    } catch (failure) {
+      setError(failure.message);
+      if (failure.status === 409) page.refresh();
+    } finally {
+      setPending("");
+    }
+  }
+
+  return <details onToggle={(event) => setVisible(event.currentTarget.open)} className="question-subcard">
+    <summary>待恢复的自动评分</summary>
+    {visible && <div className="question-fields">
+      <Notice error>{error}</Notice><Notice>{message}</Notice>
+      {!page.busy && !page.error && !page.rows.length && <p>暂无待恢复的评分任务。</p>}
+      <ul className="space-records">{page.rows.map((row) => <li key={row.attemptId}>
+        <div><strong>{row.candidateName}</strong>
+          <small>失败 {row.failures} 次 · {displayTime(row.failedAt)}</small>
+        </div>
+        <button className="secondary" type="button" disabled={Boolean(pending) || page.busy}
+          onClick={() => recover(row)}>重新排队</button>
+      </li>)}</ul>
+      <PageControls page={page} label="评分任务" />
+      <button className="secondary" type="button" disabled={page.busy || Boolean(pending)}
+        onClick={page.refresh}>刷新任务</button>
+    </div>}
+  </details>;
 }
 
 export function ExamGrading({ call, base, exam, archived = false, back, onArchive }) {
@@ -100,6 +146,7 @@ export function ExamGrading({ call, base, exam, archived = false, back, onArchiv
     <Notice>{message}</Notice>
     {archived && <p>仅列出目标空间中仍可读取的成绩。归档后的纠错需要组织者和新阅卷人均可读取关联资源。</p>}
     <ResultManagement key={version} {...{ call, base, path, archived, published, saved }} contextId={exam.contextId} />
+    {!archived && (published || exam.state === "INVALIDATED") && <FailedScoring {...{ call, path }} />}
     {ended && <ResultPolicy {...{ call, path }} />}
     {archiveOpen && <ArchiveDialog {...{ call, base, path }} revision={exam.revision} archived={onArchive} close={() => setArchiveOpen(false)} />}
   </section>;

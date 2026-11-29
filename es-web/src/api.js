@@ -13,7 +13,7 @@ export async function request(path, options = {}) {
   if (options.body !== undefined && !multipart) headers["Content-Type"] = "application/json";
   const response = await fetch("/api" + path, {
     method,
-    credentials: path.startsWith("/public/") ? "omit" : "same-origin",
+    credentials: path.startsWith("/public/platform/resources") ? "omit" : "same-origin",
     headers,
     body: multipart ? options.body : JSON.stringify(options.body),
     signal: options.signal,

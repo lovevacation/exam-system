@@ -52,11 +52,11 @@ export function ExamWorkspace({ org, call, examContexts, reportUnsaved }) {
 
   return <div className="content management-content">
     <header className="page-heading">
-      <div><h1><CalendarCheck size={25} /> 考试组织</h1><p>{org.name}</p></div>
+      <div><h1><CalendarCheck size={25} /> 考试管理</h1><p>{org.name}</p></div>
     </header>
     <Notice error>{!target && error}</Notice>
     <Notice>{message}</Notice>
-    {!context ? <p>当前账号没有可组织考试的层级。</p> : archivedExam ?
+    {!context ? <p>当前账号没有可发布考试的单位。</p> : archivedExam ?
       <ExamGrading exam={archivedExam} base={organization} call={call} archived back={() => setArchivedExam(null)} />
       : editor ? <ExamEditor
       key={editor.exam?.id || "new"} organization={organization} context={editor.context} initial={editor.exam}
@@ -65,12 +65,12 @@ export function ExamWorkspace({ org, call, examContexts, reportUnsaved }) {
         setMessage(notice || "");
       }} /> : <>
       <section className="platform-card exam-context">
-        <label>考试组织层级<select value={context.id} disabled={busy} onChange={(event) => {
+        <label>发布单位<select value={context.id} disabled={busy} onChange={(event) => {
           setContextId(event.target.value);
           setError("");
           setMessage("");
         }}>
-          {examContexts.map((item) => <option key={item.id} value={item.id}>{item.path.join(" / ")}</option>)}
+          {examContexts.map((item) => <option key={item.id} value={item.id}>{item.path.join(" › ")}</option>)}
         </select></label>
         <button type="button" className="primary" disabled={busy} onClick={() => {
           setError("");

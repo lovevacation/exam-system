@@ -42,7 +42,8 @@ public final class GradingModel {
       boolean corrected,
       LocalDateTime finalizedAt,
       LocalDateTime createdAt,
-      LocalDateTime updatedAt) {}
+      LocalDateTime updatedAt,
+      Long scoredAttemptRevision) {}
 
   public record View(
       String id,

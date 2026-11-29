@@ -31,7 +31,7 @@ export function SpaceSettings({ space, busy, call, base, refresh }) {
       <label>状态<select name="status" defaultValue={space.status}>
         <option value="ACTIVE">启用</option><option value="DISABLED">停用</option>
       </select></label>
-      <label className="management-checkbox"><input name="publicRead" type="checkbox" defaultChecked={space.publicRead} /> 允许公开读取</label>
+      <label className="management-checkbox"><input name="publicRead" type="checkbox" defaultChecked={space.publicRead} /> 允许登录用户对外读取</label>
       <div className="platform-actions">
         <button className="primary" disabled={busy}>保存空间</button>
         <button className="secondary" type="button" disabled={busy} onClick={remove}>删除空间</button>

@@ -22,6 +22,10 @@ public interface OrgMapper {
   @Select("SELECT * FROM organization WHERE id=#{org} FOR UPDATE")
   Organization lock(String org);
 
+  @Select(value = "SELECT * FROM organization WHERE id=#{org} FOR SHARE", databaseId = "mysql")
+  @Select("SELECT * FROM organization WHERE id=#{org} FOR UPDATE")
+  Organization share(String org);
+
   @Select(
       """
       SELECT o.* FROM organization o

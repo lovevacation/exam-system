@@ -151,11 +151,14 @@ export function ExamEditor({ initial, context, base, organization, call, create,
     });
   }
 
-  function cancel(reason) {
+  const stateAction = dialog === "invalidate" || dialog === "cancel";
+
+  function changeExamState(reason) {
+    const invalidating = dialog === "invalidate";
     run(async () => {
-      setExam(await call(path + "/cancel", { method: "POST", body: { revision: exam.revision, reason } }));
+      setExam(await call(path + "/" + dialog, { method: "POST", body: { revision: exam.revision, reason } }));
       setDialog(null);
-      setMessage("考试已取消。");
+      setMessage(invalidating ? "考试已标记为无效。" : "考试已取消。");
     });
   }
 
@@ -164,12 +167,12 @@ export function ExamEditor({ initial, context, base, organization, call, create,
 
   return <section className="platform-card question-fields">
     <div className="question-section-heading">
-      <div><h2>{exam?.title || "新建考试"}</h2><small>{context.path.join(" / ")}</small></div>
+      <div><h2>{exam?.title || "新建考试"}</h2><small>发布单位 · {context.path.join(" › ")}</small></div>
       <button type="button" className="secondary" disabled={busy} onClick={() => {
         if (!dirty || window.confirm("当前编辑尚未保存。确定离开？")) close();
       }}>返回考试列表</button>
     </div>
-    <Notice error>{dialog !== "cancel" && error}</Notice>
+    <Notice error>{!stateAction && error}</Notice>
     <Notice>{message}</Notice>
     {conflict && !dialog && <button type="button" className="secondary" disabled={busy} onClick={reload}>重新读取考试</button>}
     {draft ? <>
@@ -192,17 +195,24 @@ export function ExamEditor({ initial, context, base, organization, call, create,
       <p>{states[exam.phase] || states[exam.state]} · {exam.candidateCount} 名考生 · {exam.durationMinutes} 分钟</p>
       <p>{displayTime(exam.startAt)} 至 {displayTime(exam.endAt)}</p>
       {exam.cancellationReason && <p>取消原因 · {exam.cancellationReason}</p>}
+      {exam.invalidationReason && <p>标记无效的原因 · {exam.invalidationReason}</p>}
       <div className="platform-actions">
         <button type="button" className="secondary" onClick={() => setDialog("paper")}>查看绑定试卷</button>
         {exam.state === "PUBLISHED" && <button type="button" className="secondary" onClick={() => setGrading(true)}>阅卷与成绩</button>}
-        {exam.state === "PUBLISHED" && <button type="button" className="secondary" onClick={() => {
+        {exam.state === "INVALIDATED" && <button type="button" className="secondary" onClick={() => setGrading(true)}>查看历史成绩</button>}
+        {exam.phase === "UPCOMING" && <button type="button" className="secondary" onClick={() => {
           setError("");
           setDialog("cancel");
         }}>取消考试</button>}
+        {exam.phase === "ENDED" && <button type="button" className="secondary" onClick={() => {
+          setError("");
+          setDialog("invalidate");
+        }}>标记考试无效</button>}
       </div>
       <FrozenRoster key={exam.revision} {...{ call, path }} />
       {dialog === "paper" && <ExamPaper title="绑定试卷" path={path + "/paper"} call={call} bound close={() => setDialog(null)} />}
-      {dialog === "cancel" && <ReasonDialog action="取消考试" title={exam.title} {...{ busy, error }} confirm={cancel} close={() => {
+      {stateAction && <ReasonDialog action={dialog === "invalidate" ? "标记考试无效" : "取消考试"}
+        title={exam.title} {...{ busy, error }} confirm={changeExamState} close={() => {
         setDialog(null);
         setError("");
       }} />}

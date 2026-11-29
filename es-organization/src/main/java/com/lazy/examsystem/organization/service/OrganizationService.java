@@ -40,7 +40,7 @@ public class OrganizationService {
 
   public Account actor(String id) {
     Account a = db.account(id);
-    require(a != null && a.active(), 403, "账号无效");
+    require(a != null && (organization.gatewayAuthenticated(id) || a.active()), 403, "账号无效");
     return a;
   }
 
@@ -81,7 +81,7 @@ public class OrganizationService {
 
   public Organization create(String actor, String name, String accountId) {
     platform(actor);
-    actor(accountId);
+    require(organization.activeAccount(accountId), 403, "账号无效");
     String org = id(), root = id(), role = id(), member = id();
     var o = new Organization(org, name, root, 0);
     db.insertOrg(o);
@@ -140,7 +140,7 @@ public class OrganizationService {
         context.contextNodeId() != null
             ? context.contextNodeId()
             : g.role(context.actorRole()).nodeId());
-    actor(accountId);
+    require(organization.activeAccount(accountId), 403, "账号无效");
     return registerMember(org, actor, accountId, name);
   }
 
@@ -461,7 +461,7 @@ public class OrganizationService {
 
   public void claimPreviousBinding(String org, String actor, String member) {
     require(db.lock(org) != null, 404, "机构不存在");
-    actor(actor);
+    require(organization.authenticatedAccount(actor), 403, "账号无效");
     require(db.claimPreviousBinding(org, member, actor) == 1, 403, "需要原绑定账号本人验证");
     require(db.members(org).stream().noneMatch(m -> actor.equals(m.accountId())), 409, "账号已绑定其他人员");
     require(db.restoreUnboundMember(org, member, actor) == 1, 409, "人员绑定状态已变化");
@@ -470,7 +470,7 @@ public class OrganizationService {
 
   @Transactional(readOnly = true)
   public List<OrgMapper.PreviousBinding> previousBindings(String actor, int limit, int offset) {
-    actor(actor);
+    require(organization.authenticatedAccount(actor), 403, "账号无效");
     require(limit >= 1 && limit <= 100 && offset >= 0 && offset <= 100000, 400, "分页参数不合法");
     return db.previousBindings(actor, limit, offset);
   }
@@ -608,7 +608,7 @@ public class OrganizationService {
   }
 
   public List<Organization> organizations(String actor, String after, int limit) {
-    actor(actor);
+    require(organization.authenticatedAccount(actor), 403, "账号无效");
     page(after, limit);
     return db.organizations(actor, after, limit);
   }

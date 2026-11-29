@@ -12,6 +12,8 @@ import com.lazy.examsystem.exam.GradingModel.Record;
 import com.lazy.examsystem.exam.persistence.AttemptMapper;
 import com.lazy.examsystem.exam.persistence.ExamMapper;
 import com.lazy.examsystem.exam.persistence.GradingMapper;
+import com.lazy.examsystem.exam.persistence.SubmissionJobMapper;
+import com.lazy.examsystem.exam.persistence.SubmissionJobMapper.FailedJob;
 import com.lazy.examsystem.identity.OrganizationAccess;
 import com.lazy.examsystem.paper.*;
 import com.lazy.examsystem.paper.service.PaperSnapshotStore;
@@ -41,6 +43,7 @@ public class GradingService {
   private final ObjectMapper json;
   private final Clock clock;
   private final com.lazy.examsystem.space.SpaceAccess spaces;
+  private final SubmissionJobMapper submissionJobs;
 
   public GradingService(
       OrganizationAccess organization,
@@ -54,7 +57,8 @@ public class GradingService {
       SpaceMapper resources,
       ObjectMapper json,
       Clock clock,
-      com.lazy.examsystem.space.SpaceAccess spaces) {
+      com.lazy.examsystem.space.SpaceAccess spaces,
+      SubmissionJobMapper submissionJobs) {
     this.organization = organization;
     this.spaces = spaces;
     this.orgs = orgs;
@@ -67,6 +71,7 @@ public class GradingService {
     this.resources = resources;
     this.json = json.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
     this.clock = clock;
+    this.submissionJobs = submissionJobs;
   }
 
   private String id() {
@@ -107,6 +112,26 @@ public class GradingService {
     return e;
   }
 
+  @Transactional(readOnly = true)
+  public Page<FailedJob> failedSubmissionJobs(
+      String org, String actor, String exam, String after, int limit) {
+    page(after, limit);
+    owned(org, actor, exam);
+    var rows = submissionJobs.failed(org, exam, after, limit);
+    return new Page<>(rows, rows.size() == limit ? rows.getLast().attemptId() : null);
+  }
+
+  /** 仅当前负责人可恢复已暂停的任务。恢复修订用于区分重放与新执行。 */
+  public void recoverSubmissionJob(
+      String org, String actor, String exam, String attempt, long revision) {
+    lock(org);
+    owned(org, actor, exam);
+    require(submissionJobs.recover(org, exam, attempt, revision, now()) == 1,
+        409, "待恢复评分任务已变化");
+    orgs.audit(id(), org, actor, "RECOVER_EXAM_SCORING", attempt,
+        "exam=" + exam + "; recoveryRevision=" + revision);
+  }
+
   /** 在同一机构事务内交接成绩和答卷，保留原记录 ID 及其阅卷关联。 */
   public ExamMapper.Archive archive(
       String org, String actor, String exam, long revision, String space) {
@@ -131,6 +156,8 @@ public class GradingService {
           r != null && r.gradingState().equals("FINAL") && r.activeTaskId() == null,
           409,
           "阅卷或纠错尚未完成");
+      require(r.attemptId() == null || submissionJobs.pending(org, r.attemptId()) == 0,
+          409, "自动评分尚未完成");
       handoff(org, space, r.id());
       if (r.attemptId() != null) handoff(org, space, r.attemptId());
     }
@@ -212,9 +239,11 @@ public class GradingService {
   }
 
   private boolean eligible(PermissionGraph g, Member m, ExamModel.Row e) {
-    return m.active()
-        && organization.activeAccount(m.accountId())
-        && g.allowsOperation(m.id(), e.contextId(), Capability.GRADE);
+    return m.active() && organization.activeAccount(m.accountId()) && canGrade(g, m, e);
+  }
+
+  private boolean canGrade(PermissionGraph g, Member m, ExamModel.Row e) {
+    return g.allowsOperation(m.id(), e.contextId(), Capability.GRADE);
   }
 
   private void page(String after, int limit) {
@@ -357,6 +386,7 @@ public class GradingService {
       }
       rows.add(r);
     }
+    // 先校验全批，再改派。更新任务引用后，旧阅卷人持有的修订便不能写入。
     List<TaskView> out = new ArrayList<>();
     for (int i = 0; i < input.size(); i++) {
       Assign in = input.get(i);
@@ -401,7 +431,7 @@ public class GradingService {
     }
     var e = exam(org, t.examId());
     require(e.state().equals("PUBLISHED") && r.outcome().equals("NORMAL"), 409, "考试或成绩不允许阅卷");
-    require(eligible(graph(org), m, e) && !r.ownerMemberId().equals(m.id()), 403, "当前已无本场阅卷资格");
+    require(canGrade(graph(org), m, e) && !r.ownerMemberId().equals(m.id()), 403, "当前已无本场阅卷资格");
     if (active) {
       require(
           t.state().equals("ACTIVE")
@@ -518,6 +548,7 @@ public class GradingService {
     return new Page<>(rows, rows.size() == limit ? rows.getLast().id() : null);
   }
 
+  /** 按题位和子项合并评分，同一事务记录变更并重算总分。 */
   private View update(Gate gate, Update in, boolean complete) {
     require(in != null && in.scores() != null && in.scores().size() <= 5000, 400, "评分批次缺失或过多");
     Row r = gate.result();
@@ -681,7 +712,7 @@ public class GradingService {
     }
     var e = exam(org, rec.examId());
     require(
-        owner(m, e) || (rec.graderMemberId().equals(m.id()) && eligible(graph(org), m, e)),
+        owner(m, e) || (rec.graderMemberId().equals(m.id()) && canGrade(graph(org), m, e)),
         403,
         "记录不授予永久成绩读取资格");
     return store.view(store.requireRow(org, rec.resultId()));
@@ -746,10 +777,8 @@ public class GradingService {
     require(c != null, 404, "没有本人的考试成绩");
     lifecycle.reconcileMember(org, exam, m.id());
     var policy = db.policy(org, exam);
-    if (!(e.state().equals("PUBLISHED")
-        && !now().isBefore(e.endAt())
-        && policy != null
-        && !policy.mode().equals("HIDDEN"))) throw new ResultNotOpen(403, "本场成绩尚未开放");
+    if (!e.personalResultsOpenAt(now(), policy == null ? null : policy.mode()))
+      throw new ResultNotOpen(403, "本场成绩尚未开放");
     var found = db.byCandidate(org, c.id());
     require(found != null, 404, "成绩尚未生成");
     Row r = examResultRow(org, exam, found.id());

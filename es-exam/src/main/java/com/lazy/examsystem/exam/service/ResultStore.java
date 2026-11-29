@@ -9,6 +9,7 @@ import com.lazy.examsystem.exam.*;
 import com.lazy.examsystem.exam.persistence.AttemptMapper;
 import com.lazy.examsystem.exam.persistence.ExamMapper;
 import com.lazy.examsystem.exam.persistence.GradingMapper;
+import com.lazy.examsystem.paper.PaperSnapshotModel;
 import com.lazy.examsystem.paper.service.PaperSnapshotStore;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.question.QuestionContent;
@@ -17,7 +18,7 @@ import java.time.*;
 import java.util.*;
 import org.springframework.stereotype.Service;
 
-/** Internal result storage. Callers serialize state transitions under the organization lock. */
+/** 成绩写入由考生行或覆盖整场写入的机构排他锁协调。 */
 @Service
 public class ResultStore {
   private final GradingMapper db;
@@ -134,7 +135,7 @@ public class ResultStore {
       cancelExam(e.orgId(), e.id());
       return;
     }
-    if (!e.state().equals("PUBLISHED")) return;
+    if (!e.usesPublishedSettlement()) return;
     var c = exams.candidate(e.orgId(), e.id(), candidate.memberId());
     if (db.byCandidate(e.orgId(), c.id()) != null) return;
     var a = attempts.attempt(e.orgId(), c.id());
@@ -143,9 +144,73 @@ public class ResultStore {
         && (a == null || !(a.state().equals("SUBMITTED") || a.state().equals("AUTO_SUBMITTED"))))
       return;
     require(e.snapshotId().equals(c.snapshotId()), 404, "成绩关联试卷不可用");
-    var view = snapshotReads.body(e);
-    var standards = snapshots.answerKey(e.orgId(), c.snapshotId());
-    var answers = answers(a);
+    insert(e, c, a, prepare(e, snapshotReads.body(e), answers(a), absent));
+  }
+
+  PreparedScore prepareSubmission(ExamModel.Row exam, AttemptModel.Row attempt) {
+    return prepare(exam, snapshotReads.body(exam), answers(attempt), false);
+  }
+
+  void saveSubmission(
+      ExamModel.Row exam,
+      ExamModel.Candidate candidate,
+      AttemptModel.Row attempt,
+      PreparedScore score) {
+    var existing = db.byCandidate(exam.orgId(), candidate.id());
+    if (existing == null) {
+      insert(exam, candidate, attempt, score);
+      return;
+    }
+    var total = score.totals();
+    // The mapper only updates a strictly older automatic result with proven provenance.
+    db.replaceAutoScore(exam.orgId(), existing.id(), attempt.id(), attempt.revision(),
+        total.state(), total.partial(), total.total(), score.itemsJson(), finalizedAt(total));
+  }
+
+  private void insert(
+      ExamModel.Row e, ExamModel.Candidate c, AttemptModel.Row a, PreparedScore score) {
+    var total = score.totals();
+    String id = UUID.randomUUID().toString();
+    db.register(e.orgId(), id);
+    db.insert(
+        new Row(
+            id,
+            e.orgId(),
+            e.id(),
+            c.id(),
+            c.memberId(),
+            a == null ? null : a.id(),
+            c.snapshotId(),
+            e.title(),
+            score.outcome(),
+            total.state(),
+            score.maxScore(),
+            total.partial(),
+            total.total(),
+            score.itemsJson(),
+            0,
+            0,
+            null,
+            false,
+            finalizedAt(total),
+            null,
+            null,
+            a == null ? null : a.revision()));
+  }
+
+  private LocalDateTime finalizedAt(Totals total) {
+    return total.state().equals("FINAL") ? LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC) : null;
+  }
+
+  // 后台任务可在写事务外准备成绩材料，入库前仍须复核答卷与任务版本。
+  record PreparedScore(String outcome, BigDecimal maxScore, Totals totals, String itemsJson) {}
+
+  private PreparedScore prepare(
+      ExamModel.Row e,
+      PaperSnapshotModel.View view,
+      Map<String, AttemptModel.Answer> answers,
+      boolean absent) {
+    var standards = snapshots.answerKey(e.orgId(), e.snapshotId());
     var positions =
         view.body().items().stream()
             .map(com.lazy.examsystem.paper.PaperSnapshotModel.Item::position)
@@ -163,34 +228,7 @@ public class ResultStore {
     }
     require(!items.isEmpty(), 409, "成绩没有计分项");
     String outcome = absent ? "ABSENT" : "NORMAL";
-    Totals total = totals(items, outcome);
-    String id = UUID.randomUUID().toString();
-    db.register(e.orgId(), id);
-    db.insert(
-        new Row(
-            id,
-            e.orgId(),
-            e.id(),
-            c.id(),
-            c.memberId(),
-            a == null ? null : a.id(),
-            c.snapshotId(),
-            e.title(),
-            outcome,
-            total.state(),
-            view.maxScore(),
-            total.partial(),
-            total.total(),
-            encode(items),
-            0,
-            0,
-            null,
-            false,
-            total.state().equals("FINAL")
-                ? LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
-                : null,
-            null,
-            null));
+    return new PreparedScore(outcome, view.maxScore(), totals(items, outcome), encode(items));
   }
 
   public boolean detailsOpen(ExamModel.Row e, String candidate) {
@@ -215,5 +253,13 @@ public class ResultStore {
   public void cancelExam(String org, String exam) {
     db.cancelResults(org, exam);
     db.cancelTasks(org, exam);
+  }
+
+  void cancelCandidate(String org, String candidate) {
+    var result = db.byCandidate(org, candidate);
+    if (result == null || result.outcome().equals("CANCELLED")) return;
+    if (result.activeTaskId() != null)
+      db.taskState(org, result.activeTaskId(), "CANCELLED", null, null);
+    db.cancelResult(org, result.id());
   }
 }

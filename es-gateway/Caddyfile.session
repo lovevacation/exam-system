@@ -22,16 +22,8 @@
 		path_regexp createSpace ^/api/organizations/[^/]+/spaces$
 	}
 	@questions path_regexp questions ^/api/(public/)?organizations/[^/]+/(question-drafts|questions|spaces/[^/]+/questions)(/|$)
-	@exams path_regexp exams ^/api/organizations/[^/]+/(exams|papers|grading|learning|spaces/[^/]+/(exam-archives|refs/[^/]+/exam-content))(/|$)
+	@exams path_regexp exams ^/api/organizations/[^/]+/(exams|papers|grading|learning|layer-tasks|spaces/[^/]+/(exam-archives|refs/[^/]+/exam-content))(/|$)
 	@spaces path_regexp spaces ^/api/(public/)?organizations/[^/]+/spaces(/|$)
-	@publicQuestions {
-		method GET
-		path_regexp publicQuestions ^/api/public/organizations/[^/]+/spaces/[^/]+/questions(/|$)
-	}
-	@publicSpaces {
-		method GET
-		path /api/public/organizations/*/spaces /api/public/organizations/*/spaces/*
-	}
 	@auth path /api/auth/*
 	@publicPlatform {
 		method GET
@@ -52,14 +44,6 @@
 			request_header -Authorization
 			request_header -Cookie
 			reverse_proxy {$ORG_UPSTREAM:127.0.0.1:8081}
-		}
-		handle @publicQuestions {
-			request_header -Cookie
-			reverse_proxy {$QUESTION_UPSTREAM:127.0.0.1:8082}
-		}
-		handle @publicSpaces {
-			request_header -Cookie
-			reverse_proxy {$SPACE_UPSTREAM:127.0.0.1:8084}
 		}
 		handle @createSpace {
 			route {

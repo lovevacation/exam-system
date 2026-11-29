@@ -64,12 +64,8 @@ public class GatewayIdentity {
         400,
         "无效的网关认证请求");
     var s = verified.session();
-    // 内部凭据同时受会话与账号状态期限约束，并限制在本次路由和请求使用。
-    long end =
-        Math.min(
-            Instant.now().plusSeconds(30).toEpochMilli(),
-            Math.min(s.expiresAt().toEpochMilli(), verified.accountExpiresAt().toEpochMilli()));
-    require(end > System.currentTimeMillis(), 401, "会话已到期");
+    // 入口已确认会话和账号状态。给这个已获准的请求留出独立的转发时间。
+    long end = Instant.now().plusSeconds(30).toEpochMilli();
     try {
       byte[] data =
           json.writeValueAsBytes(

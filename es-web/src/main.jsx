@@ -16,15 +16,27 @@ import { PaperWorkspace } from "./papers/PaperWorkspace";
 import { ExamWorkspace } from "./exam-organizer/ExamWorkspace";
 import { GradingWorkspace } from "./grading/GradingWorkspace";
 import { LearningWorkspace } from "./learning/LearningWorkspace";
+import { ClassroomQuizOrganizer, MyClassroomQuizzes, quizBase } from "./layer-tasks/ClassroomQuizzes";
 import "./styles.css";
+import "./layer-tasks/tasks.css";
 
 const workspaceGroups = [
   {
     key: "learning",
-    label: "学习与考试",
+    label: "个人学习",
     pages: [
-      { key: "exams", label: "我的考试", icon: ClipboardCheck, component: Exams },
       { key: "learning", label: "个人学习", icon: GraduationCap, component: LearningWorkspace, requiresOrganization: true },
+    ],
+  },
+  {
+    key: "layer-tasks",
+    label: "任务中心",
+    pages: [
+      { key: "exams", label: "正式考试", section: "我的任务", icon: ClipboardCheck, component: Exams },
+      { key: "quizzes", label: "课堂小测", section: "我的任务", icon: ClipboardCheck, component: MyClassroomQuizzes, requiresOrganization: true },
+      { key: "grading", label: "阅卷工作台", section: "我的任务", icon: ClipboardList, component: GradingWorkspace, requiresOrganization: true },
+      { key: "exam-organizer", label: "考试管理", section: "任务管理", icon: CalendarCheck, component: ExamWorkspace, requiresExamOrganization: true },
+      { key: "quiz-organizer", label: "小测管理", section: "任务管理", icon: CalendarCheck, component: ClassroomQuizOrganizer, requiresQuizOrganization: true },
     ],
   },
   {
@@ -34,14 +46,6 @@ const workspaceGroups = [
       { key: "bank", label: "题库管理", icon: BookOpen, component: Bank },
       { key: "question-editor", label: "题目编辑", icon: FilePenLine, component: QuestionWorkspace, requiresQuestionEditing: true },
       { key: "papers", label: "组卷", icon: FileStack, component: PaperWorkspace, requiresPaperAssembly: true },
-    ],
-  },
-  {
-    key: "exams",
-    label: "考务管理",
-    pages: [
-      { key: "exam-organizer", label: "考试组织", icon: CalendarCheck, component: ExamWorkspace, requiresExamOrganization: true },
-      { key: "grading", label: "阅卷工作台", icon: ClipboardList, component: GradingWorkspace, requiresOrganization: true },
     ],
   },
   {
@@ -63,6 +67,7 @@ function App() {
   const [management, setManagement] = useState(null);
   const [capabilities, setCapabilities] = useState(null);
   const [examAccess, setExamAccess] = useState(null);
+  const [quizAccess, setQuizAccess] = useState(null);
   const [editingQuestion, setEditingQuestion] = useState(null);
   const [cart, setCart] = useState([]);
   const [practice, setPractice] = useState(null);
@@ -82,6 +87,7 @@ function App() {
     setManagement(null);
     setCapabilities(null);
     setExamAccess(null);
+    setQuizAccess(null);
     setCart([]);
     setPractice(null);
     setEditingQuestion(null);
@@ -96,6 +102,7 @@ function App() {
     setManagement(null);
     setCapabilities(null);
     setExamAccess(null);
+    setQuizAccess(null);
     setCart([]);
     setPractice(null);
     setEditingQuestion(null);
@@ -132,6 +139,7 @@ function App() {
       throw e;
     }
   }, [reset]);
+  // 导航按机构保存权限投影。每次业务请求仍由服务端独立鉴权。
   const updateManagementNodes = useCallback((orgId, nodes) => {
     setManagement({ orgId, nodes });
   }, []);
@@ -157,7 +165,14 @@ function App() {
         if (!controller.signal.aborted) setExamAccess({ orgId: org.id, contexts });
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setError("无法读取考试组织入口。" + e.message);
+        if (!controller.signal.aborted) setError("无法读取考试管理入口。" + e.message);
+      });
+    call(quizBase(org) + "/contexts", { signal: controller.signal })
+      .then((contexts) => {
+        if (!controller.signal.aborted) setQuizAccess({ orgId: org.id, contexts });
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError("无法读取小测管理入口。" + e.message);
       });
     return () => controller.abort();
   }, [call, org, updateManagementNodes]);
@@ -170,6 +185,7 @@ function App() {
     setManagement(null);
     setCapabilities(null);
     setExamAccess(null);
+    setQuizAccess(null);
     setCart([]);
     setPractice(null);
     setEditingQuestion(null);
@@ -261,6 +277,7 @@ function App() {
   const canAssemble = Boolean(org && capabilities?.orgId === org.id && capabilities.permissions.PAPER_ASSEMBLE);
   const managementNodes = org && management?.orgId === org.id ? management.nodes : [];
   const examContexts = org && examAccess?.orgId === org.id ? examAccess.contexts : [];
+  const quizContexts = org && quizAccess?.orgId === org.id ? quizAccess.contexts : [];
   if (page === "attempt")
     return (
       <main className="attempt-page">
@@ -269,7 +286,8 @@ function App() {
           demo={demo}
           call={call}
           exam={exam}
-          back={() => setPage("exams")}
+          attemptApi={exam?.attemptApi}
+          back={() => setPage(exam?.attemptApi ? "quizzes" : "exams")}
         />
       </main>
     );
@@ -277,7 +295,8 @@ function App() {
   const canSee = (item) =>
     (!item.requiresOrganization || org) && (!item.requiresManagement || managementNodes.length > 0)
       && (!item.requiresQuestionEditing || canEditQuestions) && (!item.requiresPaperAssembly || canAssemble)
-      && (!item.requiresExamOrganization || examContexts.length > 0);
+      && (!item.requiresExamOrganization || examContexts.length > 0)
+      && (!item.requiresQuizOrganization || quizContexts.length > 0);
   const menu = workspaceGroups
     .map((group) => ({ ...group, pages: group.pages.filter(canSee) }))
     .filter((group) => group.pages.length > 0);
@@ -308,6 +327,7 @@ function App() {
           navigate("learning");
         }}
         examContexts={examContexts}
+        quizContexts={quizContexts}
         contexts={managementNodes}
         updateContexts={updateManagementNodes}
         open={(item) => {

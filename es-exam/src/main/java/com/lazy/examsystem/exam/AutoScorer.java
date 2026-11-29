@@ -28,6 +28,18 @@ public final class AutoScorer {
     return s == null ? "" : s.trim();
   }
 
+  public static boolean isCorrectChoice(QuestionContent question, Answer answer) {
+    if (answer == null) return false;
+    var solution = question.solution();
+    return switch (question.type()) {
+      case SINGLE -> Objects.equals(answer.optionId(), solution.optionId());
+      case MULTIPLE ->
+          new HashSet<>(list(answer.optionIds())).equals(new HashSet<>(list(solution.optionIds())));
+      case BOOLEAN -> Objects.equals(answer.value(), solution.value());
+      default -> throw new IllegalArgumentException("Expected a choice question");
+    };
+  }
+
   private static void add(
       PaperSnapshotModel.Item item,
       String key,
@@ -69,32 +81,8 @@ public final class AutoScorer {
     var solution = q.solution();
     var body = q.body();
     switch (q.type()) {
-      case SINGLE ->
-          add(
-              item,
-              prefix + "item",
-              q.type(),
-              a != null && Objects.equals(a.optionId(), solution.optionId()),
-              absent,
-              out);
-      case MULTIPLE ->
-          add(
-              item,
-              prefix + "item",
-              q.type(),
-              a != null
-                  && new HashSet<>(list(a.optionIds()))
-                      .equals(new HashSet<>(list(solution.optionIds()))),
-              absent,
-              out);
-      case BOOLEAN ->
-          add(
-              item,
-              prefix + "item",
-              q.type(),
-              a != null && Objects.equals(a.value(), solution.value()),
-              absent,
-              out);
+      case SINGLE, MULTIPLE, BOOLEAN ->
+          add(item, prefix + "item", q.type(), isCorrectChoice(q, a), absent, out);
       case ORDER ->
           add(
               item,

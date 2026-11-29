@@ -5,6 +5,7 @@ import com.lazy.examsystem.exam.*;
 import com.lazy.examsystem.exam.ExamModel.Page;
 import com.lazy.examsystem.exam.GradingModel.*;
 import com.lazy.examsystem.exam.GradingModel.Record;
+import com.lazy.examsystem.exam.persistence.SubmissionJobMapper.FailedJob;
 import com.lazy.examsystem.exam.service.GradingService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -85,6 +86,24 @@ public class GradingController {
   public record Assignments(@NotNull List<Assign> assignments) {}
 
   public record Open(@NotNull @Min(0) Long revision, @NotBlank String mode) {}
+
+  public record RecoverSubmission(@NotNull @Min(0) Long recoveryRevision) {}
+
+  @GetMapping("/exams/{exam}/submission-jobs/failed")
+  Page<FailedJob> failedSubmissionJobs(
+      Principal p, @PathVariable String org, @PathVariable String exam,
+      @RequestParam(defaultValue = "") String after,
+      @RequestParam(defaultValue = "20") int limit) {
+    return service.failedSubmissionJobs(org, p.getName(), exam, after, limit);
+  }
+
+  @PostMapping("/exams/{exam}/submission-jobs/{attempt}/recover")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void recoverSubmissionJob(
+      Principal p, @PathVariable String org, @PathVariable String exam, @PathVariable String attempt,
+      @Valid @RequestBody RecoverSubmission request) {
+    service.recoverSubmissionJob(org, p.getName(), exam, attempt, request.recoveryRevision());
+  }
 
   @GetMapping("/exams/{exam}/results")
   Page<View> results(

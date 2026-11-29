@@ -3,6 +3,7 @@ package com.lazy.examsystem.auth;
 import static org.springframework.security.config.Customizer.withDefaults;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lazy.examsystem.identity.GatewayAuthenticatedAccount;
 import com.lazy.examsystem.persistence.OrgMapper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -11,6 +12,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.*;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -22,6 +24,17 @@ import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 @EnableConfigurationProperties(AuthProperties.class)
 @org.springframework.scheduling.annotation.EnableScheduling
 public class SecurityConfig {
+  @Bean
+  GatewayAuthenticatedAccount gatewayAuthenticatedAccount() {
+    return accountId -> {
+      var authentication = SecurityContextHolder.getContext().getAuthentication();
+      return authentication != null
+          && authentication.isAuthenticated()
+          && authentication.getDetails() instanceof GatewayIdentity.Identity identity
+          && identity.accountId().equals(accountId);
+    };
+  }
+
   @Bean
   PasswordEncoder passwordEncoder() {
     return new BCryptPasswordEncoder();
@@ -80,13 +93,7 @@ public class SecurityConfig {
                       HttpMethod.GET,
                       "/api/public/platform/resources",
                       "/api/public/platform/resources/*",
-                      "/api/public/platform/resources/*/attachment",
-                      "/api/public/organizations/*/spaces",
-                      "/api/public/organizations/*/spaces/*",
-                      "/api/public/organizations/*/spaces/*/directories",
-                      "/api/public/organizations/*/spaces/*/references",
-                      "/api/public/organizations/*/spaces/*/questions",
-                      "/api/public/organizations/*/spaces/*/questions/**")
+                      "/api/public/platform/resources/*/attachment")
                   .permitAll()
                   .anyRequest()
                   .authenticated();

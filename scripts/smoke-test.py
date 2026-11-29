@@ -351,17 +351,16 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary, ExitStack()
                                      'org-admin', admin_password)
             assert restored_space['space']['revision'] == 1
             assert restored_space['space']['publicRead'] is True
-            public_url = url + '/public/organizations/' + org['id'] + '/spaces/' + space + '/directories'
-            with urllib.request.urlopen(public_url, timeout=5) as response:
-                assert json.load(response)[0]['name'] == 'Persistent directory'
-
-            public_question = url + '/public/organizations/' + org['id'] + '/spaces/' + space + '/questions/refs/' + completed['refId']
-            with urllib.request.urlopen(public_question, timeout=5) as response:
-                published = json.load(response)
-                assert published['content']['title'] == 'Persistent question'
-                assert 'solution' not in published['content']
-                assert 'private explanation' not in json.dumps(published)
-            with urllib.request.urlopen(public_question + '/versions/' + completed['versionId'] + '/attachments/' + attachment['id'], timeout=5) as response:
+            public_path = '/public/organizations/' + org['id'] + '/spaces/' + space
+            assert request(public_path + '/directories', 'org-admin', admin_password)[0]['name'] == 'Persistent directory'
+            public_question = public_path + '/questions/refs/' + completed['refId']
+            published = request(public_question, 'org-admin', admin_password)
+            assert published['content']['title'] == 'Persistent question'
+            assert 'solution' not in published['content']
+            assert 'private explanation' not in json.dumps(published)
+            auth = base64.b64encode(f'org-admin:{admin_password}'.encode()).decode()
+            attachment_url = url + public_question + '/versions/' + completed['versionId'] + '/attachments/' + attachment['id']
+            with urllib.request.urlopen(urllib.request.Request(attachment_url, headers={'Authorization': 'Basic ' + auth}), timeout=5) as response:
                 assert response.read() == png
             maintenance = request('/organizations/' + org['id'] + '/spaces/' + space + '/questions/refs/' + completed['refId'] + '/maintenance',
                                   'org-admin', admin_password)
@@ -421,7 +420,11 @@ with tempfile.TemporaryDirectory(prefix='exam-smoke-') as temporary, ExitStack()
             assert submitted['attempt']['answers']['single:1']['optionId'] == 'b'
             request('/organizations/' + org['id'] + '/nodes/' + node + '/members/' + original['members'][0]['id'],
                     'org-admin', admin_password, {'actorRole': role, 'assigned': True}, method='PUT')
-            results = request(exam_url + '/results', 'org-admin', admin_password)['items']
+            for _ in range(60):
+                results = request(exam_url + '/results', 'org-admin', admin_password)['items']
+                if results:
+                    break
+                time.sleep(.15)
             assert len(results) == 1, results
             result = results[0]
             if args.concurrency:

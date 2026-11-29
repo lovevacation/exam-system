@@ -169,6 +169,9 @@ class QuestionBankIntegrationTest {
   void publicProjectionNeverContainsAnswersAnalysisOrHash() throws Exception {
     var c = finished();
     publish();
+    var login = httpBasic(db.account(admin).loginKey(), "test-password-123");
+    mvc.perform(get("/api/public/organizations/" + org + "/spaces/" + space + "/questions/refs/" + c.refId()))
+        .andExpect(status().isUnauthorized());
     String response =
         mvc.perform(
                 get(
@@ -177,7 +180,7 @@ class QuestionBankIntegrationTest {
                         + "/spaces/"
                         + space
                         + "/questions/refs/"
-                        + c.refId()))
+                        + c.refId()).with(login))
             .andExpect(status().isOk())
             .andReturn()
             .getResponse()
@@ -194,7 +197,7 @@ class QuestionBankIntegrationTest {
                     + space
                     + "/questions/refs/"
                     + c.refId()
-                    + "/maintenance"))
+                    + "/maintenance").with(login))
         .andExpect(status().isNotFound());
   }
 
@@ -418,10 +421,12 @@ class QuestionBankIntegrationTest {
             + "/versions/"
             + c.versionId()
             + "/attachments/";
-    mvc.perform(get(base + body.id()))
+    var login = httpBasic(db.account(admin).loginKey(), "test-password-123");
+    mvc.perform(get(base + body.id())).andExpect(status().isUnauthorized());
+    mvc.perform(get(base + body.id()).with(login))
         .andExpect(status().isOk())
         .andExpect(header().string("X-Content-Type-Options", "nosniff"));
-    mvc.perform(get(base + answer.id() + "?answer=true")).andExpect(status().isNotFound());
+    mvc.perform(get(base + answer.id() + "?answer=true").with(login)).andExpect(status().isNotFound());
     Person reader = person(1, false);
     assertThrows(
         DomainException.class,

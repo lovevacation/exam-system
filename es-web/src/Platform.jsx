@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Building2, Download, FolderOpen } from "lucide-react";
 import { id, query, request } from "./api";
 import { Brand, Notice } from "./ui";
+import { AccountEntitlements, PublicOrganizationLibrary, VipManagement } from "./PlatformEntitlements";
 
 const PUBLIC = "/public/platform/resources";
 const MANAGE = "/platform/resources";
@@ -275,6 +276,7 @@ function PlatformManagement({ call, account }) {
           <button className="primary" disabled={busy || !manager}>创建机构</button>
         </form>
       </div>
+      <VipManagement call={call} />
       <ResourceList load={call} path={MANAGE} revision={revision} manage onChange={refresh} />
     </>
   );
@@ -314,7 +316,11 @@ export function Platform({ account, call, section, go, logout }) {
       <main className="platform-main">
         <Notice error>{error}</Notice>
         <div className="platform-title"><FolderOpen size={26} /><h1>{manage ? "平台管理" : "平台公开资源"}</h1></div>
-        {manage ? <PlatformManagement call={call} account={account} /> : <ResourceList load={publicCall} path={PUBLIC} />}
+        {account && <AccountEntitlements key={account.accountId} call={call} />}
+        {manage ? <PlatformManagement call={call} account={account} /> : <>
+          {account && <PublicOrganizationLibrary call={call} />}
+          <ResourceList load={publicCall} path={PUBLIC} />
+        </>}
       </main>
     </div>
   );

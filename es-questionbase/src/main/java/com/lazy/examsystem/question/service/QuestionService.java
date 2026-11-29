@@ -482,6 +482,7 @@ public class QuestionService {
       for (String file : entry.getValue())
         db.versionLink(org, version, file, entry.getKey().name());
     target(org, actor, d.targetSpaceId(), d.targetDirectoryId());
+    // 首次发布建立空间入口。已有题目完成新版本时沿用原引用。
     String completedRef = d.sourceRefId();
     if (d.baseVersionId() == null) {
       completedRef = id();
@@ -817,6 +818,7 @@ public class QuestionService {
       require(!publicOnly, 404, "附件不可访问");
       maintenance(org, actor, space, ref, version);
     }
+    // 下载时还要校验该题目版本是否按指定用途引用附件，仅有附件 ID 不能通过。
     String purpose = answer ? "ANSWER" : "BODY";
     require(
         db.versionLinks(org, version).stream()

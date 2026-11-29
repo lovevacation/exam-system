@@ -51,7 +51,8 @@ public final class AttemptModel {
       String examState,
       String participation,
       LocalDateTime serverNow,
-      View attempt) {}
+      View attempt,
+      LocalDateTime finalSaveAt) {}
 
   public record Outcome(boolean accepted, String code, LocalDateTime serverNow, View attempt) {}
 

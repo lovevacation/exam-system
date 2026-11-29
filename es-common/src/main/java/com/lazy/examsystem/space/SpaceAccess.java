@@ -34,6 +34,7 @@ public class SpaceAccess {
     return effectiveLevel(s, configuredLevel(s.orgId(), actor, s.id()));
   }
 
+  // 启用且对外开放的空间至少授予读取。调用入口先校验登录和适用的成员资格。
   public int effectiveLevel(Space s, int configured) {
     return s.status() == Status.ACTIVE ? Math.max(s.publicRead() ? 1 : 0, configured) : 0;
   }
@@ -54,6 +55,7 @@ public class SpaceAccess {
     requireLevel(org, actor, space, level, false);
     Ref f = spaces.ref(org, ref);
     require(f != null && f.spaceId().equals(space), 404, "引用不存在或不可访问");
+    // 空间引用只对已交接到空间阶段且仍可用的资源生效。
     Resource r = spaces.resource(org, f.resourceId());
     require(r != null && r.available() && r.stage().equals("SPACE"), 404, "资源不可访问");
     return f;

@@ -22,7 +22,7 @@ function NodePeople({ view, roles, node }) {
   const members = view.members.filter((member) => entries.has(member.id));
   return <details className="question-subcard">
     <summary>直接归属与任命（{members.length} 人）</summary>
-    {members.length === 0 ? <p>本层暂无直接归属或任命人员。</p> :
+    {members.length === 0 ? <p>该单位暂无直接归属或任命人员。</p> :
       <ul className="space-records">{members.map((member) => <li key={member.id}>
         <div><strong>{member.name}{!member.active && "（已停用）"}</strong>
           <small>{Array.from(new Set(entries.get(member.id))).join(" · ")}</small></div>
@@ -41,41 +41,41 @@ export function Levels({ view, nodes, nodeText, nodeIndex, context, contexts, se
   const tree = view.nodes.map((node) => ({
     ...node,
     label: node.name,
-    detail: node.id === context ? "当前操作层级" : localContexts.has(node.id) ? "可作为操作层级" : undefined,
+    detail: node.id === context ? "当前管理范围" : localContexts.has(node.id) ? "可切换管理范围" : undefined,
   }));
 
   return (
     <div className="hierarchy-workspace">
       <section className="platform-card hierarchy-panel">
-        <h2>机构树</h2>
-        <Hierarchy label="机构层级" nodes={tree} selected={inspected.id} onSelect={setInspectedId} />
+        <h2>组织架构</h2>
+        <Hierarchy label="组织架构" nodes={tree} selected={inspected.id} onSelect={setInspectedId} />
       </section>
       <div className="question-fields">
         <section className="platform-card question-fields">
           <h2>{inspected.name}</h2>
           <p>{nodeText(inspected)}</p>
-          <p>当前操作层级 · {nodeText(nodeIndex.get(context))}</p>
+          <p>当前管理范围 · {nodeText(nodeIndex.get(context))}</p>
           {inspected.id !== context && localContexts.has(inspected.id) &&
             <button className="secondary" type="button" disabled={busy}
-              onClick={() => setContext(inspected.id)}>切换为操作层级</button>}
+              onClick={() => setContext(inspected.id)}>切换到此单位管理</button>}
           {inScope ? <>
-            <p>直接下级 {childCount} 个 · 本层身份 {localRoles.length} 个</p>
+            <p>直属单位 {childCount} 个 · 本单位身份 {localRoles.length} 个</p>
             <NodePeople {...{ view }} roles={localRoles} node={inspected} />
             <details className="question-subcard">
-              <summary>本层身份（{localRoles.length}）</summary>
-              {localRoles.length === 0 ? <p>本层暂无身份。</p> :
+              <summary>本单位身份（{localRoles.length}）</summary>
+              {localRoles.length === 0 ? <p>该单位暂无身份。</p> :
                 <ul>{localRoles.map((role) => <li key={role.id}>{role.name}{!role.enabled && "（已停用）"}</li>)}</ul>}
             </details>
-          </> : <p>此节点位于当前操作范围之外。</p>}
+          </> : <p>该单位不在当前管理范围内。</p>}
         </section>
         {inScope && <div className="management-forms" key={inspected.id}>
-          <Editor title="新建下级" busy={busy} action={(data) => write("POST", "/nodes", {
+          <Editor title="新增下属单位" busy={busy} action={(data) => write("POST", "/nodes", {
             parentId: inspected.id, name: data.get("name"),
           })}>
-            <p>上级层级 · {inspected.name}</p>
-            <label>层级名称<input name="name" required maxLength={200} /></label>
+            <p>上级单位 · {inspected.name}</p>
+            <label>单位名称<input name="name" required maxLength={200} /></label>
           </Editor>
-          {inspected.id !== context && <Editor title="移动层级" busy={busy} action={(data) =>
+          {inspected.id !== context && <Editor title="移动单位" busy={busy} action={(data) =>
             write("PUT", "/nodes/" + id(inspected.id) + "/state", {
               parentId: data.get("parent"), deleted: false, revision: view.policyRevision,
             })}>
@@ -84,7 +84,7 @@ export function Levels({ view, nodes, nodeText, nodeIndex, context, contexts, se
             <button className="secondary" type="button" disabled={busy} onClick={() =>
               write("PUT", "/nodes/" + id(inspected.id) + "/state", {
                 parentId: inspected.parentId, deleted: true, revision: view.policyRevision,
-              }, `删除层级「${inspected.name}」？`)}>删除层级</button>
+              }, `删除单位「${inspected.name}」？`)}>删除单位</button>
           </Editor>}
         </div>}
       </div>

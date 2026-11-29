@@ -88,11 +88,25 @@ def run(browser, url, secret, request):
     org_id, root_id = org["id"], org["rootNodeId"]
     base = "/organizations/" + org_id
     templates = base + "/configuration-templates"
+    expect(button(operator, "查询 VIP 权益")).to_be_disabled()
+    operator.get_by_label("目标账号登录名").fill("root-manager")
+    button(operator, "查询 VIP 权益").click()
+    expect(operator.get_by_text("未开通", exact=False)).to_be_visible()
+    local = datetime.now().replace(second=0, microsecond=0)
+    operator.get_by_label("生效时间").fill((local - timedelta(minutes=5)).isoformat(timespec="minutes"))
+    operator.get_by_label("到期时间").fill((local + timedelta(hours=2)).isoformat(timespec="minutes"))
+    button(operator, "保存 VIP 有效期").click()
+    expect(operator.get_by_text("VIP 权益已保存。", exact=True)).to_be_visible()
+    root_ticket = ticket("root-manager")
+    assert api("GET", "/me/platform-entitlements", root_ticket)["tier"] == "VIP"
+    button(operator, "撤销 VIP").click()
+    expect(operator.get_by_text("VIP 权益已撤销。", exact=True)).to_be_visible()
+    assert api("GET", "/me/platform-entitlements", root_ticket)["tier"] == "USER"
     root_auth = ticket("root-manager", org_id)
     root_page = login("root-manager", enter=True)
     root_nav = root_page.get_by_role("navigation", name="工作台导航")
-    for group_name, entry in (("学习与考试", "我的考试"), ("教学资源", "题目编辑"),
-                              ("考务管理", "考试组织"), ("机构与空间", "机构管理")):
+    for group_name, entry in (("任务中心", "正式考试"), ("教学资源", "题目编辑"),
+                              ("任务中心", "考试管理"), ("机构与空间", "机构管理")):
         expect(button(root_nav.get_by_role("group", name=group_name), entry)).to_be_visible()
     root_page.set_viewport_size({"width": 390, "height": 480})
     button(root_page, "打开菜单").click()
@@ -105,10 +119,10 @@ def run(browser, url, secret, request):
     button(root_page, "推荐配置").click()
     root_page.get_by_label("选择模板").select_option("school-local-grading")
     expect(root_page.get_by_role("row").filter(has_text="层级管理员（可授阅卷权）")).to_have_count(2)
-    expect(root_page.get_by_text("实际批卷仍需考试负责人分派任务。", exact=False)).to_be_visible()
+    expect(root_page.get_by_text("实际批卷仍需考试负责人分派。", exact=False)).to_be_visible()
     root_page.get_by_label("选择模板").select_option("school")
     root_page.get_by_label("新分支名称").fill("示范教学部")
-    preview = root_page.get_by_role("group", name="模板层级预览")
+    preview = root_page.get_by_role("group", name="组织架构预览")
     expect(preview.get_by_text("示范教学部", exact=True)).to_be_visible()
     expect(preview.get_by_text("一班", exact=True)).to_be_visible()
     root_page.get_by_role("checkbox", name="同时创建三个推荐私有空间并配置上表档位").check()
@@ -137,22 +151,22 @@ def run(browser, url, secret, request):
 
     local_page = login("local-manager", enter=True)
     button(local_page, "机构管理").click()
-    scopes = local_page.get_by_label("操作层级").locator('option:not([value=""])')
-    expect(scopes).to_have_text(["角色验收机构 / 示范教学部 / 年级 / 一班"])
-    tree = local_page.get_by_role("group", name="机构层级")
+    scopes = local_page.get_by_label("管理范围").locator('option:not([value=""])')
+    expect(scopes).to_have_text(["角色验收机构 › 示范教学部 › 年级 › 一班"])
+    tree = local_page.get_by_role("group", name="组织架构")
     button(tree, "二班").click()
-    expect(local_page.get_by_text("此节点位于当前操作范围之外。")).to_be_visible()
-    expect(local_page.get_by_role("heading", name="新建下级")).to_have_count(0)
-    expect(local_page.get_by_label("操作层级")).to_have_value(clazz)
-    tree.get_by_role("button", name="一班 当前操作层级", exact=True).click()
-    local_page.get_by_label("层级名称").fill("一班小组")
+    expect(local_page.get_by_text("该单位不在当前管理范围内。")).to_be_visible()
+    expect(local_page.get_by_role("heading", name="新增下属单位")).to_have_count(0)
+    expect(local_page.get_by_label("管理范围")).to_have_value(clazz)
+    tree.get_by_role("button", name="一班 当前管理范围", exact=True).click()
+    local_page.get_by_label("单位名称").fill("一班小组")
     button(local_page, "保存").click()
     expect(button(tree, "一班小组")).to_be_visible()
-    expect(local_page.get_by_role("heading", name="移动层级")).to_have_count(0)
+    expect(local_page.get_by_role("heading", name="移动单位")).to_have_count(0)
     button(tree, "一班小组").click()
-    expect(button(local_page, "删除层级")).to_be_visible()
+    expect(button(local_page, "删除单位")).to_be_visible()
     local_page.once("dialog", lambda dialog: dialog.accept())
-    button(local_page, "删除层级").click()
+    button(local_page, "删除单位").click()
     expect(button(tree, "一班小组")).to_have_count(0)
     expect(local_page.get_by_role("heading", name="一班", exact=True)).to_be_visible()
     button(local_page, "身份与权限").click()
@@ -173,7 +187,7 @@ def run(browser, url, secret, request):
     teacher_page = login("teacher", enter=True)
     expect(button(teacher_page, "题目编辑")).to_be_visible()
     expect(button(teacher_page, "组卷")).to_be_visible()
-    expect(button(teacher_page, "考试组织")).to_have_count(0)
+    expect(button(teacher_page, "考试管理")).to_have_count(0)
 
     def question(space, content, key):
         draft = api("POST", base + "/question-drafts", teacher, {"targetSpaceId": space, "type": content["type"]}, key=key)
@@ -183,6 +197,9 @@ def run(browser, url, secret, request):
 
     content = {"type": "TEXT", "title": "说明依据", "body": {"text": "请证明结论"}, "solution": {"text": "仅阅卷参考"}}
     question_ref = question(bank, content, "formal")
+    objective_content = {"type": "BOOLEAN", "title": "校对判断题", "body": {"text": "请判断陈述"},
+                         "solution": {"value": True}}
+    objective_ref = question(bank, objective_content, "formal-objective")
     api("GET", base + "/spaces/" + bank + "/questions/refs/" + question_ref["refId"], student, status=404)
     practice = question(learning, {"type": "BOOLEAN", "title": "判断题", "body": {"text": "判断"},
                                   "solution": {"value": True}}, "practice")
@@ -195,14 +212,23 @@ def run(browser, url, secret, request):
         "versionId": practice["versionId"], "maxScore": 1}, status=403)
 
     organizer_page = login("organizer", enter=True)
-    button(organizer_page, "考试组织").click()
-    expect(organizer_page.get_by_label("考试组织层级").locator("option")).to_have_count(1)
+    button(organizer_page, "考试管理").click()
+    expect(organizer_page.get_by_label("发布单位").locator("option")).to_have_count(1)
     paper = api("POST", base + "/papers", organizer, {"title": "验收试卷"}, key="paper")
     snapshot = api("POST", base + "/papers/" + paper["id"] + "/snapshots", organizer, {
-        "revision": 0, "snapshot": {"title": "验收试卷", "structure": {"sections": [{"id": "s", "title": "主观题",
-            "groups": [{"id": "g", "type": "TEXT", "count": 1, "maxScore": 5}]}]}, "items": [{
-                "position": "g:1", "questionId": question_ref["questionId"], "versionId": question_ref["versionId"],
-                "spaceId": bank, "refId": question_ref["refId"], "content": content}]}})
+        "revision": 0, "snapshot": {
+            "title": "验收试卷",
+            "structure": {"sections": [{"id": "s", "title": "正式试卷", "groups": [
+                {"id": "g", "type": "TEXT", "count": 1, "maxScore": 5},
+                {"id": "judge", "type": "BOOLEAN", "count": 1, "maxScore": 2},
+            ]}]},
+            "items": [
+                {"position": "g:1", "questionId": question_ref["questionId"], "versionId": question_ref["versionId"],
+                 "spaceId": bank, "refId": question_ref["refId"], "content": content},
+                {"position": "judge:1", "questionId": objective_ref["questionId"], "versionId": objective_ref["versionId"],
+                 "spaceId": bank, "refId": objective_ref["refId"], "content": objective_content},
+            ],
+        }})
     now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
     start, end = now + timedelta(seconds=5), now + timedelta(seconds=26)
     exam = api("POST", base + "/exams", organizer, {"contextId": grade, "config": {"title": "角色验收考试",
@@ -218,8 +244,16 @@ def run(browser, url, secret, request):
     paper = api("GET", path + "/attempt/paper", student)
     assert "solution" not in paper["items"][0]["content"]
     api("POST", path + "/attempt/submit", student,
-        {"revision": session["attempt"]["revision"], "answers": {"g:1": {"text": "考生证明"}}})
-    result = api("GET", path + "/results", organizer)["items"][0]
+        {"revision": session["attempt"]["revision"], "answers": {
+            "g:1": {"text": "考生证明"}, "judge:1": {"value": False}}})
+    deadline = time.monotonic() + 10
+    while True:
+        rows = api("GET", path + "/results", organizer)["items"]
+        if rows:
+            result = rows[0]
+            break
+        assert time.monotonic() < deadline, "Submitted exam did not reach the grading queue"
+        time.sleep(.2)
     task = api("POST", path + "/grading-assignments", organizer, {"assignments": [{"resultId": result["id"],
         "resultRevision": result["revision"], "assignmentRevision": result["assignmentRevision"],
         "graderMemberId": grader_id, "kind": "GRADE", "reason": ""}]})[0]
@@ -228,25 +262,69 @@ def run(browser, url, secret, request):
     button(grader_page, "阅卷工作台").click()
     button(grader_page, "打开任务").click()
     expect(grader_page.get_by_text("考生证明")).to_be_visible()
-    grader_page.get_by_label("得分").fill("4.50")
+    grader_page.get_by_label("第 1 题 · item 得分", exact=False).fill("4.50")
     grader_page.once("dialog", lambda dialog: dialog.accept())
     button(grader_page, "完成阅卷").click()
     expect(grader_page.get_by_text("已完成阅卷。", exact=False)).to_be_visible()
     api("GET", path + "/my-result", student, status=403)
     time.sleep(max(0, (end - datetime.now(timezone.utc).replace(tzinfo=None)).total_seconds()) + .2)
     api("PUT", path + "/result-policy", organizer, {"revision": 0, "mode": "SCORE"})
+    before = api("GET", path + "/my-result", student)["result"]
+    auto = next(item for item in before["items"] if item["position"] == "judge:1")
+    assert auto["mark"] == "AUTO" and auto["earnedScore"] == 0 and before["totalScore"] == 4.5
+    owner_result = api("GET", path + "/results/" + before["id"], organizer)
+    api("POST", path + "/grading-assignments", organizer, {"assignments": [{
+        "resultId": before["id"], "resultRevision": owner_result["revision"],
+        "assignmentRevision": owner_result["assignmentRevision"], "graderMemberId": grader_id,
+        "kind": "CORRECTION", "reason": "复核判断题自动分",
+    }]})
+    button(grader_page, "我的任务").click()
+    button(grader_page, "打开任务").click()
+    grader_page.get_by_text("2. 校对判断题 · 1 项自动评分", exact=True).click()
+    expect(grader_page.get_by_text("原自动评分 · 0 / 2 分", exact=True)).to_be_visible()
+    grader_page.get_by_label("第 2 题 · item 得分", exact=False).fill("1.00")
+    button(grader_page, "完成纠错").click()
+    expect(grader_page.get_by_text("请填写改分或纠错理由。", exact=True)).to_be_visible()
+    assert api("GET", path + "/my-result", student)["result"]["totalScore"] == 4.5
+    grader_page.get_by_label("纠错理由", exact=True).fill("核对题意后给部分分")
+    grader_page.once("dialog", lambda dialog: dialog.accept())
+    button(grader_page, "完成纠错").click()
+    expect(grader_page.get_by_text("已完成纠错。", exact=False)).to_be_visible()
+    corrected = api("GET", path + "/my-result", student)["result"]
+    assert corrected["id"] == before["id"] and corrected["totalScore"] == 5.5
+    assert next(item for item in corrected["items"] if item["position"] == "judge:1")["mark"] == "MANUAL"
+    assert corrected["items"][0] == before["items"][0]
+    changes = api("GET", path + "/results/" + before["id"] + "/changes", organizer)["items"]
+    assert any(row["position"] == "judge:1" and row["oldScore"] == 0 and row["newScore"] == 1
+               and row["reason"] == "核对题意后给部分分" for row in changes)
     api("POST", path + "/archive", organizer, {"revision": 1, "spaceId": archive})
     api("GET", base + "/spaces/" + archive + "/exam-archives", student, status=404)
     student_page = login("student", enter=True)
     expect(button(student_page, "个人学习")).to_be_visible()
     student_nav = student_page.get_by_role("navigation", name="工作台导航")
-    expect(button(student_nav.get_by_role("group", name="考务管理"), "阅卷工作台")).to_be_visible()
-    expect(button(student_nav, "考试组织")).to_have_count(0)
+    expect(button(student_nav.get_by_role("group", name="任务中心"), "阅卷工作台")).to_be_visible()
+    expect(button(student_nav, "考试管理")).to_have_count(0)
     expect(button(student_nav, "机构管理")).to_have_count(0)
-    button(student_page, "我的考试").click()
+    button(student_page, "正式考试").click()
     button(student_page, "查看成绩").click()
-    expect(student_page.get_by_role("dialog").get_by_text("4.5 / 5", exact=False).first).to_be_visible()
+    expect(student_page.get_by_role("dialog").get_by_text("5.5 / 7", exact=False).first).to_be_visible()
     expect(student_page.get_by_role("dialog").get_by_text("本人作答", exact=True)).to_have_count(0)
+    bank_details = api("GET", base + "/spaces/" + bank, root_auth)["space"]
+    api("PUT", base + "/spaces/" + bank, root_auth, {
+        "revision": bank_details["revision"], "name": bank_details["name"],
+        "description": "面向登录用户", "status": "ACTIVE", "publicRead": True,
+    })
+    create_account("external-reader")
+    reader = login("external-reader")
+    expect(reader.get_by_text("普通用户", exact=True)).to_be_visible()
+    reader.get_by_text("机构对外资料", exact=True).click()
+    button(reader, "浏览资料").click()
+    button(reader, "查看空间题库").click()
+    question_row = reader.locator("li").filter(has_text="校对判断题")
+    button(question_row, "查看题目").click()
+    expect(reader.get_by_role("dialog").get_by_text("请判断陈述", exact=True)).to_be_visible()
+    api("GET", "/public" + base + "/spaces/" + bank + "/questions", status=401)
+    print("PASS: VIP grant/revoke and logged-in nonmember browsing of published material")
     print("PASS: guest, platform, root, delegated manager, organizer, teacher, grader and student")
 
 

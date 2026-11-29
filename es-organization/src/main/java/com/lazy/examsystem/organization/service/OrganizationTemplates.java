@@ -78,7 +78,7 @@ public class OrganizationTemplates {
     return new RoleSpec(
         node,
         "考试组织者",
-        List.of(EXAM_ORGANIZE, PAPER_ASSEMBLE),
+        List.of(EXAM_ORGANIZE, QUIZ_ASSIGN, PAPER_ASSEMBLE),
         sharedArchive ? Map.of("bank", 1, "archive", 2) : Map.of("bank", 1));
   }
 

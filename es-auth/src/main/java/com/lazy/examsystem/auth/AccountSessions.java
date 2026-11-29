@@ -86,7 +86,7 @@ public class AccountSessions {
 
   public record Ticket(String tokenType, String accessToken, Instant expiresAt, String accountId) {}
 
-  record Verified(String key, String raw, Session session, Instant accountExpiresAt) {}
+  record Verified(String key, String raw, Session session) {}
 
   static DomainException unauthorized() {
     return new DomainException(401, "账号、密码或会话无效");
@@ -204,7 +204,7 @@ public class AccountSessions {
       if (!Long.valueOf(1).equals(accepted)) throw unauthorized();
     }
     if (!state.active() || state.version() != s.authVersion()) throw unauthorized();
-    return new Verified(key, raw, s, Instant.ofEpochMilli(state.expiresAtMs()));
+    return new Verified(key, raw, s);
   }
 
   public Session select(String authorization, String org) {

@@ -4,7 +4,7 @@
 
 | 参数或机制 | 规则 |
 | --- | --- |
-| 认证 | 私有接口在会话模式接受同源浏览器 Cookie 或 Bearer 令牌。开发兼容模式使用 HTTP Basic。操作者来自认证账号。平台公开资源、公开空间和公开题库提供匿名 GET 入口 |
+| 认证 | 私有接口在会话模式接受同源浏览器 Cookie 或 Bearer 令牌。开发兼容模式使用 HTTP Basic。操作者来自认证账号。平台公开资源提供匿名 GET。机构对外空间与题库要求已登录账号，无需机构成员身份 |
 | 机构与操作层级 | 通过 `GET /api/me/organizations` 获取有效机构关系。管理写入选择 `contextNodeId`，旧客户端可在支持的接口改传 `actorRole`。两者恰填一个 |
 | 业务 ID | 由前置接口取得，服务端复查机构、空间、引用、版本及题位关系 |
 | JSON 与附件 | JSON 请求使用 `application/json`。题目上传使用 `multipart/form-data`，包含 `revision`、`purpose`、`file` |

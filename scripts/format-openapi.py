@@ -8,20 +8,25 @@ ROOT = 'com.lazy.examsystem.'
 COMPONENTS = '#/components/schemas/'
 MODULES = {
     'session': ('账号登录与会话', 'es-auth', '账号密码登录及 Redis 会话。'),
+    'platform-entitlement': ('平台权益与机构 AI', 'es-organization', 'VIP 和机构 AI 任命分别生效。机构 AI 还须满足资源权限。'),
     'platform-resource': ('平台公共资源', 'es-organization', '匿名读取已公开资源。草稿和发布操作限平台管理员。'),
     'organization': ('机构与权限', 'es-organization', '管理请求按本机构和所选层级鉴权。'),
     'space': ('空间与引用', 'es-space', '空间档位为关闭、读取、维护和管理。目录只负责分类。'),
-    'public-space': ('公开空间', 'es-space', '匿名仅可读取启用且开放的空间及公开引用。'),
+    'public-space': ('公开空间', 'es-space', '登录用户可读取启用且对外开放的空间及公开引用，无需机构成员身份。'),
     'question': ('题库与附件', 'es-questionbase', '题库读取校验实际空间引用。草稿写入、维护答案还需题库维护能力和对应空间档位。'),
-    'public-question': ('公开题库', 'es-questionbase', '匿名读取公开空间的题面、版本和题面附件。'),
+    'public-question': ('公开题库', 'es-questionbase', '登录用户可读取对外开放空间的题面、版本和题面附件。'),
     'paper': ('组卷与快照', 'es-exam', '编辑需要组卷资格和试卷业务关系。写入校验修订号和来源，快照保存后不可变。'),
     'exam': ('考试与发布', 'es-exam', '组织操作检查上下文的本层考试组织能力及负责人关系。个人入口校验冻结名单。'),
     'attempt': ('正式作答', 'es-exam', '仅冻结名单中的本人可作答。服务端计算截止时间，校验修订和题位。'),
     'grading': ('阅卷、成绩与归档', 'es-exam', '阅卷校验考试范围和任务分派。归档访问检查当前空间权限，个人成绩按开放档位返回。'),
     'learning': ('个人刷题与自测', 'es-exam', '开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。'),
+    'classroom-quiz': ('课堂小测', 'es-exam', '组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。'),
 }
 
 RULES = {
+    ('platform-entitlement', 'grantVip'): '仅平台管理员可修改。使用当前 revision，初次为 0。结束时间必须晚于生效时间且未过期。',
+    ('platform-entitlement', 'revokeVip'): '仅平台管理员可撤销。提交当前 revision。',
+    ('platform-entitlement', 'organizationAi'): '校验当前机构有效成员绑定，返回 VIP 和机构角色的两种资格。',
     ('platform-resource', 'create'): '以草稿创建平台资源。metadata 是 JSON，附件可选且最大 1 MiB。',
     ('platform-resource', 'attachment'): '仅返回仍公开的资源附件，以下载方式传输。',
     ('platform-resource', 'visibility'): 'published=true 公开发布，false 取消公开。',
@@ -67,6 +72,8 @@ RULES = {
     ('attempt', 'submit'): '提交当前答卷修订及最终答案变更。完全相同的提交可重试。',
     ('grading', 'archivedResults'): '仅当前负责人可读，校验本场组织资格、目标空间读权限，以及同机构下仍可读取的本场成绩引用。',
     ('grading', 'archivedChanges'): '仅当前负责人可读，要求目标空间仍可读取该成绩引用且成绩属于本场。',
+    ('grading', 'failedSubmissionJobs'): '仅当前负责人分页查看停止自动重试的评分任务。',
+    ('grading', 'recoverSubmissionJob'): '提交当前 recoveryRevision。重新排队并重置重试次数，不修改封存答卷。',
     ('grading', 'archive'): '需负责人及目标私有空间管理资格。考试已结束、阅卷完成且无活动纠错才可归档。',
     ('grading', 'assign'): '每项提交真实阅卷人、成绩及两类修订号。纠错通过 CORRECTION 分派。',
     ('grading', 'policy'): '开放档位为 HIDDEN、SCORE、DETAILS。本人查分时按当前档位投影。',
@@ -79,9 +86,23 @@ RULES = {
     ('learning', 'session'): '有效会话内可读取本人题面及已保存作答。题目来源须仍可读。会话到期或内存材料丢失返回 410。',
     ('learning', 'source'): '按记录定位原版本，仅返回当前有权读取的题面。记录到期后仍可尝试读取来源。',
     ('learning', 'feedback'): '限提交后、会话到期前访问。每次校验当前源空间和版本权限。',
+    ('classroom-quiz', 'coordinates'): '仅列出操作层级及子层级的可选身份坐标。',
+    ('classroom-quiz', 'snapshots'): '仅列出本人可以用于小测的整卷快照。',
+    ('classroom-quiz', 'publish'): '关闭时间须晚于开放时间，同一请求键和内容可重试。冻结本层及子层级选中身份的考生。每道客观题 1 分。',
+    ('classroom-quiz', 'extend'): '在个人关闭时间前，提供当前分派修订号并将关闭时间向后延长。单次作答仍受单次时长限制。',
+    ('classroom-quiz', 'start'): '首次可省略 previousAttemptId。重做时提供最后一次答卷 ID。已创建的本次答卷可恢复。',
+    ('classroom-quiz', 'paper'): '仅作答期间返回本次抽取的题面及顺序。',
+    ('classroom-quiz', 'file'): '仅作答期间可下载本次选中题位的题面附件。',
+    ('classroom-quiz', 'save'): '使用本次答卷的当前修订号。仅修改请求中的题位，值为 null 时清除对应作答。',
+    ('classroom-quiz', 'submit'): '可附带最终答案变更，相同修订和内容的交卷可重试。截止时按已保存的答案自动评分。',
 }
 
 SUMMARIES = {
+    'myEntitlements': '查看本人平台权益', 'organizationAi': '查看本机构的 AI 使用资格',
+    'publicOrganizations': '浏览有对外公开资料的机构', 'vip': '查看目标账号的 VIP 权益',
+    'grantVip': '设置 VIP 生效和到期时间', 'revokeVip': '撤销 VIP 权益',
+    'failedSubmissionJobs': '列出待恢复的自动评分任务',
+    'recoverSubmissionJob': '重新排队自动评分任务',
     'transferCandidates': '列出试卷转交候选人',
     'draftAttachments': '列出草稿附件',
     'previousBindings': '列出本人可恢复绑定', 'reclaimOwnBinding': '确认恢复本人绑定',
@@ -102,6 +123,16 @@ SUMMARIES = {
     'self': '记录主观题自评分', 'reclaim': '确认原账号绑定',
 }
 
+QUIZ_SUMMARIES = {
+    'contexts': '列出可布置小测的层级', 'coordinates': '列出可分派的身份坐标',
+    'snapshots': '列出可用于小测的快照', 'publish': '发布课堂小测并冻结名单',
+    'assigned': '列出本人布置的小测', 'myClassroomQuizzes': '列出分派给本人的小测',
+    'participants': '查看小测参与者和作答记录', 'extend': '延长参与者的小测关闭时间',
+    'start': '开始、恢复或重做小测', 'current': '读取本人小测答卷状态',
+    'paper': '读取本次小测题面', 'file': '下载小测题面附件',
+    'save': '增量保存小测作答', 'submit': '交卷并取得小测成绩',
+}
+
 ID = '018f6c01-1242-7c6b-8cf4-7e98be182a01'
 SINGLE = {'type': 'SINGLE', 'title': '选择偶数', 'body': {'text': '请选择一个偶数',
           'options': [{'id': 'a', 'text': '2'}, {'id': 'b', 'text': '3'}]},
@@ -115,6 +146,12 @@ PICK = {'spaceId': ID, 'refId': ID, 'versionId': ID, 'maxScore': 2}
 EXAMPLES = {
     'QuestionContent': SINGLE, 'Structure': LAYOUT, 'Config': CONFIG, 'Pick': PICK,
     'Start': {'items': [PICK]},
+    'exam.web.ClassroomQuizController.Start': {'previousAttemptId': ID},
+    'Publish': {'contextId': ID, 'snapshotId': ID, 'title': '课堂练习',
+                'opensAt': '2030-06-01T01:00:00', 'closesAt': '2030-06-01T02:00:00',
+                'durationMinutes': 15, 'questionCount': 5, 'maxAttempts': 2, 'redraw': True,
+                'selectors': [{'nodeId': ID, 'roleId': ID}]},
+    'Extend': {'revision': 0, 'closesAt': '2030-06-01T02:30:00', 'reason': '延长补做时间'},
     'SnapshotSubmit': {'revision': 2, 'snapshot': {'title': '阶段测验', 'structure': LAYOUT,
         'items': [{'position': 'single:1', 'questionId': ID, 'versionId': ID, 'spaceId': ID,
                    'refId': ID, 'content': SINGLE}]}},
@@ -133,6 +170,7 @@ FIELD_EXAMPLES = {'login': 'demo-examinee', 'password': 'example-only-1234',
                   'assigned': True, 'allowed': True, 'mode': 'SCORE', 'contextNodeId': ID, 'expectedRosterDigest': 'a' * 64,
                   'reason': '示例操作', 'position': 'single:1', 'pos': '1', 'file': ID}
 FIELD_RULES = {'revision': '当前业务对象修订号，过期修订按接口规则返回 409。',
+               'resultAvailability': '本人成绩状态。NOT_OPEN 尚未开放，PENDING 已开放但未出分，AVAILABLE 可读取。详情接口仍独立校验。',
                'X-Policy-Revision': '可选机构策略修订号，来自机构概要 policyRevision。',
                'Idempotency-Key': '客户端请求键，1–100 字符。同键重试应使用相同请求内容。',
                'after': '字符串游标从上一页末项取得。整数游标按版本或快照序号继续。',
@@ -153,6 +191,9 @@ def sample(schema, schemas, name='', depth=0):
         return {}
     if '$ref' in schema:
         key = schema['$ref'].rsplit('/', 1)[-1]
+        full_name = key.removeprefix(ROOT)
+        if full_name in EXAMPLES:
+            return EXAMPLES[full_name]
         short = key.rsplit('.', 1)[-1]
         if short in EXAMPLES:
             return EXAMPLES[short]
@@ -271,9 +312,11 @@ def export(doc):
                 }.get(action, '')
             op['tags'] = [label]
             op['x-module'] = module
-            op['summary'] = SUMMARIES.get(action, f'{method.upper()} {path}')
+            summaries = QUIZ_SUMMARIES if group == 'classroom-quiz' else SUMMARIES
+            op['summary'] = summaries.get(action, f'{method.upper()} {path}')
             op['description'] = rule + op.get('description', '') + RULES.get((group, action), '')
-            public = path.startswith('/api/public/')
+            # Only the platform library is anonymous. External organization resources require login.
+            public = path.startswith('/api/public/platform/resources')
             if public:
                 op['security'] = []
             params = op.get('parameters', [])

@@ -71,6 +71,7 @@ public class LearningService {
     }
   }
 
+  // 自测题面和进行中的作答限当前进程，已落库的基础成绩按独立期限读取。
   private final Map<String, Temporary> memory = new ConcurrentHashMap<>();
   private final OrganizationAccess access;
   private final OrgMapper orgs;

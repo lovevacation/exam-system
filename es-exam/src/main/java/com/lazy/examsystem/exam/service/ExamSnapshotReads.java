@@ -28,10 +28,8 @@ public class ExamSnapshotReads {
     this.clock = clock;
   }
 
-  public View body(ExamModel.Row exam) {
-    var org = exam.orgId();
-    var snapshot = exam.snapshotId();
-    var resource = spaces.resource(org, snapshot);
+  void requireAvailable(ExamModel.Row exam) {
+    var resource = spaces.resource(exam.orgId(), exam.snapshotId());
     require(
         resource != null
             && resource.available()
@@ -39,6 +37,12 @@ public class ExamSnapshotReads {
             && resource.stage().equals("BUSINESS"),
         404,
         "本场试卷不可用");
+  }
+
+  public View body(ExamModel.Row exam) {
+    requireAvailable(exam);
+    var org = exam.orgId();
+    var snapshot = exam.snapshotId();
     var now = clock.instant();
     // 考后保留短窗口供自动结算复用。作答截止仍由考试服务单独校验。
     var close = exam.endAt().toInstant(ZoneOffset.UTC).plus(Duration.ofMinutes(5));

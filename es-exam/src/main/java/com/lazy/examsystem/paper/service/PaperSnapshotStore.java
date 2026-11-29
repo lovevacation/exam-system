@@ -102,6 +102,7 @@ public class PaperSnapshotStore {
         row.createdAt());
   }
 
+  /** 评分标准单独读取，供具有业务访问权限的服务使用。题面缓存只使用 publicView。 */
   public Map<String, Answers> answerKey(String org, String snapshot) {
     String raw = db.answerJson(org, snapshot);
     require(raw != null, 404, "快照答案不可用");

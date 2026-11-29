@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify Redis login through the four services and the Caddy session profile."""
+from datetime import datetime, timedelta, timezone
 import argparse
 import base64
 import json
@@ -8,6 +9,7 @@ from pathlib import Path
 import secrets
 import subprocess
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from contextlib import ExitStack
@@ -274,7 +276,7 @@ def main():
                 assert call('GET', transfer_candidates, admin)['items'] == []
                 call('GET', transfer_candidates, status=401)
                 call('GET', org + '/exams/mine?limit=2', admin)
-                call('GET', '/public' + org + '/spaces')
+                call('GET', '/public' + org + '/spaces', status=401)
                 student = call('POST', '/platform/accounts', admin,
                                {'login': 'student', 'password': secret})
                 lookup = '/platform/accounts?login=student'
@@ -285,6 +287,33 @@ def main():
                 student_ticket = call('POST', path, payload={'login': 'student', 'password': secret})
                 user = student_ticket['accessToken']
                 call('GET', lookup, user, status=403)
+                entitlements = '/me/platform-entitlements'
+                assert call('GET', entitlements, user)['tier'] == 'USER'
+                public_org = '/public' + org + '/spaces/' + question_space
+                call('GET', public_org, user, status=404)
+                call('PUT', org + '/spaces/' + question_space, admin, {
+                    'revision': 0, 'name': 'Question editor', 'description': 'External material',
+                    'status': 'ACTIVE', 'publicRead': True,
+                })
+                call('GET', '/public/organizations', status=401)
+                assert one in [row['id'] for row in call('GET', '/public/organizations', user)['items']]
+                public_browser_student = browser_sign_in('student')
+                assert call('GET', public_org, extra=public_browser_student)['effectiveLevel'] == 1
+                assert call('GET', public_org + '/directories', user) == []
+                assert call('GET', public_org + '/references', user) == []
+                assert call('GET', public_org + '/questions', user)['items'] == []
+                call('GET', public_org + '/questions', status=401)
+                call('GET', org + '/ai-access', user, status=403)
+                vip_path = '/platform/accounts/' + student['id'] + '/vip'
+                now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+                vip_input = {'revision': 0, 'startsAt': (now - timedelta(minutes=1)).isoformat(),
+                             'expiresAt': (now + timedelta(hours=1)).isoformat()}
+                call('PUT', vip_path, user, vip_input, status=403)
+                assert call('PUT', vip_path, admin, vip_input)['status'] == 'ACTIVE'
+                assert call('GET', entitlements, extra=public_browser_student)['platformAi']
+                assert call('DELETE', vip_path + '?revision=1', admin)['status'] == 'REVOKED'
+                assert not call('GET', entitlements, user)['platformAi']
+
                 call('PUT', '/auth/organization', user, {'orgId': one})
                 call('GET', org, user)
                 assert call('GET', org + '/management-nodes', user) == []
@@ -343,9 +372,25 @@ def main():
                 call('POST', path, payload={'login': 'platform', 'password': secret}, status=401)
                 latest = call('POST', path, payload={'login': 'platform', 'password': new_password})['accessToken']
                 parallel = call('POST', path, payload={'login': 'platform', 'password': new_password})['accessToken']
+                call('PUT', '/auth/organization', latest, {'orgId': one})
+                admitted = org + '/exams/mine'
+                started = time.time_ns() // 1_000_000
+                _, headers = request(
+                    endpoints['ORG'].removesuffix('/api'), 'GET', '/internal/auth/verify',
+                    latest, status=204, response_headers=True, extra={
+                        'X-Exam-Audience': 'exam',
+                        'X-Forwarded-Method': 'GET',
+                        'X-Forwarded-Uri': '/api' + admitted,
+                    })
+                proof = headers['X-Exam-Identity']
+                data = proof.split('.')[0]
+                expiry = json.loads(base64.urlsafe_b64decode(data + '=' * (-len(data) % 4)))['expiresAtMs']
+                assert started + 30_000 <= expiry <= time.time_ns() // 1_000_000 + 30_000
                 call('POST', '/auth/logout-all', latest, status=204)
                 call('GET', '/auth/session', latest, status=401)
                 call('GET', '/auth/session', parallel, status=401)
+                call('GET', admitted, latest, status=401)
+                request(endpoints['EXAM'], 'GET', admitted, extra={'X-Exam-Identity': proof})
                 print('PASS: Bearer and browser sessions, CSRF, organization restore, gateway routing and revocation')
         except Exception:
             print(logfile.read_text())

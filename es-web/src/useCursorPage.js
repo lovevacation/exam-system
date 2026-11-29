@@ -8,6 +8,7 @@ export function useCursorPage(call, path) {
   const [reload, setReload] = useState(0);
   const [state, setState] = useState({ rows: [], next: null, error: "", busy: true });
   useEffect(() => {
+    if (!path) return;
     const controller = new AbortController();
     const separator = path.includes("?") ? "&" : "?";
     setState((current) => ({ ...current, error: "", busy: true }));
@@ -26,5 +27,9 @@ export function useCursorPage(call, path) {
       });
     return () => controller.abort();
   }, [call, path, after, reload]);
-  return { ...state, more: () => setAfter(state.next), retry: () => setReload((value) => value + 1) };
+  const retry = () => setReload((value) => value + 1);
+  return {
+    ...state, more: () => setAfter(state.next), retry,
+    refresh: () => { setAfter(""); retry(); },
+  };
 }

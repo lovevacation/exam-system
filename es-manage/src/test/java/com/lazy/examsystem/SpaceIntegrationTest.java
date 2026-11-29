@@ -6,6 +6,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.lazy.examsystem.common.*;
+import com.lazy.examsystem.identity.PlatformEntitlements;
+import com.lazy.examsystem.organization.service.PlatformEntitlementService;
+import java.time.LocalDateTime;
 import com.lazy.examsystem.organization.service.OrganizationService;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.Rows.*;
@@ -30,6 +33,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 class SpaceIntegrationTest {
   @Autowired OrganizationService orgs;
+  @Autowired PlatformEntitlements entitlements;
+  @Autowired PlatformEntitlementService platformRights;
   @Autowired OrgMapper db;
   @Autowired SpaceMapper spaces;
   @Autowired SpaceService service;
@@ -169,28 +174,99 @@ class SpaceIntegrationTest {
   }
 
   @Test
-  void anonymousPublicReadDoesNotGrantWritesAndCanBeWithdrawn() throws Exception {
-    mvc.perform(get("/api/public/organizations/" + org + "/spaces/" + space))
-        .andExpect(status().isNotFound());
+  void externalReadRequiresLoginButDoesNotRequireOrganizationMembership() throws Exception {
+    String outsider = orgs.createAccount(platform, UUID.randomUUID().toString(), "test-password-123");
+    var login = httpBasic(db.account(outsider).loginKey(), "test-password-123");
+    String path = "/api/public/organizations/" + org + "/spaces/" + space;
+    mvc.perform(get(path).with(login)).andExpect(status().isNotFound());
     change(Status.ACTIVE, true);
-    mvc.perform(get("/api/public/organizations/" + org + "/spaces/" + space))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.effectiveLevel").value(1));
-    mvc.perform(get("/api/public/organizations/" + org + "/spaces/" + space + "/directories"))
-        .andExpect(status().isOk());
-    mvc.perform(
-            post("/api/organizations/" + org + "/spaces/" + space + "/directories")
-                .contentType("application/json")
-                .content("{\"name\":\"攻击\"}"))
-        .andExpect(status().isUnauthorized());
-    mvc.perform(get("/api/public/organizations/" + org + "/spaces/" + space + "/grants"))
-        .andExpect(status().isUnauthorized());
+    for (String suffix : List.of("", "/directories", "/references"))
+      mvc.perform(get(path + suffix)).andExpect(status().isUnauthorized());
+    mvc.perform(get("/api/public/organizations")).andExpect(status().isUnauthorized());
+    mvc.perform(get("/api/public/organizations").with(login))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.items[?(@.id == '" + org + "')]").isNotEmpty());
+    mvc.perform(get(path).with(login)).andExpect(status().isOk()).andExpect(jsonPath("$.effectiveLevel").value(1));
+    mvc.perform(get(path + "/directories").with(login)).andExpect(status().isOk());
+    mvc.perform(get(path + "/references").with(login)).andExpect(status().isOk());
+    mvc.perform(post("/api/organizations/" + org + "/spaces/" + space + "/directories")
+        .with(login).contentType("application/json").content("{\"name\":\"无权写入\"}"))
+        .andExpect(status().isForbidden());
     assertEquals(1, service.read(org, person, space, false).effectiveLevel());
-    assertThrows(
-        DomainException.class, () -> service.createDirectory(org, person, space, null, "公开不授维护"));
     change(Status.ACTIVE, false);
-    mvc.perform(get("/api/public/organizations/" + org + "/spaces/" + space))
-        .andExpect(status().isNotFound());
+    mvc.perform(get(path).with(login)).andExpect(status().isNotFound());
+    mvc.perform(get("/api/public/organizations").with(login))
+        .andExpect(jsonPath("$.items[?(@.id == '" + org + "')]").isEmpty());
+  }
+
+  @Test
+  void vipAndOrganizationAiAreIndependentAndRespectResourceBoundaries() throws Exception {
+    var login = httpBasic(db.account(person).loginKey(), "test-password-123");
+    String accountPath = "/api/platform/accounts/" + person + "/vip";
+    String self = "/api/me/platform-entitlements";
+    String local = "/api/organizations/" + org + "/ai-access";
+    assertEquals(PlatformEntitlements.Tier.GUEST, entitlements.access(null).tier());
+    mvc.perform(get(self).with(login)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.tier").value("USER")).andExpect(jsonPath("$.platformAi").value(false));
+    mvc.perform(get(accountPath).with(login)).andExpect(status().isForbidden());
+    mvc.perform(get(local).with(login)).andExpect(jsonPath("$.allowed").value(false));
+    String ref = reference(space, "QUESTION", "SPACE");
+    String otherOrg = orgs.create(platform, "另一个机构", admin).id();
+    orgs.addMember(otherOrg, admin, db.roles(otherOrg).getFirst().id(), person, "另一机构普通成员");
+    orgs.configure(org, admin, manager, personRole, Capability.AI_USE, true);
+    mvc.perform(get(local).with(login)).andExpect(jsonPath("$.organizationGrant").value(true))
+        .andExpect(jsonPath("$.vipGrant").value(false)).andExpect(jsonPath("$.allowed").value(true));
+    mvc.perform(get("/api/organizations/" + otherOrg + "/ai-access").with(login))
+        .andExpect(jsonPath("$.allowed").value(false));
+    assertThrows(DomainException.class, () -> entitlements.requirePlatformAi(person));
+    assertThrows(DomainException.class, () -> entitlements.requireOrganizationReference(org, person, space, ref));
+    level(1);
+    assertEquals(ref, entitlements.requireOrganizationReference(org, person, space, ref).id());
+    assertThrows(DomainException.class, () -> entitlements.requireOrganizationReference(otherOrg, person, space, ref));
+
+    LocalDateTime now = entitlements.now();
+    var scheduled = platformRights.grant(platform, person, 0, now.plusHours(1), now.plusHours(2));
+    assertEquals(PlatformEntitlements.VipStatus.SCHEDULED, scheduled.status());
+    assertFalse(entitlements.access(person).platformAi());
+    var active = platformRights.grant(platform, person, scheduled.revision(), now.minusHours(1), now.plusHours(2));
+    entitlements.requirePlatformAi(person);
+    mvc.perform(get(self).with(login)).andExpect(jsonPath("$.tier").value("VIP"));
+    mvc.perform(get("/api/organizations/" + otherOrg + "/ai-access").with(login))
+        .andExpect(jsonPath("$.organizationGrant").value(false)).andExpect(jsonPath("$.allowed").value(true));
+    level(0);
+    assertThrows(DomainException.class, () -> entitlements.requireOrganizationReference(org, person, space, ref));
+
+    var revoked = platformRights.revoke(platform, person, active.revision());
+    assertEquals(PlatformEntitlements.VipStatus.REVOKED, revoked.status());
+    assertFalse(entitlements.access(person).platformAi());
+    assertTrue(entitlements.organizationAi(org, person).allowed());
+    assertThrows(DomainException.class, () -> platformRights.revoke(platform, person, active.revision()));
+    orgs.configure(org, admin, manager, personRole, Capability.AI_USE, false);
+    assertFalse(entitlements.organizationAi(org, person).allowed());
+    platformRights.grant(platform, person, revoked.revision(), now.minusHours(2), now.plusHours(2));
+    sql.update("UPDATE account_vip SET expires_at=? WHERE account_id=?", now.minusHours(1), person);
+    assertEquals(PlatformEntitlements.VipStatus.EXPIRED, platformRights.vip(platform, person).status());
+    assertEquals(PlatformEntitlements.Tier.USER, entitlements.access(person).tier());
+  }
+
+  @Test
+  void concurrentInitialVipGrantsRespectTheRevision() throws Exception {
+    var now = entitlements.now();
+    var gate = new java.util.concurrent.CyclicBarrier(2);
+    java.util.concurrent.Callable<Integer> grant = () -> {
+      gate.await(5, java.util.concurrent.TimeUnit.SECONDS);
+      try {
+        platformRights.grant(platform, person, 0, now.minusHours(1), now.plusHours(1));
+        return 200;
+      } catch (DomainException ex) {
+        return ex.status();
+      }
+    };
+    try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+      var first = workers.submit(grant);
+      var second = workers.submit(grant);
+      assertEquals(Set.of(200, 409), Set.of(first.get(), second.get()));
+    }
+    assertEquals(1, platformRights.vip(platform, person).revision());
   }
 
   @Test

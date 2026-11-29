@@ -10,6 +10,7 @@ export const kinds = { GRADE: "阅卷", CORRECTION: "纠错" };
 export const taskStates = { ACTIVE: "待处理", COMPLETED: "已完成", REPLACED: "已改派", CANCELLED: "已取消" };
 const resultStates = { FINAL: "已定稿", PARTIAL: "部分评分", PENDING: "待评分" };
 const marks = { AUTO: "自动评分", MANUAL: "人工评分", PENDING: "待评分" };
+export const scoreMarkLabel = (mark) => marks[mark] || mark;
 
 export const scoreLabel = (value) => value == null ? "未评分" : String(value);
 
@@ -35,7 +36,7 @@ export function ResultScores({ result }) {
     <ResultHeading result={result} />
     <ul className="space-records">{result.items.map((item) => <li key={JSON.stringify([item.position, item.leafKey])}>
       <div><strong>{item.position} · {item.leafKey}</strong>
-        <small>{marks[item.mark] || item.mark}{item.comment && " · " + item.comment}</small></div>
+        <small>{scoreMarkLabel(item.mark)}{item.comment && " · " + item.comment}</small></div>
       <span>{scoreLabel(item.earnedScore)} / {item.maxScore}</span>
     </li>)}</ul>
   </div>;
@@ -65,8 +66,12 @@ export function WorkQuestions({ work, attachment, scoreFields }) {
   }
   return Array.from(byPosition, ([position, items], index) => {
     const ref = work.references[position];
+    const pending = items.filter((item) => item.earnedScore == null).length;
+    const automatic = items.filter((item) => item.mark === "AUTO").length;
+    const status = [pending && `${pending} 项待评分`, automatic && `${automatic} 项自动评分`]
+      .filter(Boolean).join(" · ") || "已评分";
     return <details className="question-subcard" key={position} open={index === 0 || undefined}>
-      <summary>{index + 1}. {ref?.title || position} · {items.filter((item) => item.earnedScore == null).length} 项待评分</summary>
+      <summary>{index + 1}. {ref?.title || position} · {status}</summary>
       {ref && <div className="question-fields">
         <h4>考生作答</h4>
         {work.answers[position] == null && <Notice>此题未作答。</Notice>}

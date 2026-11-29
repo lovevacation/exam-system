@@ -27,6 +27,15 @@ mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
 exam:
+  attempts:
+    final-save-lead-seconds: ${EXAM_FINAL_SAVE_LEAD_SECONDS:20}
+    final-save-jitter-seconds: ${EXAM_FINAL_SAVE_JITTER_SECONDS:40}
+  submission-queue:
+    enabled: ${EXAM_SUBMISSION_QUEUE_ENABLED:true}
+    poll-ms: ${EXAM_SUBMISSION_QUEUE_POLL_MS:500}
+    workers: ${EXAM_SUBMISSION_QUEUE_WORKERS:2}
+    memory-capacity: ${EXAM_SUBMISSION_QUEUE_MEMORY_CAPACITY:64}
+    max-retries: ${EXAM_SUBMISSION_QUEUE_MAX_RETRIES:3}
   auth:
     mode: ${EXAM_AUTH_MODE:basic}
     audience: ${EXAM_AUTH_AUDIENCE:org}

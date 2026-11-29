@@ -175,6 +175,15 @@ public class ExamController {
     return service.cancel(org, p.getName(), exam, in.revision(), in.reason());
   }
 
+  @PostMapping("/{exam}/invalidate")
+  View invalidate(
+      Principal p,
+      @PathVariable String org,
+      @PathVariable String exam,
+      @Valid @RequestBody Reason in) {
+    return service.invalidate(org, p.getName(), exam, in.revision(), in.reason());
+  }
+
   @GetMapping("/{exam}/my-entry")
   Entry entry(Principal p, @PathVariable String org, @PathVariable String exam) {
     return service.myEntry(org, p.getName(), exam);

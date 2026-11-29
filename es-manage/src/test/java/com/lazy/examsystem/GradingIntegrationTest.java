@@ -12,9 +12,12 @@ import com.lazy.examsystem.exam.*;
 import com.lazy.examsystem.exam.AttemptModel.Answer;
 import com.lazy.examsystem.exam.GradingModel.*;
 import com.lazy.examsystem.exam.GradingModel.View;
+import com.lazy.examsystem.exam.jobs.SubmissionProcessor;
+import com.lazy.examsystem.exam.jobs.SubmissionWorker;
 import com.lazy.examsystem.exam.persistence.AttemptMapper;
 import com.lazy.examsystem.exam.persistence.ExamMapper;
 import com.lazy.examsystem.exam.persistence.GradingMapper;
+import com.lazy.examsystem.exam.persistence.SubmissionJobMapper;
 import com.lazy.examsystem.exam.service.AttemptService;
 import com.lazy.examsystem.exam.service.ExamService;
 import com.lazy.examsystem.exam.service.GradingService;
@@ -47,15 +50,18 @@ import org.springframework.test.web.servlet.MockMvc;
       "spring.datasource.url=jdbc:h2:mem:grading;DB_CLOSE_DELAY=-1",
       "exam.bootstrap.login=",
       "exam.bootstrap.password=",
-      "exam.attempts.sweep-enabled=false"
+      "exam.attempts.sweep-enabled=false",
+      "exam.submission-queue.enabled=false"
     })
 @AutoConfigureMockMvc
 @Import(AttemptIntegrationTest.TimeConfig.class)
 class GradingIntegrationTest {
+  @Autowired com.lazy.examsystem.exam.service.ClassroomQuizService quizzes;
   @Autowired GradingService grades;
   @Autowired GradingMapper gdb;
   @Autowired AttemptService attempts;
   @Autowired AttemptMapper adb;
+  @Autowired SubmissionJobMapper queue;
   @Autowired ExamService exams;
   @Autowired PaperService papers;
   @Autowired QuestionService questions;
@@ -292,6 +298,11 @@ class GradingIntegrationTest {
     return new Answer(null, null, null, null, s, null, null, null);
   }
 
+  void processQueuedSubmissions() {
+    var processor = new SubmissionProcessor(queue, attempts, time, 3);
+    queue.due(LocalDateTime.ofInstant(time.instant(), ZoneOffset.UTC), 32).forEach(processor::process);
+  }
+
   void submit() {
     if (submitted) return;
     time.set(start);
@@ -309,6 +320,7 @@ class GradingIntegrationTest {
             "t:2",
             text("回答二")));
     submitted = true;
+    processQueuedSubmissions();
   }
 
   View result() {
@@ -371,10 +383,156 @@ class GradingIntegrationTest {
     time.set(start);
     attempts.start(org, studentAccount, exam);
     attempts.submit(org, studentAccount, exam, 0, Map.of());
+    processQueuedSubmissions();
     var r = grades.results(org, admin, exam, "", 20).items().getFirst();
     assertEquals("FINAL", r.gradingState());
     assertEquals("NORMAL", r.outcome());
     assertEquals(0, r.totalScore().signum());
+  }
+
+  @Test
+  void acceptedSubmissionSurvivesFailedWorkerAndCutoff() {
+    time.set(start);
+    attempts.start(org, studentAccount, exam);
+    var finalAnswer = Map.of("t:1", text("最后一份答案"));
+    var receipt = attempts.submit(org, studentAccount, exam, 0, finalAnswer);
+    assertTrue(receipt.accepted());
+    assertEquals(1, count("exam_submission_job"));
+    assertEquals(0, count("exam_result"));
+
+    String standards =
+        sql.queryForObject(
+            "SELECT answers_json FROM paper_snapshot WHERE org_id=? AND id=?",
+            String.class,
+            org,
+            snapshot);
+    sql.update(
+        "UPDATE paper_snapshot SET answers_json='{}' WHERE org_id=? AND id=?", org, snapshot);
+    processQueuedSubmissions();
+    assertEquals(1, count("exam_submission_job"));
+    assertEquals(0, count("exam_result"));
+    assertTrue(queue.due(LocalDateTime.ofInstant(start, ZoneOffset.UTC), 32).isEmpty());
+
+    time.set(end);
+    new com.lazy.examsystem.exam.jobs.AttemptSweep(adb, attempts, time).run();
+    assertEquals("SUBMITTED", attempts.current(org, studentAccount, exam).attempt().state());
+    assertTrue(attempts.submit(org, studentAccount, exam, 0, finalAnswer).accepted());
+    assertEquals(1, count("exam_submission_job"));
+    assertEquals(0, count("exam_result"));
+
+    sql.update(
+        "UPDATE paper_snapshot SET answers_json=? WHERE org_id=? AND id=?",
+        standards,
+        org,
+        snapshot);
+    var ready = queue.due(LocalDateTime.ofInstant(end, ZoneOffset.UTC), 32).getFirst();
+    assertEquals(1, ready.failures());
+    long resourceCount = count("resource");
+    // 成绩写入失败时，成绩资源登记与队列确认都应回滚。
+    sql.execute(
+        "ALTER TABLE exam_result ADD CONSTRAINT test_result_insert_failure CHECK (exam_id <> '"
+            + exam
+            + "')");
+    try {
+      processQueuedSubmissions();
+      assertEquals(1, count("exam_submission_job"));
+      assertEquals(0, count("exam_result"));
+      assertEquals(resourceCount, count("resource"));
+    } finally {
+      sql.execute("ALTER TABLE exam_result DROP CONSTRAINT test_result_insert_failure");
+    }
+    time.set(end.plusSeconds(3));
+    processQueuedSubmissions();
+    attempts.finishSubmission(ready);
+    assertEquals(0, count("exam_submission_job"));
+    assertEquals(1, count("exam_result"));
+    var result = grades.results(org, admin, exam, "", 20).items().getFirst();
+    assertEquals(
+        "最后一份答案", grades.ownerWork(org, admin, exam, result.id()).answers().get("t:1").text());
+  }
+
+  @Test
+  void retriesStopAndOwnerCanRecoverFromThePersistentQueue() throws Exception {
+    time.set(start);
+    attempts.start(org, studentAccount, exam);
+    var sealed = attempts.submit(org, studentAccount, exam, 0, Map.of()).attempt();
+    var first = queue.due(LocalDateTime.ofInstant(start, ZoneOffset.UTC), 32).getFirst();
+    assertEquals(sealed.revision(), first.attemptRevision());
+    String standards = sql.queryForObject(
+        "SELECT answers_json FROM paper_snapshot WHERE org_id=? AND id=?", String.class, org, snapshot);
+    sql.update("UPDATE paper_snapshot SET answers_json='{}' WHERE org_id=? AND id=?", org, snapshot);
+    var processor = new SubmissionProcessor(queue, attempts, time, 1);
+    processor.process(first);
+    time.set(start.plusSeconds(2));
+    var secondTry = queue.due(LocalDateTime.ofInstant(time.instant(), ZoneOffset.UTC), 32).getFirst();
+    processor.process(secondTry);
+    time.set(start.plusSeconds(10));
+    assertTrue(queue.due(LocalDateTime.ofInstant(time.instant(), ZoneOffset.UTC), 32).isEmpty());
+    assertEquals(1, count("exam_submission_job"));
+    assertEquals(0, count("exam_result"));
+
+    String path = "/api/organizations/" + org + "/exams/" + exam + "/submission-jobs";
+    var owner = httpBasic(db.account(admin).loginKey(), "test-password-123");
+    var nonOwner = httpBasic(db.account(graderAccount).loginKey(), "test-password-123");
+    mvc.perform(get(path + "/failed").with(nonOwner)).andExpect(status().isNotFound());
+    mvc.perform(get(path + "/failed").with(owner))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].failures").value(2));
+    String recover = path + "/" + sealed.id() + "/recover";
+    sql.update("UPDATE paper_snapshot SET answers_json=? WHERE org_id=? AND id=?", standards, org, snapshot);
+    mvc.perform(post(recover).with(nonOwner).contentType("application/json").content(json.writeValueAsString(Map.of("recoveryRevision", 0))))
+        .andExpect(status().isNotFound());
+    mvc.perform(post(recover).with(owner).contentType("application/json").content(json.writeValueAsString(Map.of("recoveryRevision", 0))))
+        .andExpect(status().isNoContent());
+    mvc.perform(post(recover).with(owner).contentType("application/json").content(json.writeValueAsString(Map.of("recoveryRevision", 0))))
+        .andExpect(status().isConflict());
+    processor.process(secondTry); // A replay from before manual recovery cannot finish the new generation.
+    assertEquals(0, count("exam_result"));
+
+    try (var worker = new SubmissionWorker(queue, processor, time, 2, 1)) {
+      worker.run();
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+      while (count("exam_submission_job") != 0 && System.nanoTime() < deadline) Thread.sleep(25);
+      assertEquals(0, count("exam_submission_job"));
+    }
+    assertEquals(1, count("exam_result"));
+  }
+
+  @Test
+  void onlyNewerSealedAnswersReplaceAnAutomaticResult() throws Exception {
+    time.set(start);
+    attempts.start(org, studentAccount, exam);
+    var sealed = attempts.submit(org, studentAccount, exam, 0, Map.of()).attempt();
+    processQueuedSubmissions();
+    var before = grades.results(org, admin, exam, "", 20).items().getFirst();
+    assertEquals(0, before.totalScore().signum());
+
+    // Fixture simulates a newer version of the same sealed answer, without a public edit endpoint.
+    long newer = sealed.revision() + 1;
+    sql.update("UPDATE exam_attempt SET revision=?,answers_json=? WHERE org_id=? AND id=?",
+        newer, json.writeValueAsString(Map.of("s:1",
+            new Answer("a", null, null, null, null, null, null, null))), org, sealed.id());
+    var now = LocalDateTime.ofInstant(time.instant(), ZoneOffset.UTC);
+    queue.enqueue(org, sealed.id(), newer, now);
+    processQueuedSubmissions();
+    var updated = grades.results(org, admin, exam, "", 20).items().getFirst();
+    assertEquals(before.id(), updated.id());
+    assertTrue(updated.totalScore().signum() > 0);
+    assertEquals(before.revision() + 1, updated.revision());
+
+    queue.enqueue(org, sealed.id(), newer, now);
+    processQueuedSubmissions();
+    assertEquals(updated, grades.results(org, admin, exam, "", 20).items().getFirst());
+
+    // Once human grading owns the result, a newer answer revision cannot overwrite it.
+    gdb.assign(org, updated.id(), updated.assignmentRevision(), null);
+    sql.update("UPDATE exam_attempt SET revision=?,answers_json='{}' WHERE org_id=? AND id=?",
+        newer + 1, org, sealed.id());
+    queue.enqueue(org, sealed.id(), newer + 1, now);
+    processQueuedSubmissions();
+    var kept = grades.results(org, admin, exam, "", 20).items().getFirst();
+    assertEquals(updated.totalScore(), kept.totalScore());
+    assertEquals(updated.revision(), kept.revision());
+    assertEquals(0, count("exam_submission_job"));
   }
 
   @Test
@@ -385,6 +543,116 @@ class GradingIntegrationTest {
     assertNull(r.totalScore());
     assertEquals(0, count("exam_attempt"));
     assertEquals(3, r.items().size());
+  }
+
+  private com.lazy.examsystem.exam.service.ClassroomQuizService.Publish classroomQuiz(
+      Instant closes) {
+    return new com.lazy.examsystem.exam.service.ClassroomQuizService.Publish(
+        root,
+        snapshot,
+        "课堂小测",
+        LocalDateTime.ofInstant(start, ZoneOffset.UTC),
+        LocalDateTime.ofInstant(closes, ZoneOffset.UTC),
+        5,
+        1,
+        2,
+        false,
+        List.of(new com.lazy.examsystem.common.PeopleSelector.Coordinate(clazz, studentRole)));
+  }
+
+  @Test
+  void classroomQuizFreezesDescendantAssignmentAndLimitsAttempts() throws Exception {
+    var owner = httpBasic(db.account(admin).loginKey(), "test-password-123");
+    var pupil = httpBasic(db.account(studentAccount).loginKey(), "test-password-123");
+    String path = "/api/organizations/" + org + "/layer-tasks/quizzes";
+    String input = json.writeValueAsString(classroomQuiz(end));
+    mvc.perform(
+            post(path)
+                .with(pupil)
+                .header("Idempotency-Key", "classroom-quiz")
+                .contentType("application/json")
+                .content(input))
+        .andExpect(status().isForbidden());
+    var created =
+        mvc.perform(
+                post(path)
+                    .with(owner)
+                    .header("Idempotency-Key", "classroom-quiz")
+                    .contentType("application/json")
+                    .content(input))
+            .andExpect(status().isOk())
+            .andReturn();
+    String quiz = json.readTree(created.getResponse().getContentAsString()).get("id").asText();
+    mvc.perform(
+            post(path)
+                .with(owner)
+                .header("Idempotency-Key", "classroom-quiz")
+                .contentType("application/json")
+                .content(input))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(quiz));
+    orgs.appointment(org, admin, manager, studentRole, student, false);
+    assertFalse((boolean) orgs.permissions(org, studentAccount, clazz, null).get("SELF_LEARN"));
+    time.set(start);
+    var first = quizzes.start(org, studentAccount, quiz, null).attempt();
+    assertEquals(first.id(), quizzes.start(org, studentAccount, quiz, null).attempt().id());
+    error(404, () -> quizzes.current(org, secondAccount, quiz, first.id()));
+    mvc.perform(get(path + "/" + quiz + "/attempts/" + first.id() + "/paper").with(pupil))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].content.type").value("SINGLE"))
+        .andExpect(jsonPath("$.items[0].content.solution").doesNotExist());
+    var answer = Map.of("s:1", new Answer("a", null, null, null, null, null, null, null));
+    assertTrue(quizzes.write(org, studentAccount, quiz, first.id(), 0, answer, false).accepted());
+    assertEquals(
+        "a",
+        quizzes
+            .current(org, studentAccount, quiz, first.id())
+            .attempt()
+            .answers()
+            .get("s:1")
+            .optionId());
+    assertTrue(quizzes.write(org, studentAccount, quiz, first.id(), 1, Map.of(), true).accepted());
+    assertTrue(quizzes.write(org, studentAccount, quiz, first.id(), 1, Map.of(), true).accepted());
+    var second = quizzes.start(org, studentAccount, quiz, first.id()).attempt();
+    assertNotEquals(first.id(), second.id());
+    assertEquals(second.id(), quizzes.start(org, studentAccount, quiz, first.id()).attempt().id());
+    assertTrue(quizzes.write(org, studentAccount, quiz, second.id(), 0, Map.of(), true).accepted());
+    error(409, () -> quizzes.start(org, studentAccount, quiz, second.id()));
+    var participant = quizzes.roster(org, admin, quiz, "", 20).items().getFirst();
+    assertEquals(2, participant.attempts().size());
+    assertEquals(0, BigDecimal.ONE.compareTo(participant.attempts().getLast().score()));
+  }
+
+  @Test
+  void classroomQuizDeadlineExtensionKeepsSavedAnswersForAutomaticSubmission() {
+    var closes = start.plusSeconds(60);
+    String quiz = quizzes.publish(org, admin, classroomQuiz(closes), "classroom-deadline").id();
+    time.set(start);
+    var attempt = quizzes.start(org, studentAccount, quiz, null).attempt();
+    var extended = LocalDateTime.ofInstant(closes.plusSeconds(60), ZoneOffset.UTC);
+    error(403, () -> quizzes.extend(org, studentAccount, quiz, student, 0, extended, "延长"));
+    quizzes.extend(org, admin, quiz, student, 0, extended, "教室断网");
+    assertEquals(
+        extended, quizzes.current(org, studentAccount, quiz, attempt.id()).attempt().deadlineAt());
+    var answer = Map.of("s:1", new Answer("a", null, null, null, null, null, null, null));
+    assertTrue(quizzes.write(org, studentAccount, quiz, attempt.id(), 0, answer, false).accepted());
+    time.set(closes.plusSeconds(60));
+    assertFalse(
+        quizzes
+            .write(
+                org,
+                studentAccount,
+                quiz,
+                attempt.id(),
+                1,
+                Collections.singletonMap("s:1", null),
+                true)
+            .accepted());
+    var result = quizzes.mine(org, studentAccount, "", 20).items().getFirst().attempts().getFirst();
+    assertEquals("AUTO_SUBMITTED", result.state());
+    assertEquals(0, BigDecimal.ONE.compareTo(result.score()));
+    error(409, () -> quizzes.extend(org, admin, quiz, student, 1, extended.plusMinutes(1), "迟到"));
   }
 
   @Test
@@ -635,8 +903,11 @@ class GradingIntegrationTest {
   void scoreOnlyAndDetailsAreSeparateAndNoReferenceAnswersLeak() throws Exception {
     finish();
     error(403, () -> grades.personal(org, studentAccount, exam));
+    assertEquals(ExamModel.ResultAvailability.NOT_OPEN, exams.myEntry(org, studentAccount, exam).resultAvailability());
     time.set(end);
+    assertEquals(ExamModel.ResultAvailability.NOT_OPEN, exams.mine(org, studentAccount, "", 20).items().getFirst().resultAvailability());
     grades.policy(org, admin, exam, 0, "SCORE");
+    assertEquals(ExamModel.ResultAvailability.AVAILABLE, exams.mine(org, studentAccount, "", 20).items().getFirst().resultAvailability());
     var score = grades.personal(org, studentAccount, exam);
     assertNull(score.answers());
     assertNull(score.questions());
@@ -656,6 +927,7 @@ class GradingIntegrationTest {
     error(409, () -> grades.policy(org, admin, exam, 0, "DETAILS"));
     time.set(end);
     grades.policy(org, admin, exam, 0, "SCORE");
+    assertEquals(ExamModel.ResultAvailability.PENDING, exams.myEntry(org, studentAccount, exam).resultAvailability());
     error(409, () -> grades.personal(org, studentAccount, exam));
   }
 
@@ -670,13 +942,27 @@ class GradingIntegrationTest {
   }
 
   @Test
-  void cancellationClosesTaskAndExcludesScoresFromNormalOutcome() {
-    var t = task();
-    exams.cancel(org, admin, exam, 1, "停考");
-    error(409, () -> grades.work(org, graderAccount, t.id()));
-    assertEquals("CANCELLED", gdb.task(org, t.id()).state());
-    assertEquals("CANCELLED", grades.result(org, admin, exam, t.resultId()).outcome());
-    assertNull(grades.result(org, admin, exam, t.resultId()).totalScore());
+  void invalidationClosesPersonalAccessAndPreservesTheOriginalScoreAndRecord() throws Exception {
+    var record = finish();
+    time.set(end);
+    grades.policy(org, admin, exam, 0, "SCORE");
+    assertEquals(record.resultId(), grades.personal(org, studentAccount, exam).result().id());
+    var original = grades.result(org, admin, exam, record.resultId());
+    String url = "/api/organizations/" + org + "/exams/" + exam + "/invalidate";
+    String payload = json.writeValueAsString(Map.of("revision", 1, "reason", "试卷问题"));
+    var owner = httpBasic(db.account(admin).loginKey(), "test-password-123");
+    var student = httpBasic(db.account(studentAccount).loginKey(), "test-password-123");
+    mvc.perform(post(url).with(student).contentType("application/json").content(payload))
+        .andExpect(status().isForbidden());
+    mvc.perform(post(url).with(owner).contentType("application/json").content(payload))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.state").value("INVALIDATED"))
+        .andExpect(jsonPath("$.invalidationReason").value("试卷问题"));
+    assertEquals(original, grades.result(org, admin, exam, record.resultId()));
+    assertEquals(original, grades.recordResult(org, admin, record.id()));
+    assertEquals(ExamModel.ResultAvailability.NOT_OPEN, exams.myEntry(org, studentAccount, exam).resultAvailability());
+    error(403, () -> grades.personal(org, studentAccount, exam));
+    error(409, () -> grades.policy(org, admin, exam, 1, "DETAILS"));
   }
 
   @Test
@@ -826,15 +1112,16 @@ class GradingIntegrationTest {
   }
 
   @Test
-  void cancellationAndCompletionRaceCannotLeaveNormalScoresAfterCancellation() throws Exception {
+  void invalidationAndGradingRaceKeepsScoresWrittenBeforeInvalidation() throws Exception {
     var t = task();
+    time.set(end);
     var pool = Executors.newFixedThreadPool(2);
     try {
       var fs =
           pool.invokeAll(
               List.of(
                   () -> grades.complete(org, graderAccount, t.id(), update(t, 0, full(), "")),
-                  () -> exams.cancel(org, admin, exam, 1, "停考")));
+                  () -> exams.invalidate(org, admin, exam, 1, "试卷问题")));
       for (var f : fs) {
         try {
           assertNotNull(f.get());
@@ -843,9 +1130,19 @@ class GradingIntegrationTest {
         }
       }
       var r = grades.result(org, admin, exam, t.resultId());
-      assertEquals("CANCELLED", r.outcome());
-      assertNull(r.totalScore());
-      assertNull(r.activeTaskId());
+      assertEquals("NORMAL", r.outcome());
+      assertEquals("INVALIDATED", exams.myEntry(org, studentAccount, exam).state());
+      assertTrue(
+          grades.tasks(org, graderAccount, "", 20).items().stream()
+              .noneMatch(task -> task.state().equals("ACTIVE")));
+      if (gdb.task(org, t.id()).state().equals("COMPLETED")) {
+        assertNotNull(r.totalScore());
+        assertNull(r.activeTaskId());
+      } else {
+        assertNull(r.totalScore());
+        assertEquals(t.id(), r.activeTaskId());
+        error(409, () -> grades.work(org, graderAccount, t.id()));
+      }
     } finally {
       pool.shutdownNow();
     }

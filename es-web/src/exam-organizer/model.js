@@ -3,14 +3,18 @@ import { instant } from "../api";
 
 export const states = {
   DRAFT: "草稿", PUBLISHED: "已发布", UPCOMING: "待开考",
-  RUNNING: "考试中", ENDED: "已结束", CANCELLED: "已取消",
+  RUNNING: "考试中", ENDED: "已结束", CANCELLED: "已取消", INVALIDATED: "已标记无效",
 };
 export const participation = {
   NOT_STARTED: "未开始", IN_PROGRESS: "作答中", SUBMITTED: "已交卷", ABSENT: "缺考",
 };
 
-export const displayTime = (value) => new Date(instant(value)).toLocaleString();
-export const coordinateLabel = (option) => option.nodePath.join(" / ") + " · " + option.roleName;
+const timeFormat = new Intl.DateTimeFormat("zh-CN", {
+  year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
+export const displayTime = (value) => timeFormat.format(instant(value));
+export const coordinateLabel = (option) => option.nodePath.join(" › ") + " · " + option.roleName;
 
 function localField(value) {
   const local = new Date(instant(value));
@@ -30,7 +34,7 @@ export function configFields(exam) {
 }
 
 // 保留未调整时间的 UTC 值，避免夏令时回拨时将同一钟点改到另一个时刻。
-function utcField(value, original) {
+export function utcField(value, original) {
   const normalized = value.length === 16 ? value + ":00" : value;
   if (original && normalized === localField(original)) return original;
   const timestamp = new Date(value).getTime();
@@ -43,7 +47,7 @@ function utcField(value, original) {
 export function examConfig(fields, saved) {
   if (!fields.title.trim()) throw new Error("请输入考试名称。");
   if (!fields.snapshotId) throw new Error("请选择整卷快照。");
-  if (!fields.selectors.length) throw new Error("请至少选择一个候选层级和身份。");
+  if (!fields.selectors.length) throw new Error("请至少选择一组参加人员。");
   const startAt = utcField(fields.startAt, saved?.startAt);
   const endAt = utcField(fields.endAt, saved?.endAt);
   if (instant(endAt) <= instant(startAt)) throw new Error("考试结束时间必须晚于开始时间。");

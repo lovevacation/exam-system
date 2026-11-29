@@ -50,20 +50,23 @@ export function Frame({ page, menu, go, org, demo, onAccount, children }) {
           {menu.map((group) => (
             <div key={group.key} className="workspace-nav-group" role="group" aria-labelledby={"workspace-group-" + group.key}>
               <p id={"workspace-group-" + group.key} className="nav-caption">{group.label}</p>
-              {group.pages.map(({ key, label, icon: Icon }) => (
-                <button
-                  type="button"
-                  key={key}
-                  className={"nav-item" + (page.key === key ? " active" : "")}
-                  aria-current={page.key === key ? "page" : undefined}
-                  onClick={() => {
-                    go(key);
-                    setMobile(false);
-                  }}
-                >
-                  <Icon size={19} aria-hidden="true" />
-                  {label}
-                </button>
+              {group.pages.map(({ key, label, section, icon: Icon }, index) => (
+                <React.Fragment key={key}>
+                  {section && section !== group.pages[index - 1]?.section &&
+                    <p className="nav-section-caption">{section}</p>}
+                  <button
+                    type="button"
+                    className={"nav-item" + (page.key === key ? " active" : "")}
+                    aria-current={page.key === key ? "page" : undefined}
+                    onClick={() => {
+                      go(key);
+                      setMobile(false);
+                    }}
+                  >
+                    <Icon size={19} aria-hidden="true" />
+                    {label}
+                  </button>
+                </React.Fragment>
               ))}
             </div>
           ))}

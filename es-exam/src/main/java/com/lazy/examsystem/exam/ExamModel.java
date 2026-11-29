@@ -33,7 +33,26 @@ public final class ExamModel {
       String cancellationReason,
       LocalDateTime publishedAt,
       LocalDateTime createdAt,
-      LocalDateTime updatedAt) {}
+      LocalDateTime updatedAt,
+      String invalidationReason) {
+    public String state() {
+      return invalidationReason == null ? state : "INVALIDATED";
+    }
+
+    /** 已发布考试即使事后作废，也按原截止时间保留结算记录。 */
+    public boolean usesPublishedSettlement() {
+      return state.equals("PUBLISHED");
+    }
+
+    public boolean hasCandidateEntries() {
+      return usesPublishedSettlement() || state.equals("CANCELLED");
+    }
+
+    public boolean personalResultsOpenAt(LocalDateTime time, String mode) {
+      return state().equals("PUBLISHED") && !time.isBefore(endAt)
+          && ("SCORE".equals(mode) || "DETAILS".equals(mode));
+    }
+  }
 
   public record View(
       String id,
@@ -50,7 +69,8 @@ public final class ExamModel {
       long revision,
       long candidateCount,
       String cancellationReason,
-      LocalDateTime publishedAt) {}
+      LocalDateTime publishedAt,
+      String invalidationReason) {}
 
   public record Preview(long revision, String digest, int count, List<Person> candidates) {}
 
@@ -71,6 +91,8 @@ public final class ExamModel {
       String participation,
       List<Coordinate> sources) {}
 
+  public enum ResultAvailability { NOT_OPEN, PENDING, AVAILABLE }
+
   public record Entry(
       String id,
       String contextId,
@@ -81,7 +103,8 @@ public final class ExamModel {
       LocalDateTime endAt,
       int durationMinutes,
       String candidateId,
-      String participation) {}
+      String participation,
+      ResultAvailability resultAvailability) {}
 
   public record Summary(
       String id,

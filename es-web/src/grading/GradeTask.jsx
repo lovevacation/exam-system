@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { downloadFile, Notice } from "../ui";
 import { useResource } from "../useResource";
-import { itemAttachment, kinds, ResultHeading, WorkQuestions } from "./ResultView";
+import { itemAttachment, kinds, ResultHeading, scoreMarkLabel, WorkQuestions } from "./ResultView";
 
 const keyFor = (item) => JSON.stringify([item.position, item.leafKey]);
 
@@ -98,6 +98,8 @@ function TaskSheet({ initial, call, path, reportUnsaved, complete, reload, close
     <Notice error>{error}</Notice><Notice>{notice}</Notice>
     <ResultHeading result={work.result} />
     {work.assignmentReason && <p>分派理由 · {work.assignmentReason}</p>}
+    {work.result.items.some((item) => item.mark === "AUTO") &&
+      <p>如需修改自动评分，请展开相应题目，填写新得分和理由。</p>}
     {needsReload && <button type="button" className="secondary" onClick={() => leave(reload)}>重新读取任务</button>}
     <WorkQuestions work={work} attachment={(position, file, answer) =>
       downloadFile(call, itemAttachment(path, position, file, answer)).catch((failure) => setError(failure.message))}
@@ -106,6 +108,9 @@ function TaskSheet({ initial, call, path, reportUnsaved, complete, reload, close
           <label>第 {number} 题 · {item.leafKey} 得分（满分 {item.maxScore}）
             <input type="text" inputMode="decimal" value={values(item).earnedScore} disabled={locked}
               onChange={(event) => change(item, "earnedScore", event.target.value)} />
+            {item.earnedScore != null && <small className="grading-original-score">
+              原{scoreMarkLabel(item.mark)} · {item.earnedScore} / {item.maxScore} 分
+            </small>}
           </label>
           <label>评语<input maxLength={2000} value={values(item).comment} disabled={locked}
             onChange={(event) => change(item, "comment", event.target.value)} /></label>

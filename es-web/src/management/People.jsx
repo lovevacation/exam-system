@@ -23,7 +23,7 @@ export function People({ view, nodes, nodeText, write, busy, root }) {
           "/nodes/" + id(data.get("node")) + "/members/" + id(data.get("member")) +
           "/categories/" + data.get("category"), { assigned: data.get("assigned") === "true" })}>
           <Selector name="member" label="人员" items={view.members.filter((item) => item.active)} text={personText} />
-          <Selector name="node" label="目标层级" items={nodes} text={nodeText} />
+          <Selector name="node" label="所属单位" items={nodes} text={nodeText} />
           <label>归属类别<select name="category">{Object.entries(categories).map(([key, text]) =>
             <option key={key} value={key}>{text}</option>)}</select></label>
           <label>操作<select name="assigned"><option value="true">加入</option><option value="false">移除</option></select></label>
@@ -42,7 +42,7 @@ export function People({ view, nodes, nodeText, write, busy, root }) {
                 </li>
               ))}
             </ul>
-            {!current.length && <p>暂无层级归属。</p>}
+            {!current.length && <p>尚未加入任何单位。</p>}
             {root && member.accountId && (
               <div className="platform-actions">
                 <button className="secondary" disabled={busy} onClick={() => write("PUT", "/members/" + id(member.id) + "/state", {

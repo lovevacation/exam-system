@@ -12,6 +12,8 @@ import org.apache.ibatis.annotations.Update;
 public interface GradingMapper {
   record Names(String candidateName, String graderName) {}
 
+  record PersonalStatus(String mode, String gradingState) {}
+
   @Select(
       "SELECT c.member_name AS candidate_name,m.name AS grader_name FROM exam_result r"
           + " JOIN exam_candidate c ON c.org_id=r.org_id AND c.id=r.candidate_id"
@@ -33,8 +35,8 @@ public interface GradingMapper {
 
   @Insert(
       "INSERT INTO"
-          + " exam_result(id,org_id,exam_id,candidate_id,owner_member_id,attempt_id,snapshot_id,exam_title,outcome,grading_state,max_score,partial_score,total_score,items_json,finalized_at)"
-          + " VALUES(#{id},#{orgId},#{examId},#{candidateId},#{ownerMemberId},#{attemptId},#{snapshotId},#{examTitle},#{outcome},#{gradingState},#{maxScore},#{partialScore},#{totalScore},#{itemsJson},#{finalizedAt})")
+          + " exam_result(id,org_id,exam_id,candidate_id,owner_member_id,attempt_id,snapshot_id,exam_title,outcome,grading_state,max_score,partial_score,total_score,items_json,finalized_at,scored_attempt_revision)"
+          + " VALUES(#{id},#{orgId},#{examId},#{candidateId},#{ownerMemberId},#{attemptId},#{snapshotId},#{examTitle},#{outcome},#{gradingState},#{maxScore},#{partialScore},#{totalScore},#{itemsJson},#{finalizedAt},#{scoredAttemptRevision})")
   void insert(Row row);
 
   @Select(
@@ -49,6 +51,19 @@ public interface GradingMapper {
           + " f.org_id=r.org_id AND f.space_id=#{space} AND f.resource_id=r.id) ORDER BY r.id LIMIT"
           + " #{limit}")
   List<Row> archivedResults(String org, String exam, String space, String after, int limit);
+
+  @Update("""
+      UPDATE exam_result
+      SET grading_state=#{state},partial_score=#{partial},total_score=#{total},items_json=#{items},
+          finalized_at=#{finalized},scored_attempt_revision=#{answerRevision},
+          revision=revision+1,updated_at=CURRENT_TIMESTAMP
+      WHERE org_id=#{org} AND id=#{result} AND attempt_id=#{attempt}
+        AND scored_attempt_revision < #{answerRevision} AND outcome='NORMAL'
+        AND active_task_id IS NULL AND assignment_revision=0 AND corrected=FALSE
+      """)
+  int replaceAutoScore(
+      String org, String result, String attempt, long answerRevision, String state,
+      BigDecimal partial, BigDecimal total, String items, LocalDateTime finalized);
 
   @Update(
       "UPDATE exam_result SET"
@@ -100,7 +115,8 @@ public interface GradingMapper {
           + " t.id,t.exam_id,t.result_id,t.kind,t.state,t.assignment_revision,t.grader_member_id,e.title"
           + " AS exam_title FROM grading_task t JOIN exam_activity e ON e.org_id=t.org_id AND"
           + " e.id=t.exam_id WHERE t.org_id=#{org} AND t.grader_member_id=#{member} AND"
-          + " t.id>#{after} ORDER BY t.id LIMIT #{limit}")
+          + " (t.state<>'ACTIVE' OR e.invalidation_reason IS NULL) AND t.id>#{after} ORDER BY t.id"
+          + " LIMIT #{limit}")
   List<TaskView> tasks(String org, String member, String after, int limit);
 
   @Insert(
@@ -184,12 +200,25 @@ public interface GradingMapper {
   void cancelResults(String org, String exam);
 
   @Update(
+      "UPDATE exam_result SET outcome='CANCELLED',total_score=NULL,active_task_id=NULL,"
+          + " revision=revision+1,updated_at=CURRENT_TIMESTAMP"
+          + " WHERE org_id=#{org} AND id=#{id} AND outcome<>'CANCELLED'")
+  void cancelResult(String org, String id);
+
+  @Update(
       "UPDATE grading_task SET state='CANCELLED' WHERE org_id=#{org} AND exam_id=#{exam} AND"
           + " state='ACTIVE'")
   void cancelTasks(String org, String exam);
 
   @Select("SELECT mode,revision FROM exam_result_policy WHERE org_id=#{org} AND exam_id=#{exam}")
   Policy policy(String org, String exam);
+
+  @Select(
+      "SELECT p.mode, r.grading_state FROM exam_result_policy p"
+          + " LEFT JOIN exam_result r ON r.org_id=p.org_id AND r.exam_id=p.exam_id"
+          + " AND r.candidate_id=#{candidate}"
+          + " WHERE p.org_id=#{org} AND p.exam_id=#{exam}")
+  PersonalStatus personalStatus(String org, String exam, String candidate);
 
   @Insert(
       "INSERT INTO exam_result_policy(org_id,exam_id,mode,revision)"

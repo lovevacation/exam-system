@@ -50,6 +50,11 @@ public interface AttemptMapper {
           + " WHERE org_id=#{org} AND exam_id=#{exam} AND state='IN_PROGRESS'")
   int cancel(String org, String exam);
 
+  @Update(
+      "UPDATE exam_attempt SET state='CANCELLED',revision=revision+1,updated_at=CURRENT_TIMESTAMP"
+          + " WHERE org_id=#{org} AND id=#{id} AND state='IN_PROGRESS'")
+  int cancelAttempt(String org, String id);
+
   @Select(
       "SELECT e.org_id,e.id AS exam_id,c.member_id FROM exam_activity e JOIN exam_candidate c ON"
           + " c.org_id=e.org_id AND c.exam_id=e.id LEFT JOIN exam_attempt a ON a.org_id=c.org_id"
@@ -57,7 +62,9 @@ public interface AttemptMapper {
           + " a.deadline_at<=#{now}) OR (c.participation='NOT_STARTED' AND e.end_at<=#{now}))) OR"
           + " (e.state='CANCELLED' AND a.state='IN_PROGRESS') OR (e.state='PUBLISHED' AND"
           + " c.participation IN ('SUBMITTED','ABSENT') AND NOT EXISTS(SELECT 1 FROM exam_result r"
-          + " WHERE r.org_id=c.org_id AND r.candidate_id=c.id)) ORDER BY e.org_id,e.id,c.id LIMIT"
+          + " WHERE r.org_id=c.org_id AND r.candidate_id=c.id) AND NOT EXISTS("
+          + " SELECT 1 FROM exam_submission_job j WHERE j.org_id=a.org_id AND j.attempt_id=a.id))"
+          + " ORDER BY e.org_id,e.id,c.id LIMIT"
           + " #{limit}")
   List<Due> due(LocalDateTime now, int limit);
 

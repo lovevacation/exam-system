@@ -73,8 +73,8 @@ export function ExamConfig({ fields, change, contextPath, call, busy }) {
     </div>
     <small>浏览器时区 {Intl.DateTimeFormat().resolvedOptions().timeZone}</small>
     <section className="question-subcard">
-      <h3>候选层级和身份（已选 {selected.size} / 100）</h3>
-      <p>可选择当前层级和下级的身份。同一人匹配多个身份时只计一次。</p>
+      <h3>参加人员（已选 {selected.size} / 100 组）</h3>
+      <p>可按发布单位及其下属单位的身份选择人员。同一人匹配多个身份时只计一次。</p>
       <ul className="space-records">
         {coordinates.rows.map((option) => <li key={option.roleId}><label className="exam-coordinate">
           <input type="checkbox" checked={selected.has(option.roleId)} disabled={selected.size >= 100 && !selected.has(option.roleId)}
@@ -86,8 +86,8 @@ export function ExamConfig({ fields, change, contextPath, call, busy }) {
           <button type="button" className="text-button" onClick={() => choose(option, false)}>移除此身份</button>
         </li>)}
       </ul>
-      <PageControls page={coordinates} label="候选身份" />
-      {!coordinates.busy && !coordinates.error && !coordinates.rows.length && <p>此层级下没有可选身份。</p>}
+      <PageControls page={coordinates} label="参加人员" />
+      {!coordinates.busy && !coordinates.error && !coordinates.rows.length && <p>此发布单位暂无可选人员身份。</p>}
     </section>
   </fieldset>;
 }

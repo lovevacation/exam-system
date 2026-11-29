@@ -479,6 +479,11 @@
           "examState": {
             "type": "string"
           },
+          "finalSaveAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
           "participation": {
             "type": "string"
           },
@@ -698,6 +703,15 @@
           "phase": {
             "type": "string"
           },
+          "resultAvailability": {
+            "description": "本人成绩状态。NOT_OPEN 尚未开放，PENDING 已开放但未出分，AVAILABLE 可读取。详情接口仍独立校验。",
+            "enum": [
+              "NOT_OPEN",
+              "PENDING",
+              "AVAILABLE"
+            ],
+            "type": "string"
+          },
           "startAt": {
             "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
             "example": "2030-06-01T01:00:00",
@@ -866,6 +880,62 @@
         },
         "type": "object"
       },
+      "com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.persistence.ClassroomQuizMapper.Quiz": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.exam.persistence.ClassroomQuizMapper.Quiz"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.persistence.SubmissionJobMapper.FailedJob": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.exam.persistence.SubmissionJobMapper.FailedJob"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.service.ClassroomQuizService.Participant": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.exam.service.ClassroomQuizService.Participant"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.service.ClassroomQuizService.StudentQuiz": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.exam.service.ClassroomQuizService.StudentQuiz"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "com.lazy.examsystem.exam.ExamModel.Preview": {
         "properties": {
           "candidates": {
@@ -966,6 +1036,9 @@
             "type": "string"
           },
           "id": {
+            "type": "string"
+          },
+          "invalidationReason": {
             "type": "string"
           },
           "ownerMemberId": {
@@ -1409,6 +1482,55 @@
         },
         "type": "object"
       },
+      "com.lazy.examsystem.exam.persistence.ClassroomQuizMapper.Quiz": {
+        "properties": {
+          "closesAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "contextId": {
+            "description": "考试组织层级 ID。",
+            "type": "string"
+          },
+          "durationMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "maxAttempts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "opensAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "questionCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "redraw": {
+            "type": "boolean"
+          },
+          "snapshotId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "com.lazy.examsystem.exam.persistence.ExamMapper.Archive": {
         "properties": {
           "examId": {
@@ -1425,6 +1547,199 @@
             "type": "string"
           },
           "spaceId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.persistence.SubmissionJobMapper.FailedJob": {
+        "properties": {
+          "attemptId": {
+            "type": "string"
+          },
+          "attemptRevision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "candidateName": {
+            "type": "string"
+          },
+          "failedAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "failures": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "recoveryRevision": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.service.ClassroomQuizService.Participant": {
+        "properties": {
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.exam.service.ClassroomQuizService.RunSummary"
+            },
+            "type": "array"
+          },
+          "closesAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "revision": {
+            "description": "当前业务对象修订号，过期修订按接口规则返回 409。",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.service.ClassroomQuizService.Publish": {
+        "properties": {
+          "closesAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "contextId": {
+            "description": "考试组织层级 ID。",
+            "maxLength": 36,
+            "minLength": 0,
+            "type": "string"
+          },
+          "durationMinutes": {
+            "format": "int32",
+            "maximum": 1440,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxAttempts": {
+            "format": "int32",
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "opensAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "questionCount": {
+            "format": "int32",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "redraw": {
+            "type": "boolean"
+          },
+          "selectors": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.common.PeopleSelector.Coordinate"
+            },
+            "maxItems": 100,
+            "minItems": 0,
+            "type": "array"
+          },
+          "snapshotId": {
+            "maxLength": 36,
+            "minLength": 0,
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "closesAt",
+          "contextId",
+          "opensAt",
+          "selectors",
+          "snapshotId",
+          "title"
+        ],
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.service.ClassroomQuizService.RunSummary": {
+        "properties": {
+          "deadlineAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "score": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string"
+          },
+          "submittedAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.service.ClassroomQuizService.StudentQuiz": {
+        "properties": {
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.exam.service.ClassroomQuizService.RunSummary"
+            },
+            "type": "array"
+          },
+          "closesAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "durationMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "maxAttempts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "opensAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "questionCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
             "type": "string"
           }
         },
@@ -1614,6 +1929,63 @@
         ],
         "type": "object"
       },
+      "com.lazy.examsystem.exam.web.ClassroomQuizController.Answers": {
+        "properties": {
+          "answers": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.exam.AttemptModel.Answer"
+            },
+            "type": "object"
+          },
+          "revision": {
+            "description": "当前业务对象修订号，过期修订按接口规则返回 409。",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "answers",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.web.ClassroomQuizController.Extend": {
+        "properties": {
+          "closesAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "revision": {
+            "description": "当前业务对象修订号，过期修订按接口规则返回 409。",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "closesAt",
+          "reason",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.web.ClassroomQuizController.Start": {
+        "properties": {
+          "previousAttemptId": {
+            "maxLength": 36,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "com.lazy.examsystem.exam.web.ExamController.Create": {
         "properties": {
           "config": {
@@ -1777,6 +2149,19 @@
         ],
         "type": "object"
       },
+      "com.lazy.examsystem.exam.web.GradingController.RecoverSubmission": {
+        "properties": {
+          "recoveryRevision": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recoveryRevision"
+        ],
+        "type": "object"
+      },
       "com.lazy.examsystem.exam.web.LearningController.Patch": {
         "properties": {
           "answers": {
@@ -1848,6 +2233,39 @@
         "required": [
           "revision"
         ],
+        "type": "object"
+      },
+      "com.lazy.examsystem.identity.PlatformEntitlements.Access": {
+        "properties": {
+          "organizationPublicRead": {
+            "type": "boolean"
+          },
+          "platformAi": {
+            "type": "boolean"
+          },
+          "tier": {
+            "enum": [
+              "GUEST",
+              "USER",
+              "VIP"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.identity.PlatformEntitlements.OrganizationAi": {
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "organizationGrant": {
+            "type": "boolean"
+          },
+          "vipGrant": {
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "com.lazy.examsystem.organization.persistence.PlatformResourceMapper.Resource": {
@@ -1993,10 +2411,12 @@
               "enum": [
                 "LEVEL_MANAGE",
                 "EXAM_ORGANIZE",
+                "QUIZ_ASSIGN",
                 "QUESTION_MAINTAIN",
                 "PAPER_ASSEMBLE",
                 "GRADE",
-                "SELF_LEARN"
+                "SELF_LEARN",
+                "AI_USE"
               ],
               "type": "string"
             },
@@ -2014,6 +2434,55 @@
               "type": "integer"
             },
             "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.organization.service.PlatformEntitlementService.PublicOrganizations": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.persistence.PlatformEntitlementMapper.PublicOrganization"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.organization.service.PlatformEntitlementService.VipView": {
+        "properties": {
+          "expiresAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "revision": {
+            "description": "当前业务对象修订号，过期修订按接口规则返回 409。",
+            "format": "int64",
+            "type": "integer"
+          },
+          "revokedAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "startsAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "NONE",
+              "SCHEDULED",
+              "ACTIVE",
+              "EXPIRED",
+              "REVOKED"
+            ],
+            "type": "string"
           }
         },
         "type": "object"
@@ -2386,6 +2855,32 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "com.lazy.examsystem.organization.web.PlatformEntitlementController.VipInput": {
+        "properties": {
+          "expiresAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "revision": {
+            "description": "当前业务对象修订号，过期修订按接口规则返回 409。",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "startsAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expiresAt",
+          "revision",
+          "startsAt"
         ],
         "type": "object"
       },
@@ -3099,6 +3594,17 @@
             "type": "string"
           },
           "organizationName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.persistence.PlatformEntitlementMapper.PublicOrganization": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
             "type": "string"
           }
         },
@@ -4802,6 +5308,41 @@
         "x-module": "es-organization"
       }
     },
+    "/api/me/platform-entitlements": {
+      "get": {
+        "description": "VIP 和机构 AI 任命分别生效。机构 AI 还须满足资源权限。",
+        "operationId": "platform_entitlement_myEntitlements_get_api_me_platform_entitlements",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.identity.PlatformEntitlements.Access"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "查看本人平台权益",
+        "tags": [
+          "平台权益与机构 AI"
+        ],
+        "x-module": "es-organization"
+      }
+    },
     "/api/me/previous-bindings": {
       "get": {
         "description": "管理请求按本机构和所选层级鉴权。按登录账号查询可恢复的旧机构人员绑定，无需选择机构。",
@@ -4971,6 +5512,53 @@
         "summary": "GET /api/organizations/{org}",
         "tags": [
           "机构与权限"
+        ],
+        "x-module": "es-organization"
+      }
+    },
+    "/api/organizations/{org}/ai-access": {
+      "get": {
+        "description": "VIP 和机构 AI 任命分别生效。机构 AI 还须满足资源权限。校验当前机构有效成员绑定，返回 VIP 和机构角色的两种资格。",
+        "operationId": "platform_entitlement_organizationAi_get_api_organizations_org_ai_access",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.identity.PlatformEntitlements.OrganizationAi"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "查看本机构的 AI 使用资格",
+        "tags": [
+          "平台权益与机构 AI"
         ],
         "x-module": "es-organization"
       }
@@ -7347,6 +7935,83 @@
         "x-module": "es-exam"
       }
     },
+    "/api/organizations/{org}/exams/{exam}/invalidate": {
+      "post": {
+        "description": "组织操作检查上下文的本层考试组织能力及负责人关系。个人入口校验冻结名单。",
+        "operationId": "exam_invalidate_post_api_organizations_org_exams_exam_invalidate",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "exam 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "exam",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "reason": "示例操作",
+                "revision": 0
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.exam.web.ExamController.Reason"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.ExamModel.View"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "POST /api/organizations/{org}/exams/{exam}/invalidate",
+        "tags": [
+          "考试与发布"
+        ],
+        "x-module": "es-exam"
+      }
+    },
     "/api/organizations/{org}/exams/{exam}/my-entry": {
       "get": {
         "description": "组织操作检查上下文的本层考试组织能力及负责人关系。个人入口校验冻结名单。",
@@ -7833,8 +8498,21 @@
           "content": {
             "application/json": {
               "example": {
-                "expectedRosterDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "revision": 0
+                "closesAt": "2030-06-01T02:00:00",
+                "contextId": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+                "durationMinutes": 15,
+                "maxAttempts": 2,
+                "opensAt": "2030-06-01T01:00:00",
+                "questionCount": 5,
+                "redraw": true,
+                "selectors": [
+                  {
+                    "nodeId": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+                    "roleId": "018f6c01-1242-7c6b-8cf4-7e98be182a01"
+                  }
+                ],
+                "snapshotId": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+                "title": "课堂练习"
               },
               "schema": {
                 "$ref": "#/components/schemas/com.lazy.examsystem.exam.web.ExamController.Publish"
@@ -8321,6 +8999,168 @@
           }
         },
         "summary": "GET /api/organizations/{org}/exams/{exam}/results/{result}/work",
+        "tags": [
+          "阅卷、成绩与归档"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/exams/{exam}/submission-jobs/failed": {
+      "get": {
+        "description": "阅卷校验考试范围和任务分派。归档访问检查当前空间权限，个人成绩按开放档位返回。仅当前负责人分页查看停止自动重试的评分任务。",
+        "operationId": "grading_failedSubmissionJobs_get_api_organizations_org_exams_exam_submission_jobs_failed",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "exam 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "exam",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "字符串游标从上一页末项取得。整数游标按版本或快照序号继续。",
+            "example": "",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 36,
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数，1–100。",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.persistence.SubmissionJobMapper.FailedJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "列出待恢复的自动评分任务",
+        "tags": [
+          "阅卷、成绩与归档"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/exams/{exam}/submission-jobs/{attempt}/recover": {
+      "post": {
+        "description": "阅卷校验考试范围和任务分派。归档访问检查当前空间权限，个人成绩按开放档位返回。提交当前 recoveryRevision。重新排队并重置重试次数，不修改封存答卷。",
+        "operationId": "grading_recoverSubmissionJob_post_api_organizations_org_exams_exam_submission_jobs_attempt_recover",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "exam 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "exam",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "attempt 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "attempt",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "recoveryRevision": 0
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.exam.web.GradingController.RecoverSubmission"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "重新排队自动评分任务",
         "tags": [
           "阅卷、成绩与归档"
         ],
@@ -8943,6 +9783,1133 @@
         "summary": "PUT /api/organizations/{org}/grading/tasks/{task}/scores",
         "tags": [
           "阅卷、成绩与归档"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/layer-tasks/quizzes": {
+      "get": {
+        "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。",
+        "operationId": "classroom_quiz_assigned_get_api_organizations_org_layer_tasks_quizzes",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "字符串游标从上一页末项取得。整数游标按版本或快照序号继续。",
+            "example": "",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 36,
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数，1–100。",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.persistence.ClassroomQuizMapper.Quiz"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "列出本人布置的小测",
+        "tags": [
+          "课堂小测"
+        ],
+        "x-module": "es-exam"
+      },
+      "post": {
+        "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。关闭时间须晚于开放时间，同一请求键和内容可重试。冻结本层及子层级选中身份的考生。每道客观题 1 分。",
+        "operationId": "classroom_quiz_publish_post_api_organizations_org_layer_tasks_quizzes",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "客户端请求键，1–100 字符。同键重试应使用相同请求内容。",
+            "example": "示例",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "closesAt": "2030-06-01T02:00:00",
+                "contextId": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+                "durationMinutes": 15,
+                "maxAttempts": 2,
+                "opensAt": "2030-06-01T01:00:00",
+                "questionCount": 5,
+                "redraw": true,
+                "selectors": [
+                  {
+                    "nodeId": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+                    "roleId": "018f6c01-1242-7c6b-8cf4-7e98be182a01"
+                  }
+                ],
+                "snapshotId": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+                "title": "课堂练习"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.exam.service.ClassroomQuizService.Publish"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.persistence.ClassroomQuizMapper.Quiz"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "发布课堂小测并冻结名单",
+        "tags": [
+          "课堂小测"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/layer-tasks/quizzes/contexts": {
+      "get": {
+        "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。",
+        "operationId": "classroom_quiz_contexts_get_api_organizations_org_layer_tasks_quizzes_contexts",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/com.lazy.examsystem.exam.ExamModel.ContextChoice"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "列出可布置小测的层级",
+        "tags": [
+          "课堂小测"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/layer-tasks/quizzes/contexts/{context}/people-coordinates": {
+      "get": {
+        "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。仅列出操作层级及子层级的可选身份坐标。",
+        "operationId": "classroom_quiz_coordinates_get_api_organizations_org_layer_tasks_quizzes_contexts_context_people_coordinates",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "考试组织层级 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "context",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "字符串游标从上一页末项取得。整数游标按版本或快照序号继续。",
+            "example": "",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 36,
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数，1–100。",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.ExamModel.CoordinateChoice"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "列出可分派的身份坐标",
+        "tags": [
+          "课堂小测"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/layer-tasks/quizzes/contexts/{context}/snapshots": {
+      "get": {
+        "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。仅列出本人可以用于小测的整卷快照。",
+        "operationId": "classroom_quiz_snapshots_get_api_organizations_org_layer_tasks_quizzes_contexts_context_snapshots",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "考试组织层级 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "context",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "字符串游标从上一页末项取得。整数游标按版本或快照序号继续。",
+            "example": "",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 36,
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数，1–100。",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.ExamModel.SnapshotChoice"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "列出可用于小测的快照",
+        "tags": [
+          "课堂小测"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/layer-tasks/quizzes/mine": {
+      "get": {
+        "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。",
+        "operationId": "classroom_quiz_myClassroomQuizzes_get_api_organizations_org_layer_tasks_quizzes_mine",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "字符串游标从上一页末项取得。整数游标按版本或快照序号继续。",
+            "example": "",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 36,
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数，1–100。",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.service.ClassroomQuizService.StudentQuiz"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "列出分派给本人的小测",
+        "tags": [
+          "课堂小测"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/layer-tasks/quizzes/{quiz}/attempts": {
+      "post": {
+        "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。首次可省略 previousAttemptId。重做时提供最后一次答卷 ID。已创建的本次答卷可恢复。",
+        "operationId": "classroom_quiz_start_post_api_organizations_org_layer_tasks_quizzes_quiz_attempts",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "quiz 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "quiz",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "previousAttemptId": "018f6c01-1242-7c6b-8cf4-7e98be182a01"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.exam.web.ClassroomQuizController.Start"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.AttemptModel.Session"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "开始、恢复或重做小测",
+        "tags": [
+          "课堂小测"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/layer-tasks/quizzes/{quiz}/attempts/{attempt}": {
+      "get": {
+        "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。",
+        "operationId": "classroom_quiz_current_get_api_organizations_org_layer_tasks_quizzes_quiz_attempts_attempt_",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "quiz 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "quiz",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "attempt 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "attempt",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.AttemptModel.Session"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "读取本人小测答卷状态",
+        "tags": [
+          "课堂小测"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/layer-tasks/quizzes/{quiz}/attempts/{attempt}/answers": {
+      "put": {
+        "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。使用本次答卷的当前修订号。仅修改请求中的题位，值为 null 时清除对应作答。",
+        "operationId": "classroom_quiz_save_put_api_organizations_org_layer_tasks_quizzes_quiz_attempts_attempt_answers",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "quiz 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "quiz",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "attempt 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "attempt",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "answers": {
+                  "single:1": {
+                    "optionId": "a"
+                  }
+                },
+                "revision": 0
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.exam.web.ClassroomQuizController.Answers"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.AttemptModel.Outcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "增量保存小测作答",
+        "tags": [
+          "课堂小测"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/layer-tasks/quizzes/{quiz}/attempts/{attempt}/paper": {
+      "get": {
+        "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。仅作答期间返回本次抽取的题面及顺序。",
+        "operationId": "classroom_quiz_paper_get_api_organizations_org_layer_tasks_quizzes_quiz_attempts_attempt_paper",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "quiz 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "quiz",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "attempt 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "attempt",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.AttemptModel.Paper"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "读取本次小测题面",
+        "tags": [
+          "课堂小测"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/layer-tasks/quizzes/{quiz}/attempts/{attempt}/paper/items/{position}/attachments/{file}": {
+      "get": {
+        "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。仅作答期间可下载本次选中题位的题面附件。",
+        "operationId": "classroom_quiz_file_get_api_organizations_org_layer_tasks_quizzes_quiz_attempts_attempt_paper_items_position_attachments_file_",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "quiz 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "quiz",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "attempt 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "attempt",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "试卷题位键，例如 single:1。",
+            "example": "single:1",
+            "in": "path",
+            "name": "position",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "file 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/gif": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "下载小测题面附件",
+        "tags": [
+          "课堂小测"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/layer-tasks/quizzes/{quiz}/attempts/{attempt}/submit": {
+      "post": {
+        "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。可附带最终答案变更，相同修订和内容的交卷可重试。截止时按已保存的答案自动评分。",
+        "operationId": "classroom_quiz_submit_post_api_organizations_org_layer_tasks_quizzes_quiz_attempts_attempt_submit",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "quiz 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "quiz",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "attempt 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "attempt",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "answers": {
+                  "single:1": {
+                    "optionId": "a"
+                  }
+                },
+                "revision": 0
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.exam.web.ClassroomQuizController.Answers"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.AttemptModel.Outcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "交卷并取得小测成绩",
+        "tags": [
+          "课堂小测"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/layer-tasks/quizzes/{quiz}/participants": {
+      "get": {
+        "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。",
+        "operationId": "classroom_quiz_participants_get_api_organizations_org_layer_tasks_quizzes_quiz_participants",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "quiz 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "quiz",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "字符串游标从上一页末项取得。整数游标按版本或快照序号继续。",
+            "example": "",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 36,
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数，1–100。",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.service.ClassroomQuizService.Participant"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "查看小测参与者和作答记录",
+        "tags": [
+          "课堂小测"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/layer-tasks/quizzes/{quiz}/participants/{member}/deadline": {
+      "put": {
+        "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。在个人关闭时间前，提供当前分派修订号并将关闭时间向后延长。单次作答仍受单次时长限制。",
+        "operationId": "classroom_quiz_extend_put_api_organizations_org_layer_tasks_quizzes_quiz_participants_member_deadline",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "quiz 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "quiz",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "member 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "member",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "closesAt": "2030-06-01T02:30:00",
+                "reason": "延长补做时间",
+                "revision": 0
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.exam.web.ClassroomQuizController.Extend"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.service.ClassroomQuizService.Participant"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "延长参与者的小测关闭时间",
+        "tags": [
+          "课堂小测"
         ],
         "x-module": "es-exam"
       }
@@ -13920,10 +15887,12 @@
               "enum": [
                 "LEVEL_MANAGE",
                 "EXAM_ORGANIZE",
+                "QUIZ_ASSIGN",
                 "QUESTION_MAINTAIN",
                 "PAPER_ASSEMBLE",
                 "GRADE",
-                "SELF_LEARN"
+                "SELF_LEARN",
+                "AI_USE"
               ],
               "type": "string"
             }
@@ -16591,6 +18560,182 @@
         "x-module": "es-organization"
       }
     },
+    "/api/platform/accounts/{account}/vip": {
+      "delete": {
+        "description": "VIP 和机构 AI 任命分别生效。机构 AI 还须满足资源权限。仅平台管理员可撤销。提交当前 revision。",
+        "operationId": "platform_entitlement_revokeVip_delete_api_platform_accounts_account_vip",
+        "parameters": [
+          {
+            "description": "account 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "当前业务对象修订号，过期修订按接口规则返回 409。",
+            "example": 0,
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.organization.service.PlatformEntitlementService.VipView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "撤销 VIP 权益",
+        "tags": [
+          "平台权益与机构 AI"
+        ],
+        "x-module": "es-organization"
+      },
+      "get": {
+        "description": "VIP 和机构 AI 任命分别生效。机构 AI 还须满足资源权限。",
+        "operationId": "platform_entitlement_vip_get_api_platform_accounts_account_vip",
+        "parameters": [
+          {
+            "description": "account 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.organization.service.PlatformEntitlementService.VipView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "查看目标账号的 VIP 权益",
+        "tags": [
+          "平台权益与机构 AI"
+        ],
+        "x-module": "es-organization"
+      },
+      "put": {
+        "description": "VIP 和机构 AI 任命分别生效。机构 AI 还须满足资源权限。仅平台管理员可修改。使用当前 revision，初次为 0。结束时间必须晚于生效时间且未过期。",
+        "operationId": "platform_entitlement_grantVip_put_api_platform_accounts_account_vip",
+        "parameters": [
+          {
+            "description": "account 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "expiresAt": "示例",
+                "revision": 0,
+                "startsAt": "示例"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.organization.web.PlatformEntitlementController.VipInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.organization.service.PlatformEntitlementService.VipView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "设置 VIP 生效和到期时间",
+        "tags": [
+          "平台权益与机构 AI"
+        ],
+        "x-module": "es-organization"
+      }
+    },
     "/api/platform/organizations": {
       "post": {
         "description": "管理请求按本机构和所选层级鉴权。仅平台管理。accountId 指向首任根管理账号。",
@@ -16850,9 +18995,72 @@
         "x-module": "es-organization"
       }
     },
+    "/api/public/organizations": {
+      "get": {
+        "description": "VIP 和机构 AI 任命分别生效。机构 AI 还须满足资源权限。",
+        "operationId": "platform_entitlement_publicOrganizations_get_api_public_organizations",
+        "parameters": [
+          {
+            "description": "字符串游标从上一页末项取得。整数游标按版本或快照序号继续。",
+            "example": "",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 36,
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数，1–100。",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.organization.service.PlatformEntitlementService.PublicOrganizations"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "浏览有对外公开资料的机构",
+        "tags": [
+          "平台权益与机构 AI"
+        ],
+        "x-module": "es-organization"
+      }
+    },
     "/api/public/organizations/{org}/spaces": {
       "get": {
-        "description": "匿名仅可读取启用且开放的空间及公开引用。",
+        "description": "登录用户可读取启用且对外开放的空间及公开引用，无需机构成员身份。",
         "operationId": "public_space_list_get_api_public_organizations_org_spaces",
         "parameters": [
           {
@@ -16906,11 +19114,16 @@
           "400": {
             "$ref": "#/components/responses/400"
           },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
           "404": {
             "$ref": "#/components/responses/404"
           }
         },
-        "security": [],
         "summary": "GET /api/public/organizations/{org}/spaces",
         "tags": [
           "公开空间"
@@ -16920,7 +19133,7 @@
     },
     "/api/public/organizations/{org}/spaces/{space}": {
       "get": {
-        "description": "匿名仅可读取启用且开放的空间及公开引用。",
+        "description": "登录用户可读取启用且对外开放的空间及公开引用，无需机构成员身份。",
         "operationId": "public_space_read_get_api_public_organizations_org_spaces_space_",
         "parameters": [
           {
@@ -16958,11 +19171,16 @@
           "400": {
             "$ref": "#/components/responses/400"
           },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
           "404": {
             "$ref": "#/components/responses/404"
           }
         },
-        "security": [],
         "summary": "GET /api/public/organizations/{org}/spaces/{space}",
         "tags": [
           "公开空间"
@@ -16972,7 +19190,7 @@
     },
     "/api/public/organizations/{org}/spaces/{space}/directories": {
       "get": {
-        "description": "匿名仅可读取启用且开放的空间及公开引用。",
+        "description": "登录用户可读取启用且对外开放的空间及公开引用，无需机构成员身份。",
         "operationId": "public_space_directories_get_api_public_organizations_org_spaces_space_directories",
         "parameters": [
           {
@@ -17041,11 +19259,16 @@
           "400": {
             "$ref": "#/components/responses/400"
           },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
           "404": {
             "$ref": "#/components/responses/404"
           }
         },
-        "security": [],
         "summary": "GET /api/public/organizations/{org}/spaces/{space}/directories",
         "tags": [
           "公开空间"
@@ -17055,7 +19278,7 @@
     },
     "/api/public/organizations/{org}/spaces/{space}/questions": {
       "get": {
-        "description": "匿名读取公开空间的题面、版本和题面附件。",
+        "description": "登录用户可读取对外开放空间的题面、版本和题面附件。",
         "operationId": "public_question_bank_get_api_public_organizations_org_spaces_space_questions",
         "parameters": [
           {
@@ -17194,11 +19417,16 @@
           "400": {
             "$ref": "#/components/responses/400"
           },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
           "404": {
             "$ref": "#/components/responses/404"
           }
         },
-        "security": [],
         "summary": "GET /api/public/organizations/{org}/spaces/{space}/questions",
         "tags": [
           "公开题库"
@@ -17208,7 +19436,7 @@
     },
     "/api/public/organizations/{org}/spaces/{space}/questions/refs/{ref}": {
       "get": {
-        "description": "匿名读取公开空间的题面、版本和题面附件。",
+        "description": "登录用户可读取对外开放空间的题面、版本和题面附件。",
         "operationId": "public_question_read_get_api_public_organizations_org_spaces_space_questions_refs_ref_",
         "parameters": [
           {
@@ -17256,11 +19484,16 @@
           "400": {
             "$ref": "#/components/responses/400"
           },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
           "404": {
             "$ref": "#/components/responses/404"
           }
         },
-        "security": [],
         "summary": "GET /api/public/organizations/{org}/spaces/{space}/questions/refs/{ref}",
         "tags": [
           "公开题库"
@@ -17270,7 +19503,7 @@
     },
     "/api/public/organizations/{org}/spaces/{space}/questions/refs/{ref}/versions": {
       "get": {
-        "description": "匿名读取公开空间的题面、版本和题面附件。",
+        "description": "登录用户可读取对外开放空间的题面、版本和题面附件。",
         "operationId": "public_question_versions_get_api_public_organizations_org_spaces_space_questions_refs_ref_versions",
         "parameters": [
           {
@@ -17348,11 +19581,16 @@
           "400": {
             "$ref": "#/components/responses/400"
           },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
           "404": {
             "$ref": "#/components/responses/404"
           }
         },
-        "security": [],
         "summary": "GET /api/public/organizations/{org}/spaces/{space}/questions/refs/{ref}/versions",
         "tags": [
           "公开题库"
@@ -17362,7 +19600,7 @@
     },
     "/api/public/organizations/{org}/spaces/{space}/questions/refs/{ref}/versions/{version}": {
       "get": {
-        "description": "匿名读取公开空间的题面、版本和题面附件。",
+        "description": "登录用户可读取对外开放空间的题面、版本和题面附件。",
         "operationId": "public_question_version_get_api_public_organizations_org_spaces_space_questions_refs_ref_versions_version_",
         "parameters": [
           {
@@ -17420,11 +19658,16 @@
           "400": {
             "$ref": "#/components/responses/400"
           },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
           "404": {
             "$ref": "#/components/responses/404"
           }
         },
-        "security": [],
         "summary": "GET /api/public/organizations/{org}/spaces/{space}/questions/refs/{ref}/versions/{version}",
         "tags": [
           "公开题库"
@@ -17434,7 +19677,7 @@
     },
     "/api/public/organizations/{org}/spaces/{space}/questions/refs/{ref}/versions/{version}/attachments/{file}": {
       "get": {
-        "description": "匿名读取公开空间的题面、版本和题面附件。",
+        "description": "登录用户可读取对外开放空间的题面、版本和题面附件。",
         "operationId": "public_question_file_get_api_public_organizations_org_spaces_space_questions_refs_ref_versions_version_attachments_file_",
         "parameters": [
           {
@@ -17527,11 +19770,16 @@
           "400": {
             "$ref": "#/components/responses/400"
           },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
           "404": {
             "$ref": "#/components/responses/404"
           }
         },
-        "security": [],
         "summary": "GET /api/public/organizations/{org}/spaces/{space}/questions/refs/{ref}/versions/{version}/attachments/{file}",
         "tags": [
           "公开题库"
@@ -17541,7 +19789,7 @@
     },
     "/api/public/organizations/{org}/spaces/{space}/references": {
       "get": {
-        "description": "匿名仅可读取启用且开放的空间及公开引用。",
+        "description": "登录用户可读取启用且对外开放的空间及公开引用，无需机构成员身份。",
         "operationId": "public_space_refs_get_api_public_organizations_org_spaces_space_references",
         "parameters": [
           {
@@ -17610,11 +19858,16 @@
           "400": {
             "$ref": "#/components/responses/400"
           },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
           "404": {
             "$ref": "#/components/responses/404"
           }
         },
-        "security": [],
         "summary": "GET /api/public/organizations/{org}/spaces/{space}/references",
         "tags": [
           "公开空间"
@@ -17792,6 +20045,10 @@
       "name": "账号登录与会话"
     },
     {
+      "description": "VIP 和机构 AI 任命分别生效。机构 AI 还须满足资源权限。",
+      "name": "平台权益与机构 AI"
+    },
+    {
       "description": "匿名读取已公开资源。草稿和发布操作限平台管理员。",
       "name": "平台公共资源"
     },
@@ -17804,7 +20061,7 @@
       "name": "空间与引用"
     },
     {
-      "description": "匿名仅可读取启用且开放的空间及公开引用。",
+      "description": "登录用户可读取启用且对外开放的空间及公开引用，无需机构成员身份。",
       "name": "公开空间"
     },
     {
@@ -17812,7 +20069,7 @@
       "name": "题库与附件"
     },
     {
-      "description": "匿名读取公开空间的题面、版本和题面附件。",
+      "description": "登录用户可读取对外开放空间的题面、版本和题面附件。",
       "name": "公开题库"
     },
     {
@@ -17834,6 +20091,10 @@
     {
       "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。",
       "name": "个人刷题与自测"
+    },
+    {
+      "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。",
+      "name": "课堂小测"
     }
   ]
 }

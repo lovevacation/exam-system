@@ -112,6 +112,7 @@ public class SpaceService {
         !publicRead || (db.privateCount(org, space) == 0 && db.archiveCount(org, space) == 0),
         409,
         "包含个人答卷或成绩的空间不能公开");
+    // 正式考试归档空间包含个人资料，即使移除了部分引用也不能对外开放。
     Space next = new Space(space, org, name, description, status, publicRead, revision);
     require(db.update(next) == 1, 409, "空间版本已变化");
     audit(org, actor, "UPDATE_SPACE", space, "before=" + summary(old) + "; after=" + summary(next));

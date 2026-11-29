@@ -7,13 +7,13 @@ import { levels } from "./spaceLevels";
 import { Editor, Selector } from "./forms";
 
 const capabilities = [
-  ["LEVEL_MANAGE", "层级管理"], ["EXAM_ORGANIZE", "组织考试"],
+  ["LEVEL_MANAGE", "管理组织与人员"], ["EXAM_ORGANIZE", "组织考试"], ["QUIZ_ASSIGN", "布置课堂小测"],
   ["QUESTION_MAINTAIN", "维护题库"], ["PAPER_ASSEMBLE", "组卷"],
-  ["GRADE", "阅卷"], ["SELF_LEARN", "允许自测"],
+  ["GRADE", "阅卷"], ["SELF_LEARN", "允许自测"], ["AI_USE", "允许使用机构 AI"],
 ];
 export function Roles({ view, nodes, nodeText, nodeIndex, roles, roleText, write, busy, call, base, spaces }) {
   const [capability, setCapability] = useState(capabilities[0][0]);
-  const contextual = capability === "LEVEL_MANAGE" || capability === "EXAM_ORGANIZE";
+  const contextual = ["LEVEL_MANAGE", "EXAM_ORGANIZE", "QUIZ_ASSIGN"].includes(capability);
   const [nodeId, setNodeId] = useState("");
   const [roleId, setRoleId] = useState("");
   const [holders, setHolders] = useState(null);
@@ -40,7 +40,7 @@ export function Roles({ view, nodes, nodeText, nodeIndex, roles, roleText, write
         <Editor title="新建身份" busy={busy} action={(data) => write("POST", "/roles", {
           nodeId: data.get("node"), name: data.get("name"), parentRoleId: data.get("parent") || null,
         })}>
-          <Selector label="所在层级" name="node" items={nodes} text={nodeText} value={nodeId} onChange={setNodeId} />
+          <Selector label="所属单位" name="node" items={nodes} text={nodeText} value={nodeId} onChange={setNodeId} />
           <label>身份名称<input name="name" required maxLength={200} /></label>
           <Selector key={nodeId} label="继承身份" name="parent" items={parentOptions(nodeId)} text={roleText} optional />
         </Editor>
@@ -60,7 +60,7 @@ export function Roles({ view, nodes, nodeText, nodeIndex, roles, roleText, write
           <label>功能<select name="code" value={capability} onChange={(event) => setCapability(event.target.value)}>{capabilities.map(([key, text]) =>
             <option value={key} key={key}>{text}</option>)}</select></label>
           <label>配置<select name="allowed"><option value="true">允许</option><option value="false">关闭</option><option value="inherit">{contextual ? "删除本层授权" : "恢复继承"}</option></select></label>
-          {contextual && <small>此权限按身份所在层级显式配置。</small>}
+          {contextual && <small>请在该身份所属的单位配置此权限。</small>}
         </Editor>
         <Editor title="配置空间档位" busy={busy} action={(data) => write("PUT",
           "/roles/" + id(data.get("role")) + "/spaces/" + id(data.get("space")), {

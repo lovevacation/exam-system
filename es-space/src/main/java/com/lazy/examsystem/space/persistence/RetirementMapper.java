@@ -9,6 +9,7 @@ public interface RetirementMapper {
   record Candidate(String orgId, String resourceId, String type, LocalDateTime observedAt) {}
 
   // 正式成绩永久保留。题目、快照和答卷在失去全部引用与业务持有之后才有资格清理。
+  // 小测引用的同一份快照即使已被正式考试归档，仍由小测持有。
   String ELIGIBLE =
       """
 FROM resource r LEFT JOIN resource_retirement t ON r.id=t.resource_id AND r.org_id=t.org_id
@@ -20,6 +21,7 @@ AND NOT EXISTS (SELECT 1 FROM exam_result g WHERE g.org_id=r.org_id AND g.active
 AND NOT EXISTS (SELECT 1 FROM exam_activity e WHERE e.org_id=r.org_id AND e.snapshot_id=r.id
   AND e.state IN ('DRAFT','PUBLISHED') AND NOT EXISTS
   (SELECT 1 FROM exam_archive a WHERE a.org_id=e.org_id AND a.exam_id=e.id))
+AND NOT EXISTS (SELECT 1 FROM classroom_quiz q WHERE q.org_id=r.org_id AND q.snapshot_id=r.id)
 """;
 
   @Select(

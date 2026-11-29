@@ -44,7 +44,8 @@ import org.springframework.test.web.servlet.MockMvc;
       "spring.datasource.url=jdbc:h2:mem:attempts;DB_CLOSE_DELAY=-1",
       "exam.bootstrap.login=",
       "exam.bootstrap.password=",
-      "exam.attempts.sweep-enabled=false"
+      "exam.attempts.sweep-enabled=false",
+      "exam.submission-queue.enabled=false"
     })
 @AutoConfigureMockMvc
 @Import(AttemptIntegrationTest.TimeConfig.class)
@@ -54,6 +55,7 @@ class AttemptIntegrationTest {
   static class MutableClock extends Clock {
     private final AtomicReference<Instant> value = new AtomicReference<>(BASE);
     private final AtomicInteger reads = new AtomicInteger();
+    private final ThreadLocal<Runnable> beforeRead = new ThreadLocal<>();
     volatile int jumpAt = -1;
     volatile Instant jumpTo;
 
@@ -78,6 +80,11 @@ class AttemptIntegrationTest {
     }
 
     public Instant instant() {
+      var action = beforeRead.get();
+      if (action != null) {
+        beforeRead.remove();
+        action.run();
+      }
       if (jumpAt > 0 && reads.incrementAndGet() >= jumpAt) {
         value.set(jumpTo);
         jumpAt = -1;
@@ -303,6 +310,30 @@ class AttemptIntegrationTest {
   }
 
   @Test
+  void finalSaveTimeStaysStableAcrossResumeAndIsInsideTheDefaultWindow() {
+    time.set(start);
+    var started = attempts.start(org, studentAccount, exam);
+    var deadline = started.attempt().deadlineAt();
+    assertFalse(started.finalSaveAt().isBefore(deadline.minusSeconds(60)));
+    assertFalse(started.finalSaveAt().isAfter(deadline.minusSeconds(20)));
+
+    time.set(start.plusSeconds(30));
+    assertEquals(started.finalSaveAt(), attempts.current(org, studentAccount, exam).finalSaveAt());
+    assertTrue(attempts.save(org, studentAccount, exam, 0, Map.of()).accepted());
+    assertEquals(started.finalSaveAt(), attempts.start(org, studentAccount, exam).finalSaveAt());
+    assertTrue(attempts.submit(org, studentAccount, exam, 1, Map.of()).accepted());
+    assertNull(attempts.current(org, studentAccount, exam).finalSaveAt());
+  }
+
+  @Test
+  void finalSaveTimeFitsAnAttemptStartedNearTheExamEnd() {
+    time.set(end.minusSeconds(7));
+    var session = attempts.start(org, studentAccount, exam);
+    assertFalse(session.finalSaveAt().isBefore(session.attempt().startedAt()));
+    assertTrue(session.finalSaveAt().isBefore(session.attempt().deadlineAt()));
+  }
+
+  @Test
   void concurrentStartsAllocateOneAttempt() throws Exception {
     time.set(start);
     var pool = Executors.newFixedThreadPool(2);
@@ -433,6 +464,43 @@ class AttemptIntegrationTest {
     assertEquals("SUBMITTED", exams.myEntry(org, studentAccount, exam).participation());
     error(409, () -> attempts.save(org, studentAccount, exam, 1, patch("a")));
     error(409, () -> attempts.paper(org, studentAccount, exam));
+  }
+
+  @Test
+  void submitPreparationDoesNotBlockSaveAndStalePreparationCannotOverwriteIt() throws Exception {
+    open();
+    var preparing = new CountDownLatch(1);
+    var resume = new CountDownLatch(1);
+    var pool = Executors.newFixedThreadPool(2);
+    try {
+      var submit =
+          pool.submit(
+              () -> {
+                time.beforeRead.set(
+                    () -> {
+                      preparing.countDown();
+                      try {
+                        assertTrue(resume.await(10, TimeUnit.SECONDS));
+                      } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError(e);
+                      }
+                    });
+                error(409, () -> attempts.submit(org, studentAccount, exam, 0, patch("a")));
+              });
+      assertTrue(preparing.await(5, TimeUnit.SECONDS));
+      var save = pool.submit(() -> attempts.save(org, studentAccount, exam, 0, patch("b")));
+      assertTrue(save.get(5, TimeUnit.SECONDS).accepted());
+      resume.countDown();
+      submit.get(5, TimeUnit.SECONDS);
+      var attempt = attempts.current(org, studentAccount, exam).attempt();
+      assertEquals("IN_PROGRESS", attempt.state());
+      assertEquals(1, attempt.revision());
+      assertEquals("b", attempt.answers().get("g:1").optionId());
+    } finally {
+      resume.countDown();
+      pool.shutdownNow();
+    }
   }
 
   @Test
@@ -567,14 +635,13 @@ class AttemptIntegrationTest {
   }
 
   @Test
-  void cancellationFreezesRunningAttemptAndRejectsFurtherAnswers() {
+  void cancellationAndInvalidationAreRejectedAfterStartAndBeforeEnd() {
     open();
-    attempts.save(org, studentAccount, exam, 0, patch("b"));
-    exams.cancel(org, admin, exam, 1, "停考");
-    var out = attempts.save(org, studentAccount, exam, 1, patch("a"));
-    assertFalse(out.accepted());
-    assertEquals("EXAM_CANCELLED", out.code());
-    assertEquals("CANCELLED", out.attempt().state());
+    error(409, () -> exams.cancel(org, admin, exam, 1, "停考"));
+    error(409, () -> exams.invalidate(org, admin, exam, 1, "试卷问题"));
+    var out = attempts.save(org, studentAccount, exam, 0, patch("b"));
+    assertTrue(out.accepted());
+    assertEquals("IN_PROGRESS", out.attempt().state());
     assertEquals("b", out.attempt().answers().get("g:1").optionId());
     assertNull(out.attempt().submittedAt());
   }
@@ -590,21 +657,24 @@ class AttemptIntegrationTest {
   }
 
   @Test
-  void cancellationAndSaveRaceCannotWriteAfterCancellationWins() throws Exception {
+  void invalidationAtEndLeavesAutomaticSettlementToTheExistingPath() {
     open();
-    var pool = Executors.newFixedThreadPool(2);
-    try {
-      var fs =
-          pool.invokeAll(
-              List.of(
-                  () -> exams.cancel(org, admin, exam, 1, "停考"),
-                  () -> attempts.save(org, studentAccount, exam, 0, patch("b"))));
-      for (var f : fs) assertNotNull(f.get());
-      assertEquals("CANCELLED", attempts.current(org, studentAccount, exam).attempt().state());
-      assertFalse(attempts.save(org, studentAccount, exam, 0, patch("a")).accepted());
-    } finally {
-      pool.shutdownNow();
-    }
+    attempts.save(org, studentAccount, exam, 0, patch("b"));
+    String saved = adb.attempt(org, aCandidate()).answersJson();
+    time.set(end);
+    error(409, () -> exams.cancel(org, admin, exam, 1, "停考"));
+    var invalidated = exams.invalidate(org, admin, exam, 1, "试卷问题");
+    assertEquals("INVALIDATED", invalidated.state());
+    assertEquals(invalidated, exams.invalidate(org, admin, exam, 1, "试卷问题"));
+    assertEquals("IN_PROGRESS", adb.attempt(org, aCandidate()).state());
+    new AttemptSweep(adb, attempts, time).run();
+    var s = attempts.current(org, studentAccount, exam);
+    assertEquals("INVALIDATED", s.examState());
+    assertEquals("AUTO_SUBMITTED", s.attempt().state());
+    assertEquals(saved, adb.attempt(org, aCandidate()).answersJson());
+    assertEquals("INVALIDATED", exams.mine(org, studentAccount, "", 20).items().getFirst().state());
+    assertEquals(
+        "EXAM_INVALIDATED", attempts.save(org, studentAccount, exam, 1, patch("a")).code());
   }
 
   @Test

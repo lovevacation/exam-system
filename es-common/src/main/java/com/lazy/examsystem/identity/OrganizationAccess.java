@@ -15,10 +15,15 @@ public class OrganizationAccess {
   private final OrgMapper orgs;
 
   private final MemberPermissionRules rules;
+  private final Optional<GatewayAuthenticatedAccount> gatewayAccount;
 
-  public OrganizationAccess(OrgMapper orgs, MemberPermissionRules rules) {
+  public OrganizationAccess(
+      OrgMapper orgs,
+      MemberPermissionRules rules,
+      Optional<GatewayAuthenticatedAccount> gatewayAccount) {
     this.rules = rules;
     this.orgs = orgs;
+    this.gatewayAccount = gatewayAccount;
   }
 
   public Member member(String org, String actor) {
@@ -26,8 +31,17 @@ public class OrganizationAccess {
   }
 
   public Optional<Member> activeMember(String org, String actor) {
-    if (!activeAccount(actor)) return Optional.empty();
+    if (!authenticatedAccount(actor)) return Optional.empty();
     return Optional.ofNullable(orgs.activeMember(org, actor));
+  }
+
+  public boolean gatewayAuthenticated(String actor) {
+    return gatewayAccount.filter(account -> account.matches(actor)).isPresent();
+  }
+
+  /** 拆分服务可复用已验签的账号状态，机构成员资格仍单独读取。 */
+  public boolean authenticatedAccount(String actor) {
+    return gatewayAuthenticated(actor) || activeAccount(actor);
   }
 
   public boolean activeAccount(String actor) {

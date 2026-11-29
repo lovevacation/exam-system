@@ -12,7 +12,7 @@ import { Selector } from "./management/forms";
 import { pathName, within } from "./management/scope";
 
 const sections = [
-  { key: "levels", label: "组织层级", icon: Network },
+  { key: "levels", label: "组织架构", icon: Network },
   { key: "people", label: "人员", icon: Users },
   { key: "roles", label: "身份与权限", icon: Shield },
   { key: "spaces", label: "空间管理", icon: Building2 },
@@ -88,7 +88,7 @@ export function OrganizationManagement({ org, call, contexts, updateContexts }) 
   }
 
   const index = new Map(view?.nodes.map((item) => [item.id, item]));
-  const nodeText = (node) => pathName(node, index) || "已移除层级";
+  const nodeText = (node) => pathName(node, index, " › ") || "已移除单位";
   const roleText = (role) => role ? role.name + " · " + nodeText(index.get(role.nodeId)) : "已移除身份";
   const nodes = view?.nodes.filter((item) => within(item.id, context, index)) || [];
   const roles = view?.roles.filter((item) => within(item.nodeId, context, index)) || [];
@@ -101,7 +101,7 @@ export function OrganizationManagement({ org, call, contexts, updateContexts }) 
     <div className="content management-content">
       <header className="page-heading">
         <div><h1><Settings size={25} /> 机构管理</h1><p>{org.name}</p></div>
-        <Selector label="操作层级" items={contexts} text={view ? nodeText : undefined} value={context} onChange={setContext} />
+        <Selector label="管理范围" items={contexts} text={view ? nodeText : undefined} value={context} onChange={setContext} />
       </header>
       <nav className="management-tabs" aria-label="机构管理页面">
         {sections.map(({ key, label, icon: Icon }) => (
@@ -113,7 +113,7 @@ export function OrganizationManagement({ org, call, contexts, updateContexts }) 
       </nav>
       <Notice error>{error}</Notice>
       <Notice>{message}</Notice>
-      {view && !context && <Notice>当前账号没有可操作的管理层级。</Notice>}
+      {view && !context && <Notice>当前账号暂无可管理的单位。</Notice>}
       {!view && busy && <p role="status">正在读取机构数据…</p>}
       {!view && error && <button className="secondary" onClick={() => { setError(""); setVersion(version + 1); }}>重试</button>}
       {view && context && <div key={context + ":" + tab}>

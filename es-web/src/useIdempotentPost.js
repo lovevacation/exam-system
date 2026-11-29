@@ -3,6 +3,7 @@ import { useCallback, useRef } from "react";
 export function useIdempotentPost(call) {
   const attempts = useRef(new Map());
   return useCallback(async (path, body) => {
+    // 同一路径、同一请求体的失败重试复用幂等键，收到回执后才清除。
     const signature = JSON.stringify(body);
     const previous = attempts.current.get(path);
     const key = previous?.signature === signature ? previous.key : crypto.randomUUID();

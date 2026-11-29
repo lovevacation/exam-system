@@ -117,11 +117,21 @@ public class ExamService {
   }
 
   private Row owned(String org, String actor, String id) {
-    Row e = visible(org, id);
-    require(db.archive(org, id) == null, 409, "考试已归档");
+    return authorizedOwner(org, actor, visible(org, id));
+  }
+
+  private Row authorizedOwner(String org, String actor, Row e) {
+    require(db.archive(org, e.id()) == null, 409, "考试已归档");
     Member m = organizer(org, actor, e.contextId());
     require(e.ownerMemberId().equals(m.id()), 404, "考试不存在或不可访问");
     return e;
+  }
+
+  private Row lockOwnedExam(String org, String actor, String exam) {
+    require(orgs.share(org) != null, 404, "机构不存在");
+    Row e = db.lock(org, exam);
+    require(e != null && !e.state().equals("DISCARDED"), 404, "考试不存在或不可访问");
+    return authorizedOwner(org, actor, e);
   }
 
   private void editable(Row e, long revision) {
@@ -150,7 +160,8 @@ public class ExamService {
         e.revision(),
         db.count(e.orgId(), e.id()),
         e.cancellationReason(),
-        e.publishedAt());
+        e.publishedAt(),
+        e.invalidationReason());
   }
 
   private void audit(String org, String actor, String action, String target, String detail) {
@@ -192,7 +203,7 @@ public class ExamService {
     return snapshots.get(org, paper, snapshot);
   }
 
-  private PaperSnapshotModel.Row selectableSnapshot(
+  PaperSnapshotModel.Row selectableSnapshot(
       String org, String owner, String snapshot, boolean complete) {
     var row = snapshotRow(org, snapshot);
     var p = papers.paper(org, row.paperId());
@@ -228,7 +239,8 @@ public class ExamService {
         e.cancellationReason(),
         e.publishedAt(),
         e.createdAt(),
-        e.updatedAt());
+        e.updatedAt(),
+        null);
   }
 
   public View create(String org, String actor, String context, Config config, String key) {
@@ -257,6 +269,7 @@ public class ExamService {
             c.durationMinutes(),
             encode(c.selectors()),
             0,
+            null,
             null,
             null,
             null,
@@ -313,6 +326,7 @@ public class ExamService {
     }
     editable(e, revision);
     require(e.startAt().isAfter(now()), 409, "开始时间已到，请修改考试时间");
+    // 用发布时的实际候选名单核对预览摘要，人员关系变化后需重新确认。
     Preview roster = resolve(e);
     require(roster.digest().equals(expectedDigest), 409, "候选名单已变化，请重新预览");
     require(roster.count() > 0, 422, "考试名单不能为空");
@@ -352,11 +366,15 @@ public class ExamService {
 
   @Transactional(readOnly = true)
   public List<ContextChoice> contexts(String org, String actor) {
+    return contexts(org, actor, Capability.EXAM_ORGANIZE);
+  }
+
+  List<ContextChoice> contexts(String org, String actor, Capability capability) {
     var m = member(org, actor);
     var g = organization.graph(org, m.id());
     // 考试组织是上下文权限，同一成员只展开一次有效身份。
     return g.held(m.id()).stream()
-        .filter(role -> g.local(role.id(), Capability.EXAM_ORGANIZE))
+        .filter(role -> g.local(role.id(), capability))
         .map(Role::nodeId)
         .distinct()
         .map(g.nodes::get)
@@ -385,8 +403,13 @@ public class ExamService {
   @Transactional(readOnly = true)
   public Page<CoordinateChoice> coordinateChoices(
       String org, String actor, String context, String after, int limit) {
+    return coordinateChoices(org, actor, context, after, limit, Capability.EXAM_ORGANIZE);
+  }
+
+  Page<CoordinateChoice> coordinateChoices(
+      String org, String actor, String context, String after, int limit, Capability capability) {
     page(after, limit);
-    organizer(org, actor, context);
+    organization.requireCapability(org, actor, context, capability);
     var g = graph(org);
     var rows =
         g.roles.values().stream()
@@ -410,8 +433,13 @@ public class ExamService {
   @Transactional(readOnly = true)
   public Page<SnapshotChoice> snapshotChoices(
       String org, String actor, String context, String after, int limit) {
+    return snapshotChoices(org, actor, context, after, limit, Capability.EXAM_ORGANIZE);
+  }
+
+  Page<SnapshotChoice> snapshotChoices(
+      String org, String actor, String context, String after, int limit, Capability capability) {
     page(after, limit);
-    var m = organizer(org, actor, context);
+    var m = organization.requireCapability(org, actor, context, capability);
     var rows = db.snapshots(org, m.id(), after, limit);
     return new Page<>(rows, rows.size() == limit ? rows.getLast().id() : null);
   }
@@ -473,16 +501,29 @@ public class ExamService {
   }
 
   public View cancel(String org, String actor, String exam, long revision, String reason) {
-    lock(org);
-    Row e = owned(org, actor, exam);
+    Row e = lockOwnedExam(org, actor, exam);
     require(reason != null && !reason.isBlank() && reason.length() <= 2000, 400, "取消原因必填且不超过2000字");
     if (e.state().equals("CANCELLED")
         && e.revision() == revision + 1
         && reason.equals(e.cancellationReason())) return view(e);
     require(e.state().equals("PUBLISHED") && e.revision() == revision, 409, "只能取消当前修订的已发布考试");
+    require(now().isBefore(e.startAt()), 409, "考试已开考，结束后可标记为无效");
     require(db.state(org, exam, revision, "CANCELLED", reason) == 1, 409, "考试已变化");
     attempts.cancelExam(org, exam);
     audit(org, actor, "CANCEL_EXAM", exam, "revision=" + revision);
+    return view(db.exam(org, exam));
+  }
+
+  public View invalidate(String org, String actor, String exam, long revision, String reason) {
+    Row e = lockOwnedExam(org, actor, exam);
+    require(reason != null && !reason.isBlank() && reason.length() <= 2000, 400, "无效原因必填且不超过2000字");
+    if (e.state().equals("INVALIDATED")
+        && e.revision() == revision + 1
+        && reason.equals(e.invalidationReason())) return view(e);
+    require(e.state().equals("PUBLISHED") && e.revision() == revision, 409, "只能标记当前修订的已发布考试");
+    require(!now().isBefore(e.endAt()), 409, "考试结束后才可标记为无效");
+    require(db.invalidate(org, exam, revision, reason) == 1, 409, "考试已变化");
+    audit(org, actor, "INVALIDATE_EXAM", exam, "revision=" + revision + "; reason=" + reason);
     return view(db.exam(org, exam));
   }
 
@@ -521,18 +562,29 @@ public class ExamService {
     return snapshots.file(snapshotRow(org, e.snapshotId()), position, file, answer);
   }
 
+  // 列表只提供查分状态，打开详情时仍须校验本人归属和成绩开放档位。
   private Entry entry(Row e, Candidate c) {
+    String phase = phase(e);
+    var availability = ResultAvailability.NOT_OPEN;
+    if (phase.equals("ENDED")) {
+      var status = grading.personalStatus(e.orgId(), e.id(), c.id());
+      if (status != null && e.personalResultsOpenAt(now(), status.mode())) {
+        availability = "FINAL".equals(status.gradingState())
+            ? ResultAvailability.AVAILABLE : ResultAvailability.PENDING;
+      }
+    }
     return new Entry(
         e.id(),
         e.contextId(),
         e.title(),
         e.state(),
-        phase(e),
+        phase,
         e.startAt(),
         e.endAt(),
         e.durationMinutes(),
         c.id(),
-        c.participation());
+        c.participation(),
+        availability);
   }
 
   public Page<Entry> mine(String org, String actor, String after, int limit) {
@@ -553,10 +605,7 @@ public class ExamService {
     Member m = member(org, actor);
     Row e = visible(org, exam);
     Candidate c = db.candidate(org, exam, m.id());
-    require(
-        c != null && (e.state().equals("PUBLISHED") || e.state().equals("CANCELLED")),
-        404,
-        "没有本人的考试记录");
+    require(c != null && e.hasCandidateEntries(), 404, "没有本人的考试记录");
     attempts.reconcileMember(org, exam, m.id());
     return entry(e, db.candidate(org, exam, m.id()));
   }

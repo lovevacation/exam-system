@@ -1,4 +1,4 @@
-export function pathName(node, index) {
+export function pathName(node, index, separator = " / ") {
   const parts = [];
   const seen = new Set();
   while (node && !seen.has(node.id)) {
@@ -6,7 +6,7 @@ export function pathName(node, index) {
     parts.unshift(node.name);
     node = index.get(node.parentId);
   }
-  return parts.join(" / ");
+  return parts.join(separator);
 }
 
 export function within(nodeId, ancestor, index) {

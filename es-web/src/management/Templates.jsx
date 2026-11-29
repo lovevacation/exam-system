@@ -7,8 +7,8 @@ import { useResource } from "../useResource";
 import { levels } from "./spaceLevels";
 
 const labels = {
-  LEVEL_MANAGE: "层级管理", EXAM_ORGANIZE: "组织考试", QUESTION_MAINTAIN: "维护题目",
-  PAPER_ASSEMBLE: "组卷", GRADE: "阅卷", SELF_LEARN: "允许自测",
+  LEVEL_MANAGE: "管理组织与人员", EXAM_ORGANIZE: "组织考试", QUIZ_ASSIGN: "布置课堂小测", QUESTION_MAINTAIN: "维护题目",
+  PAPER_ASSEMBLE: "组卷", GRADE: "阅卷", SELF_LEARN: "允许自测", AI_USE: "允许使用机构 AI",
 };
 
 export function Templates({ base, call, context, root, view, refresh, busy, contextName }) {
@@ -52,7 +52,7 @@ export function Templates({ base, call, context, root, view, refresh, busy, cont
 
   return <form className="platform-card question-fields" onSubmit={applySelected}>
     <h2>推荐配置</h2>
-    <p>选择组织结构或单个身份。应用前可核对会新增的层级、功能权限和空间档位。新增身份可从「身份与权限」页任命。</p>
+    <p>选择组织架构或单个身份。应用前可核对会新增的单位、功能权限和空间档位。新增身份可从「身份与权限」页任命。</p>
     <Notice error>{resource.error}</Notice>
     {resource.loading && <p role="status">正在读取推荐配置…</p>}
     {resource.error && <button type="button" className="secondary" onClick={resource.retry}>重试</button>}
@@ -69,14 +69,14 @@ export function Templates({ base, call, context, root, view, refresh, busy, cont
     </select></label>}
     {plan && <>
       <Notice error>{choice.reason}</Notice>
-      {grantsGradingManagement && <p>「层级管理员（可授阅卷权）」可在管理范围内配置阅卷权限、任命阅卷助教。管理员本人也可成为符合条件的阅卷候选人，实际批卷仍需考试负责人分派任务。</p>}
-      {hasManager && !grantsGradingManagement && <p>此模板的层级管理员只有层级管理权。阅卷身份的授权和任命由持有阅卷权的上级管理身份处理。</p>}
+      {grantsGradingManagement && <p>此模板的管理员可以在管理范围内配置阅卷权限、任命阅卷助教。管理员本人也可成为阅卷候选人，实际批卷仍需考试负责人分派。</p>}
+      {hasManager && !grantsGradingManagement && <p>此模板的管理员可以管理组织与人员。阅卷身份的授权和任命由同时持有阅卷权限的上级管理员处理。</p>}
       {structure && <section className="question-subcard question-fields">
-        <h3>将创建的组织层级</h3>
+        <h3>将新增的单位</h3>
         <label>新分支名称<input maxLength={100} disabled={busy} value={branchName}
           placeholder={plan.nodes[0].name} onChange={(event) => setBranchName(event.target.value)} /></label>
-        <Hierarchy key={plan.id} label="模板层级预览" openDepth={Infinity} nodes={[
-          { id: "scope", label: contextName, detail: "当前操作层级" },
+        <Hierarchy key={plan.id} label="组织架构预览" openDepth={Infinity} nodes={[
+          { id: "scope", label: contextName, detail: "当前管理范围" },
           ...plan.nodes.map((node) => ({
             id: node.key, parentId: node.parent,
             label: node.parent === "scope" ? branchName.trim() || node.name : node.name,
@@ -85,7 +85,7 @@ export function Templates({ base, call, context, root, view, refresh, busy, cont
       </section>}
       <div className="table-scroll">
         <table>
-          <thead><tr><th>层级</th><th>身份</th><th>功能权限</th><th>推荐空间档位</th></tr></thead>
+          <thead><tr><th>单位</th><th>身份</th><th>功能权限</th><th>推荐空间档位</th></tr></thead>
           <tbody>{plan.roles.map((role) => <tr key={role.node + ":" + role.name}>
             <td>{destination(role.node)}</td><td>{role.name}</td><td>{role.capabilities.map((code) => labels[code]).join("、")}</td>
             <td>{Object.entries(role.spaces).map(([space, level]) => `${plan.spaces[space]} · ${levels[level]}`).join("、") || "无"}</td>
