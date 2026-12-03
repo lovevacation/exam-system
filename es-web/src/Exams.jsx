@@ -1,3 +1,4 @@
+/** 管理正式考试入口、考生作答与成绩查看。 */
 import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,

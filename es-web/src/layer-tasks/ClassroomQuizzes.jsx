@@ -1,3 +1,4 @@
+/** 处理课堂小测的配置、答题与结果查看。 */
 import React, { useEffect, useState } from "react";
 import { ArrowRight, ClipboardCheck, Plus, RefreshCw } from "lucide-react";
 import { id, instant } from "../api";

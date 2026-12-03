@@ -1,3 +1,4 @@
+/** 编辑场次，预览并确认发布名单。 */
 import React, { useEffect, useState } from "react";
 import { id, query } from "../api";
 import { Dialog, Notice, PageControls } from "../ui";

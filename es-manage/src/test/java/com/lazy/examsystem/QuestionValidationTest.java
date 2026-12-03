@@ -3,7 +3,8 @@ package com.lazy.examsystem;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.lazy.examsystem.question.*;
+import com.lazy.examsystem.question.domain.QuestionValidator;
+import com.lazy.examsystem.question.model.QuestionContent;
 import java.util.*;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.*;

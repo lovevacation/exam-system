@@ -1,5 +1,6 @@
 package com.lazy.examsystem.common;
 
+/** 将可预期的业务拒绝传递给 HTTP 错误处理层。 */
 public class DomainException extends RuntimeException {
   private final int status;
 

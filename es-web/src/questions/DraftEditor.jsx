@@ -1,3 +1,4 @@
+/** 编辑草稿并完成存储、校验和发布。 */
 import React, { useEffect, useState } from "react";
 import { Save, Send } from "lucide-react";
 import { id, query } from "../api";

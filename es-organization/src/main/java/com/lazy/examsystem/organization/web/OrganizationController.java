@@ -1,6 +1,6 @@
 package com.lazy.examsystem.organization.web;
 
-import com.lazy.examsystem.common.Capability;
+import com.lazy.examsystem.common.permission.Capability;
 import com.lazy.examsystem.organization.service.OrganizationCommands;
 import com.lazy.examsystem.organization.service.OrganizationService;
 import com.lazy.examsystem.organization.service.OrganizationTemplates;
@@ -14,6 +14,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+/** 提供机构人员、层级、角色、权限和审计接口。 */
 @RestController
 @RequestMapping("/api")
 public class OrganizationController {

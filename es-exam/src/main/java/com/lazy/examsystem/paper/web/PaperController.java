@@ -1,11 +1,11 @@
 package com.lazy.examsystem.paper.web;
 
-import com.lazy.examsystem.paper.*;
-import com.lazy.examsystem.paper.PaperModel.*;
-import com.lazy.examsystem.paper.PaperRows.Summary;
+import com.lazy.examsystem.paper.model.PaperModel.*;
+import com.lazy.examsystem.paper.model.PaperSnapshotModel;
+import com.lazy.examsystem.paper.persistence.PaperRows.Summary;
 import com.lazy.examsystem.paper.service.PaperService;
 import com.lazy.examsystem.paper.service.PaperService.*;
-import com.lazy.examsystem.question.QuestionContent;
+import com.lazy.examsystem.question.model.QuestionContent;
 import com.lazy.examsystem.question.web.AttachmentResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -13,6 +13,7 @@ import java.security.Principal;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+/** 提供组卷编辑、抽题预览以及快照入口。 */
 @RestController
 @RequestMapping("/api/organizations/{org}/papers")
 public class PaperController {

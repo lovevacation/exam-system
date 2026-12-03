@@ -1,3 +1,4 @@
+/** 提供各题型在编辑和预览时共用的组件。 */
 import React from "react";
 
 function addItem(items) {

@@ -4,11 +4,12 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
+/** 持久化交卷评分队列，通过版本条件保护并发确认与重试。 */
 @Mapper
 public interface SubmissionJobMapper {
   record Job(
       String orgId, String attemptId, String examId, String memberId,
-      long attemptRevision, long recoveryRevision, int failures) {}
+      long attemptRevision, long recoveryRevision, int failures, String requestId) {}
 
   record FailedJob(
       String attemptId, String candidateName, long attemptRevision, long recoveryRevision,
@@ -20,9 +21,13 @@ public interface SubmissionJobMapper {
       + " AND failures=#{job.failures} AND failed_at IS NULL";
 
   @Insert(
-      "INSERT INTO exam_submission_job(org_id,attempt_id,attempt_revision,available_at)"
-          + " VALUES(#{org},#{attempt},#{revision},#{now})")
-  void enqueue(String org, String attempt, long revision, LocalDateTime now);
+      "INSERT INTO exam_submission_job(org_id,attempt_id,attempt_revision,available_at,request_id)"
+          + " VALUES(#{org},#{attempt},#{revision},#{now},#{requestId})")
+  void insertJob(String org, String attempt, long revision, LocalDateTime now, String requestId);
+
+  default void enqueue(String org, String attempt, long revision, LocalDateTime now) {
+    insertJob(org, attempt, revision, now, com.lazy.examsystem.common.logging.RequestTrace.current());
+  }
 
   // 暂停任务也算未完成，自动收卷与成绩归档仍需尊重这条记录。
   @Select("SELECT COUNT(*) FROM exam_submission_job WHERE org_id=#{org} AND attempt_id=#{attempt}")
@@ -35,7 +40,7 @@ public interface SubmissionJobMapper {
   String lockActive(@Param("job") Job job);
 
   @Select(
-      "SELECT j.org_id,j.attempt_id,a.exam_id,c.member_id,j.attempt_revision,j.recovery_revision,j.failures"
+      "SELECT j.org_id,j.attempt_id,a.exam_id,c.member_id,j.attempt_revision,j.recovery_revision,j.failures,j.request_id"
           + " FROM exam_submission_job j JOIN exam_attempt a ON a.org_id=j.org_id AND a.id=j.attempt_id"
           + " JOIN exam_candidate c ON c.org_id=a.org_id AND c.id=a.candidate_id"
           + " WHERE j.failed_at IS NULL AND j.available_at<=#{now}"

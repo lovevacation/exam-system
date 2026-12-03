@@ -1,3 +1,4 @@
+/** 显示组卷编辑中的题面与题型信息。 */
 import React, { useEffect, useState } from "react";
 import { id } from "../api";
 import { ContentFields } from "../questions/ContentFields";

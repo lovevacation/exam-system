@@ -1,3 +1,4 @@
+/** 按题型渲染题面和答案编辑字段。 */
 import React, { useState } from "react";
 import { difficulty, types } from "../data";
 import { AttachmentFields } from "./Attachments";

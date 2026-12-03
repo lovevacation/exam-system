@@ -1,3 +1,4 @@
+/** 管理机构场次列表和场次编辑上下文。 */
 import React, { useState } from "react";
 import { CalendarCheck, Plus } from "lucide-react";
 import { id, query } from "../api";

@@ -6,15 +6,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.lazy.examsystem.common.*;
-import com.lazy.examsystem.identity.PlatformEntitlements;
-import com.lazy.examsystem.organization.service.PlatformEntitlementService;
-import java.time.LocalDateTime;
+import com.lazy.examsystem.common.permission.Capability;
+import com.lazy.examsystem.identity.service.PlatformEntitlements;
 import com.lazy.examsystem.organization.service.OrganizationService;
+import com.lazy.examsystem.organization.service.PlatformEntitlementService;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.Rows.*;
 import com.lazy.examsystem.persistence.SpaceRows.*;
-import com.lazy.examsystem.space.SpaceAccess;
+import com.lazy.examsystem.space.service.SpaceAccess;
 import com.lazy.examsystem.space.service.SpaceService;
+import java.time.LocalDateTime;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;

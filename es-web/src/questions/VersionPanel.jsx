@@ -1,3 +1,4 @@
+/** 浏览题目历史版本及版本详情。 */
 import React, { useEffect, useState } from "react";
 import { id, query } from "../api";
 import { types } from "../data";

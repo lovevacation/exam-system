@@ -3,9 +3,10 @@ package com.lazy.examsystem;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.lazy.examsystem.paper.*;
-import com.lazy.examsystem.paper.PaperModel.*;
-import com.lazy.examsystem.question.QuestionContent.*;
+import com.lazy.examsystem.paper.domain.PaperRules;
+import com.lazy.examsystem.paper.domain.WeightedMatcher;
+import com.lazy.examsystem.paper.model.PaperModel.*;
+import com.lazy.examsystem.question.model.QuestionContent.*;
 import java.math.BigDecimal;
 import java.util.*;
 import org.junit.jupiter.api.Test;

@@ -1,3 +1,4 @@
+/** 维护角色及其授权关系。 */
 import React from "react";
 import { useEffect, useState } from "react";
 import { id } from "../api";

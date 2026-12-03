@@ -1,7 +1,7 @@
 package com.lazy.examsystem.exam.web;
 
-import com.lazy.examsystem.exam.AttemptModel.*;
-import com.lazy.examsystem.exam.ExamModel.*;
+import com.lazy.examsystem.exam.model.AttemptModel.*;
+import com.lazy.examsystem.exam.model.ExamModel.*;
 import com.lazy.examsystem.exam.persistence.ClassroomQuizMapper.Quiz;
 import com.lazy.examsystem.exam.service.ClassroomQuizService;
 import com.lazy.examsystem.exam.service.ClassroomQuizService.*;
@@ -15,6 +15,7 @@ import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+/** 提供课堂小测配置、提交和成绩入口。 */
 @RestController
 @RequestMapping("/api/organizations/{org}/layer-tasks/quizzes")
 public class ClassroomQuizController {

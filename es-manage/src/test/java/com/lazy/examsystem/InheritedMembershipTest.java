@@ -3,6 +3,7 @@ package com.lazy.examsystem;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.lazy.examsystem.common.*;
+import com.lazy.examsystem.common.permission.Capability;
 import com.lazy.examsystem.organization.service.OrganizationService;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.Rows.*;

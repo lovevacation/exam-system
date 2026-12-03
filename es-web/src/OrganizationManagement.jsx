@@ -1,3 +1,4 @@
+/** 按管理节点和业务标签展示机构配置。 */
 import React, { useEffect, useState } from "react";
 import { Building2, History, LayoutTemplate, Network, Settings, Shield, Users } from "lucide-react";
 import { id, query } from "./api";

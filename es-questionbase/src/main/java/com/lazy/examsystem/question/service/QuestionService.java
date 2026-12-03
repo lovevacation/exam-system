@@ -1,17 +1,19 @@
 package com.lazy.examsystem.question.service;
 
 import static com.lazy.examsystem.common.DomainException.require;
-import static com.lazy.examsystem.question.QuestionContent.*;
+import static com.lazy.examsystem.question.model.QuestionContent.*;
 
 import com.fasterxml.jackson.databind.*;
 import com.lazy.examsystem.common.*;
-import com.lazy.examsystem.identity.OrganizationAccess;
+import com.lazy.examsystem.common.permission.Capability;
+import com.lazy.examsystem.identity.service.OrganizationAccess;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.SpaceRows.*;
-import com.lazy.examsystem.question.*;
-import com.lazy.examsystem.question.QuestionRows.*;
+import com.lazy.examsystem.question.domain.QuestionValidator;
+import com.lazy.examsystem.question.model.QuestionContent;
 import com.lazy.examsystem.question.persistence.QuestionMapper;
-import com.lazy.examsystem.space.SpaceAccess;
+import com.lazy.examsystem.question.persistence.QuestionRows.*;
+import com.lazy.examsystem.space.service.SpaceAccess;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.*;
@@ -19,6 +21,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 管理题目草稿、版本、附件及跨空间复制。 */
 @Service
 @Transactional
 public class QuestionService {

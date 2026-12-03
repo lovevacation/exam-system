@@ -1,6 +1,4 @@
 spring:
-  application:
-    name: exam-system
   datasource:
     url: ${EXAM_DB_URL:jdbc:mysql://127.0.0.1:3306/exam}
     username: ${EXAM_DB_USER:exam_app}
@@ -52,3 +50,19 @@ exam:
   bootstrap:
     login: ${EXAM_PLATFORM_LOGIN:}
     password: ${EXAM_PLATFORM_PASSWORD:}
+logging:
+  file:
+    name: ${EXAM_LOG_FILE:}
+  structured:
+    format:
+      console: logstash
+      file: logstash
+    json:
+      exclude: stack_trace
+      add:
+        service: ${spring.application.name:exam-system}
+  logback:
+    rollingpolicy:
+      max-file-size: ${EXAM_LOG_MAX_FILE_SIZE:10MB}
+      max-history: ${EXAM_LOG_MAX_HISTORY:14}
+      total-size-cap: ${EXAM_LOG_TOTAL_SIZE_CAP:500MB}

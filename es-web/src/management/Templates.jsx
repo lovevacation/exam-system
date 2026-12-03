@@ -1,3 +1,4 @@
+/** 管理机构配置模板与应用入口。 */
 import React, { useState } from "react";
 import { query } from "../api";
 import { Hierarchy } from "../components/Hierarchy";

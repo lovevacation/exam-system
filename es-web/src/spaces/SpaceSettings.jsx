@@ -1,3 +1,4 @@
+/** 编辑空间的基本设置与可用状态。 */
 import React from "react";
 import { id, query } from "../api";
 

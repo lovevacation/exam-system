@@ -1,3 +1,4 @@
+/** 归一化题型数据，供草稿编辑和提交复用。 */
 export function emptyQuestion(type) {
   return { type, title: "", tags: [], difficulty: null, body: {}, solution: {}, analysis: "" };
 }

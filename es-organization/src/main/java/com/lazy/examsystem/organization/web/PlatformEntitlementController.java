@@ -1,7 +1,7 @@
 package com.lazy.examsystem.organization.web;
 
-import com.lazy.examsystem.identity.PlatformEntitlements;
-import com.lazy.examsystem.identity.PlatformEntitlements.*;
+import com.lazy.examsystem.identity.service.PlatformEntitlements;
+import com.lazy.examsystem.identity.service.PlatformEntitlements.*;
 import com.lazy.examsystem.organization.service.PlatformEntitlementService;
 import com.lazy.examsystem.organization.service.PlatformEntitlementService.*;
 import jakarta.validation.Valid;
@@ -12,6 +12,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+/** 提供平台 VIP 管理与当前账号的权益查询。 */
 @RestController
 @RequestMapping("/api")
 public class PlatformEntitlementController {

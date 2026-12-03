@@ -1,5 +1,6 @@
 package com.lazy.examsystem.exam.jobs;
 
+import com.lazy.examsystem.common.logging.RequestTrace;
 import com.lazy.examsystem.exam.persistence.SubmissionJobMapper;
 import com.lazy.examsystem.exam.service.AttemptService;
 import java.time.Clock;
@@ -10,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+/** 执行持久化评分任务，并按失败次数重试或暂停。 */
 @Component
 public class SubmissionProcessor {
   private static final Logger log = LoggerFactory.getLogger(SubmissionProcessor.class);
@@ -29,17 +31,25 @@ public class SubmissionProcessor {
   }
 
   public void process(SubmissionJobMapper.Job job) {
-    try {
-      attempts.finishSubmission(job);
-    } catch (RuntimeException failure) {
-      var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-      // failures 是本次执行前的失败次数。达到重试上限后仍保留任务，供负责人恢复。
-      boolean paused = job.failures() >= maxRetries;
-      var next = now.plusSeconds(Math.min(60, 1L << Math.min(6, job.failures())));
-      String error = failure.getClass().getSimpleName();
-      if (queue.recordFailure(job, next, paused ? now : null, error) > 0)
-        log.warn("Exam scoring attempt {} failed (failure {}, paused={}): {}",
-            job.attemptId(), job.failures() + 1, paused, error);
+    try (var trace = new RequestTrace(job.requestId())) {
+      try {
+        if (attempts.finishSubmission(job)) {
+          log.atInfo().addKeyValue("attempt_id", job.attemptId())
+              .addKeyValue("recovery_revision", job.recoveryRevision()).log("scoring_completed");
+        }
+      } catch (RuntimeException failure) {
+        var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        // 失败计数采用本次执行之前的值，防止旧任务覆盖已恢复的任务。
+        boolean paused = job.failures() >= maxRetries;
+        var next = now.plusSeconds(Math.min(60, 1L << Math.min(6, job.failures())));
+        String error = failure.getClass().getSimpleName();
+        if (queue.recordFailure(job, next, paused ? now : null, error) > 0) {
+          log.atWarn().addKeyValue("attempt_id", job.attemptId())
+              .addKeyValue("failure_count", job.failures() + 1)
+              .addKeyValue("paused", paused)
+              .addKeyValue("error_type", error).log("scoring_failed");
+        }
+      }
     }
   }
 }

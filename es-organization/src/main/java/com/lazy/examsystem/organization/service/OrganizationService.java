@@ -3,8 +3,12 @@ package com.lazy.examsystem.organization.service;
 import static com.lazy.examsystem.common.DomainException.require;
 
 import com.lazy.examsystem.common.*;
-import com.lazy.examsystem.identity.OrganizationAccess;
-import com.lazy.examsystem.organization.*;
+import com.lazy.examsystem.common.logging.RequestTrace;
+import com.lazy.examsystem.common.permission.Capability;
+import com.lazy.examsystem.common.permission.PermissionGraph;
+import com.lazy.examsystem.identity.service.OrganizationAccess;
+import com.lazy.examsystem.organization.model.PlatformAuditEvent;
+import com.lazy.examsystem.organization.persistence.PlatformAuditMapper;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.Rows.*;
 import java.util.*;
@@ -12,23 +16,27 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 协调机构初始化、人员管理、权限变更和审计事务。 */
 @Service
 @Transactional
 public class OrganizationService {
   private final OrganizationAccess organization;
   private final OrgMapper db;
+  private final PlatformAuditMapper platformAudits;
   private final PasswordEncoder encoder;
   private final com.lazy.examsystem.persistence.SpaceMapper spaceMapper;
-  private final com.lazy.examsystem.space.SpaceAccess spaceAccess;
+  private final com.lazy.examsystem.space.service.SpaceAccess spaceAccess;
 
   public OrganizationService(
       OrganizationAccess organization,
       OrgMapper db,
+      PlatformAuditMapper platformAudits,
       PasswordEncoder encoder,
       com.lazy.examsystem.persistence.SpaceMapper spaceMapper,
-      com.lazy.examsystem.space.SpaceAccess spaceAccess) {
+      com.lazy.examsystem.space.service.SpaceAccess spaceAccess) {
     this.organization = organization;
     this.db = db;
+    this.platformAudits = platformAudits;
     this.spaceMapper = spaceMapper;
     this.spaceAccess = spaceAccess;
     this.encoder = encoder;
@@ -55,6 +63,17 @@ public class OrganizationService {
     require(actor(actor).platformAdmin(), 403, "需要平台管理资格");
   }
 
+  @Transactional(readOnly = true)
+  public List<PlatformAuditEvent> platformAudit(String actor, int limit, int offset) {
+    platform(actor);
+    require(limit >= 1 && limit <= 100 && offset >= 0, 400, "分页参数不合法");
+    return platformAudits.page(limit, offset);
+  }
+
+  void auditPlatform(String actor, String action, String target) {
+    platformAudits.insert(id(), actor, action, target, RequestTrace.current());
+  }
+
   public record AccountSummary(String id, String login) {}
 
   public AccountSummary lookupAccount(String actor, String login) {
@@ -76,6 +95,7 @@ public class OrganizationService {
     require(db.accountByLogin(login) == null, 409, "账号已存在");
     String id = id();
     db.insertAccount(new Account(id, login, encoder.encode(password), false, true));
+    auditPlatform(actor, "CREATE_ACCOUNT", id);
     return id;
   }
 

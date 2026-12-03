@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+/** 周期性触发课堂小测的截止结算。 */
 @Component
 public class ClassroomQuizSweep {
   private static final Logger log = LoggerFactory.getLogger(ClassroomQuizSweep.class);

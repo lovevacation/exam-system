@@ -1,26 +1,30 @@
 package com.lazy.examsystem.exam.service;
 
 import static com.lazy.examsystem.common.DomainException.require;
-import static com.lazy.examsystem.exam.GradingModel.*;
+import static com.lazy.examsystem.exam.model.GradingModel.*;
 
 import com.fasterxml.jackson.databind.*;
 import com.lazy.examsystem.common.*;
-import com.lazy.examsystem.common.PeopleSelector.*;
-import com.lazy.examsystem.exam.*;
-import com.lazy.examsystem.exam.ExamModel.Page;
-import com.lazy.examsystem.exam.GradingModel.Record;
+import com.lazy.examsystem.common.permission.Capability;
+import com.lazy.examsystem.common.permission.PeopleSelector;
+import com.lazy.examsystem.common.permission.PeopleSelector.*;
+import com.lazy.examsystem.common.permission.PermissionGraph;
+import com.lazy.examsystem.exam.model.AttemptModel;
+import com.lazy.examsystem.exam.model.ExamModel;
+import com.lazy.examsystem.exam.model.ExamModel.Page;
+import com.lazy.examsystem.exam.model.GradingModel.Record;
 import com.lazy.examsystem.exam.persistence.AttemptMapper;
 import com.lazy.examsystem.exam.persistence.ExamMapper;
 import com.lazy.examsystem.exam.persistence.GradingMapper;
 import com.lazy.examsystem.exam.persistence.SubmissionJobMapper;
 import com.lazy.examsystem.exam.persistence.SubmissionJobMapper.FailedJob;
-import com.lazy.examsystem.identity.OrganizationAccess;
-import com.lazy.examsystem.paper.*;
+import com.lazy.examsystem.identity.service.OrganizationAccess;
+import com.lazy.examsystem.paper.domain.PaperRules;
 import com.lazy.examsystem.paper.service.PaperSnapshotStore;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.Rows.*;
-import com.lazy.examsystem.question.*;
-import com.lazy.examsystem.question.QuestionRows.Attachment;
+import com.lazy.examsystem.question.model.QuestionContent;
+import com.lazy.examsystem.question.persistence.QuestionRows.Attachment;
 import com.lazy.examsystem.question.service.QuestionService;
 import java.math.BigDecimal;
 import java.time.*;
@@ -28,6 +32,7 @@ import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 协调阅卷分派、评分修订、成绩发布及归档。 */
 @Service
 @Transactional
 public class GradingService {
@@ -42,7 +47,7 @@ public class GradingService {
   private final SpaceMapper resources;
   private final ObjectMapper json;
   private final Clock clock;
-  private final com.lazy.examsystem.space.SpaceAccess spaces;
+  private final com.lazy.examsystem.space.service.SpaceAccess spaces;
   private final SubmissionJobMapper submissionJobs;
 
   public GradingService(
@@ -57,7 +62,7 @@ public class GradingService {
       SpaceMapper resources,
       ObjectMapper json,
       Clock clock,
-      com.lazy.examsystem.space.SpaceAccess spaces,
+      com.lazy.examsystem.space.service.SpaceAccess spaces,
       SubmissionJobMapper submissionJobs) {
     this.organization = organization;
     this.spaces = spaces;

@@ -4,6 +4,7 @@ import com.lazy.examsystem.persistence.Rows.*;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
+/** 维护机构层级、成员、权限与操作审计的数据库映射。 */
 @Mapper
 public interface OrgMapper {
   @Select(
@@ -194,7 +195,7 @@ public interface OrgMapper {
   void access(String org, String role, String space, int level);
 
   @Select(
-      "SELECT id,actor_account_id,action,target_id,detail,occurred_at FROM audit_event WHERE"
+      "SELECT id,actor_account_id,action,target_id,detail,occurred_at,request_id FROM audit_event WHERE"
           + " org_id=#{org} ORDER BY occurred_at DESC,id LIMIT #{limit} OFFSET #{offset}")
   List<Audit> auditPage(String org, int limit, int offset);
 
@@ -203,9 +204,15 @@ public interface OrgMapper {
   }
 
   @Insert(
-      "INSERT INTO audit_event(id,org_id,actor_account_id,action,target_id,detail)"
-          + " VALUES(#{id},#{org},#{actor},#{action},#{target},#{detail})")
-  void audit(String id, String org, String actor, String action, String target, String detail);
+      "INSERT INTO audit_event(id,org_id,actor_account_id,action,target_id,detail,request_id)"
+          + " VALUES(#{id},#{org},#{actor},#{action},#{target},#{detail},#{requestId})")
+  void insertAudit(
+      String id, String org, String actor, String action, String target, String detail, String requestId);
+
+  default void audit(String id, String org, String actor, String action, String target, String detail) {
+    insertAudit(id, org, actor, action, target, detail,
+        com.lazy.examsystem.common.logging.RequestTrace.current());
+  }
 
   @Insert(
       "INSERT INTO previous_member_binding(org_id,member_id,account_id)"
@@ -286,7 +293,7 @@ public interface OrgMapper {
 
   @Select(
       """
-<script>SELECT id,actor_account_id,action,target_id,detail,occurred_at FROM audit_event WHERE org_id=#{org}
+<script>SELECT id,actor_account_id,action,target_id,detail,occurred_at,request_id FROM audit_event WHERE org_id=#{org}
 <if test='action!=null'> AND action=#{action}</if>
 <if test='target!=null'> AND target_id=#{target}</if>
 <if test='by!=null'> AND actor_account_id=#{by}</if>

@@ -7,13 +7,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lazy.examsystem.common.*;
-import com.lazy.examsystem.common.PeopleSelector.Coordinate;
-import com.lazy.examsystem.exam.*;
-import com.lazy.examsystem.exam.AttemptModel.Answer;
-import com.lazy.examsystem.exam.GradingModel.*;
-import com.lazy.examsystem.exam.GradingModel.View;
+import com.lazy.examsystem.common.permission.Capability;
+import com.lazy.examsystem.common.permission.PeopleSelector;
+import com.lazy.examsystem.common.permission.PeopleSelector.Coordinate;
 import com.lazy.examsystem.exam.jobs.SubmissionProcessor;
 import com.lazy.examsystem.exam.jobs.SubmissionWorker;
+import com.lazy.examsystem.exam.model.AttemptModel.Answer;
+import com.lazy.examsystem.exam.model.ExamModel;
+import com.lazy.examsystem.exam.model.GradingModel;
+import com.lazy.examsystem.exam.model.GradingModel.*;
+import com.lazy.examsystem.exam.model.GradingModel.View;
 import com.lazy.examsystem.exam.persistence.AttemptMapper;
 import com.lazy.examsystem.exam.persistence.ExamMapper;
 import com.lazy.examsystem.exam.persistence.GradingMapper;
@@ -22,14 +25,13 @@ import com.lazy.examsystem.exam.service.AttemptService;
 import com.lazy.examsystem.exam.service.ExamService;
 import com.lazy.examsystem.exam.service.GradingService;
 import com.lazy.examsystem.organization.service.OrganizationService;
-import com.lazy.examsystem.paper.*;
-import com.lazy.examsystem.paper.PaperModel.*;
-import com.lazy.examsystem.paper.PaperSnapshotModel.*;
+import com.lazy.examsystem.paper.model.PaperModel.*;
+import com.lazy.examsystem.paper.model.PaperSnapshotModel.*;
 import com.lazy.examsystem.paper.service.PaperService;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.Rows.*;
-import com.lazy.examsystem.question.*;
-import com.lazy.examsystem.question.QuestionContent.Type;
+import com.lazy.examsystem.question.model.QuestionContent;
+import com.lazy.examsystem.question.model.QuestionContent.Type;
 import com.lazy.examsystem.question.service.QuestionService;
 import java.math.BigDecimal;
 import java.time.*;
@@ -557,7 +559,7 @@ class GradingIntegrationTest {
         1,
         2,
         false,
-        List.of(new com.lazy.examsystem.common.PeopleSelector.Coordinate(clazz, studentRole)));
+        List.of(new com.lazy.examsystem.common.permission.PeopleSelector.Coordinate(clazz, studentRole)));
   }
 
   @Test

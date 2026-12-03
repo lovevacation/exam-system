@@ -1,3 +1,4 @@
+/** 恢复会话并协调平台、机构和各业务工作区导航。 */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BookOpen, CalendarCheck, ClipboardCheck, ClipboardList, FilePenLine, FileStack, GraduationCap, Layers, Settings } from "lucide-react";

@@ -1,9 +1,10 @@
 package com.lazy.examsystem.exam.persistence;
 
-import com.lazy.examsystem.exam.ExamModel.*;
+import com.lazy.examsystem.exam.model.ExamModel.*;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
+/** 持久化场次、发布名单、冻结绑定和归档信息。 */
 @Mapper
 public interface ExamMapper {
   String SUMMARY_COLUMNS =
@@ -191,7 +192,7 @@ ORDER BY e.id LIMIT #{limit}
           + " exam_roster_ref r ON r.archive_id=a.id JOIN exam_activity e ON e.org_id=a.org_id AND"
           + " e.id=a.exam_id WHERE a.org_id=#{org} AND a.space_id=#{space} AND a.id>#{after} ORDER"
           + " BY a.id LIMIT #{limit}")
-  List<com.lazy.examsystem.exam.GradingModel.ArchivedRoster> rosters(
+  List<com.lazy.examsystem.exam.model.GradingModel.ArchivedRoster> rosters(
       String org, String space, String after, int limit);
 
   @Insert("INSERT INTO exam_roster_ref(archive_id) VALUES(#{id})")

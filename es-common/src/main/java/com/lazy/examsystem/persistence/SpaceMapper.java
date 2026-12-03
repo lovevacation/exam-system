@@ -4,6 +4,7 @@ import com.lazy.examsystem.persistence.SpaceRows.*;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
+/** 读写空间、资源引用和访问授权。 */
 @Mapper
 public interface SpaceMapper {
   @Select("SELECT * FROM space WHERE org_id=#{org} AND id=#{id}")

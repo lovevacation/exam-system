@@ -1,3 +1,4 @@
+/** 管理自测会话及个人学习入口。 */
 import React, { useState } from "react";
 import { GraduationCap } from "lucide-react";
 import { id } from "../api";

@@ -1,18 +1,20 @@
 package com.lazy.examsystem.exam.service;
 
 import static com.lazy.examsystem.common.DomainException.require;
-import static com.lazy.examsystem.exam.GradingModel.*;
+import static com.lazy.examsystem.exam.model.GradingModel.*;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.lazy.examsystem.exam.*;
+import com.lazy.examsystem.exam.domain.AutoScorer;
+import com.lazy.examsystem.exam.model.AttemptModel;
+import com.lazy.examsystem.exam.model.ExamModel;
 import com.lazy.examsystem.exam.persistence.AttemptMapper;
 import com.lazy.examsystem.exam.persistence.ExamMapper;
 import com.lazy.examsystem.exam.persistence.GradingMapper;
-import com.lazy.examsystem.paper.PaperSnapshotModel;
+import com.lazy.examsystem.paper.model.PaperSnapshotModel;
 import com.lazy.examsystem.paper.service.PaperSnapshotStore;
 import com.lazy.examsystem.persistence.*;
-import com.lazy.examsystem.question.QuestionContent;
+import com.lazy.examsystem.question.model.QuestionContent;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
@@ -213,7 +215,7 @@ public class ResultStore {
     var standards = snapshots.answerKey(e.orgId(), e.snapshotId());
     var positions =
         view.body().items().stream()
-            .map(com.lazy.examsystem.paper.PaperSnapshotModel.Item::position)
+            .map(com.lazy.examsystem.paper.model.PaperSnapshotModel.Item::position)
             .collect(java.util.stream.Collectors.toSet());
     require(positions.containsAll(answers.keySet()), 409, "作答包含不属于快照的题位");
     List<Item> items = new ArrayList<>();

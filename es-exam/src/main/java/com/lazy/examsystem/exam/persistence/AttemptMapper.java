@@ -1,10 +1,11 @@
 package com.lazy.examsystem.exam.persistence;
 
-import com.lazy.examsystem.exam.AttemptModel.*;
+import com.lazy.examsystem.exam.model.AttemptModel.*;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
+/** 持久化作答快照、修订和考生参与状态。 */
 @Mapper
 public interface AttemptMapper {
   @Select("SELECT * FROM exam_attempt WHERE org_id=#{org} AND candidate_id=#{candidate}")
@@ -71,7 +72,7 @@ public interface AttemptMapper {
   @Select(
       "SELECT id,exam_id,member_id,member_name,snapshot_id,participation,sources_json FROM"
           + " exam_candidate WHERE org_id=#{org} AND exam_id=#{exam} ORDER BY id")
-  List<com.lazy.examsystem.exam.ExamModel.Candidate> candidates(String org, String exam);
+  List<com.lazy.examsystem.exam.model.ExamModel.Candidate> candidates(String org, String exam);
 
   @Select("SELECT * FROM exam_attempt WHERE org_id=#{org} AND id=#{id}")
   Row byId(String org, String id);

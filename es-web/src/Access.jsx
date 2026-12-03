@@ -1,3 +1,4 @@
+/** 处理账号登录及浏览器会话入口。 */
 import React, { useState } from "react";
 import { ArrowLeft, ArrowRight, KeyRound, UserRound } from "lucide-react";
 import { Brand, Notice } from "./ui";

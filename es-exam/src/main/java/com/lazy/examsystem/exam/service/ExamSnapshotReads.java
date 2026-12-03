@@ -2,9 +2,9 @@ package com.lazy.examsystem.exam.service;
 
 import static com.lazy.examsystem.common.DomainException.require;
 
-import com.lazy.examsystem.exam.ExamModel;
-import com.lazy.examsystem.identity.RedisReadCache;
-import com.lazy.examsystem.paper.PaperSnapshotModel.View;
+import com.lazy.examsystem.exam.model.ExamModel;
+import com.lazy.examsystem.identity.cache.RedisReadCache;
+import com.lazy.examsystem.paper.model.PaperSnapshotModel.View;
 import com.lazy.examsystem.paper.service.PaperSnapshotStore;
 import com.lazy.examsystem.persistence.SpaceMapper;
 import java.time.Clock;

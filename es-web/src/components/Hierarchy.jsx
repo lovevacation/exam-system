@@ -1,3 +1,4 @@
+/** 复用层级树的选择与缩进展示。 */
 import React, { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 

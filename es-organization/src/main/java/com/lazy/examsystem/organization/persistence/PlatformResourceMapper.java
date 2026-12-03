@@ -3,6 +3,7 @@ package com.lazy.examsystem.organization.persistence;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
+/** 保存平台资料和附件，并按发布状态提供读取投影。 */
 @Mapper
 public interface PlatformResourceMapper {
   record Resource(

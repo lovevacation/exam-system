@@ -1,3 +1,4 @@
+/** 管理当前自测的作答、提交和截止状态。 */
 import React, { useEffect, useState } from "react";
 import { id } from "../api";
 import { displayTime } from "../exam-organizer/model";

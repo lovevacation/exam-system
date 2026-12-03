@@ -10,6 +10,7 @@ import java.security.Principal;
 import java.util.List;
 import org.springframework.web.bind.annotation.*;
 
+/** 提供机构空间、目录与资源引用管理接口。 */
 @RestController
 @RequestMapping("/api/organizations/{org}/spaces")
 public class SpaceController {

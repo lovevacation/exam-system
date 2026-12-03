@@ -1,10 +1,10 @@
 package com.lazy.examsystem.question.persistence;
 
-import com.lazy.examsystem.question.QuestionCatalog;
-import com.lazy.examsystem.question.QuestionRows.*;
+import com.lazy.examsystem.question.persistence.QuestionRows.*;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
+/** 持久化题库草稿、不可变版本、附件与来源引用。 */
 @Mapper
 public interface QuestionMapper extends QuestionCatalog {
   @Select(

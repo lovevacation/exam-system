@@ -1,3 +1,4 @@
+/** 把所选管理节点映射到操作范围。 */
 export function pathName(node, index, separator = " / ") {
   const parts = [];
   const seen = new Set();

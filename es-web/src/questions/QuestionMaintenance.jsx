@@ -1,3 +1,4 @@
+/** 集中提供单题维护、复制和版本操作。 */
 import React, { useEffect, useState } from "react";
 import { id } from "../api";
 import { Dialog, Notice, questionPath } from "../ui";

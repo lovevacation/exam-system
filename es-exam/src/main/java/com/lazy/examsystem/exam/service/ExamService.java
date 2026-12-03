@@ -1,23 +1,25 @@
 package com.lazy.examsystem.exam.service;
 
 import static com.lazy.examsystem.common.DomainException.require;
-import static com.lazy.examsystem.exam.ExamModel.*;
+import static com.lazy.examsystem.exam.model.ExamModel.*;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.*;
 import com.lazy.examsystem.common.*;
-import com.lazy.examsystem.common.PeopleSelector.*;
-import com.lazy.examsystem.exam.*;
+import com.lazy.examsystem.common.permission.Capability;
+import com.lazy.examsystem.common.permission.PeopleSelector;
+import com.lazy.examsystem.common.permission.PeopleSelector.*;
+import com.lazy.examsystem.common.permission.PermissionGraph;
 import com.lazy.examsystem.exam.persistence.ExamMapper;
 import com.lazy.examsystem.exam.persistence.GradingMapper;
-import com.lazy.examsystem.identity.OrganizationAccess;
-import com.lazy.examsystem.paper.*;
+import com.lazy.examsystem.identity.service.OrganizationAccess;
+import com.lazy.examsystem.paper.model.PaperSnapshotModel;
 import com.lazy.examsystem.paper.persistence.PaperMapper;
 import com.lazy.examsystem.paper.service.PaperSnapshotStore;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.Rows.*;
-import com.lazy.examsystem.question.QuestionContent;
-import com.lazy.examsystem.question.QuestionRows.Attachment;
+import com.lazy.examsystem.question.model.QuestionContent;
+import com.lazy.examsystem.question.persistence.QuestionRows.Attachment;
 import com.lazy.examsystem.question.service.QuestionService;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
@@ -26,6 +28,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 管理场次配置、发布预览与冻结名单。 */
 @Service
 @Transactional
 public class ExamService {

@@ -1,9 +1,10 @@
 package com.lazy.examsystem.question.web;
 
-import com.lazy.examsystem.question.QuestionRows.Attachment;
+import com.lazy.examsystem.question.persistence.QuestionRows.Attachment;
 import java.nio.charset.StandardCharsets;
 import org.springframework.http.*;
 
+/** 统一构造题库附件的下载响应。 */
 public final class AttachmentResponse {
   private AttachmentResponse() {}
 

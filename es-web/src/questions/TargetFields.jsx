@@ -1,3 +1,4 @@
+/** 选择题库操作的目标空间与目录。 */
 import React, { useState } from "react";
 import { id } from "../api";
 import { Selector } from "../management/forms";

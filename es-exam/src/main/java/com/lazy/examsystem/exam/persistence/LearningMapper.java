@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
+/** 持久化自测会话和个人学习成绩。 */
 @Mapper
 public interface LearningMapper {
   record Run(

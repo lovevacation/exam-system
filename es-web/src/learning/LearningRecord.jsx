@@ -1,3 +1,4 @@
+/** 展示个人作答记录、成绩和可用反馈。 */
 import React, { useEffect, useState } from "react";
 import { id } from "../api";
 import { displayTime } from "../exam-organizer/model";

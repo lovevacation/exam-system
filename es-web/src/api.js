@@ -1,7 +1,9 @@
+/** 封装 API 请求、浏览器会话和请求编号。 */
 export class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, requestId = null) {
     super(message);
     this.status = status;
+    this.requestId = requestId;
   }
 }
 
@@ -28,6 +30,7 @@ export async function request(path, options = {}) {
     throw new ApiError(
       response.status,
       problem.message || messages[response.status] || "请求失败，请稍后重试。",
+      response.headers.get("X-Request-Id"),
     );
   }
   if (options.blob) return response.blob();

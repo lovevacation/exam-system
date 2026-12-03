@@ -1,5 +1,6 @@
 package com.lazy.examsystem.persistence;
 
+/** 共享机构查询使用的行投影。 */
 public final class Rows {
   private Rows() {}
 
@@ -27,7 +28,8 @@ public final class Rows {
       String action,
       String targetId,
       String detail,
-      java.time.LocalDateTime occurredAt) {}
+      java.time.LocalDateTime occurredAt,
+      String requestId) {}
 
   public record Access(String roleId, String spaceId, int accessLevel) {}
 }

@@ -1,3 +1,4 @@
+/** 在可访问场次和阅卷工作区间切换。 */
 import React, { useState } from "react";
 import { ClipboardList } from "lucide-react";
 import { id } from "../api";

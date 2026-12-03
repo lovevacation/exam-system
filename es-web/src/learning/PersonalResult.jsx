@@ -1,3 +1,4 @@
+/** 展示个人考试成绩的基础视图。 */
 import React, { useState } from "react";
 import { id } from "../api";
 import { ResultScores } from "../grading/ResultView";

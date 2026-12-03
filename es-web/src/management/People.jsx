@@ -1,3 +1,4 @@
+/** 管理成员及其层级归属和状态。 */
 import React from "react";
 import { useState } from "react";
 import { id } from "../api";

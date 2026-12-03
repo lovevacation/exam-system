@@ -1,3 +1,4 @@
+/** 按管理上下文分页显示机构审计及请求编号。 */
 import React from "react";
 import { useEffect, useState } from "react";
 import { instant, query } from "../api";
@@ -42,12 +43,13 @@ export function Audit({ view, context, base, call, busy, root, write }) {
         {audit?.length === 0 && <p>本页没有记录。</p>}
         {audit?.length > 0 && <div className="table-scroll">
           <table>
-            <thead><tr><th>时间</th><th>操作者</th><th>操作</th><th>目标</th></tr></thead>
+            <thead><tr><th>时间</th><th>操作者</th><th>操作</th><th>目标</th><th>请求编号</th></tr></thead>
             <tbody>{audit.map((item) => <tr key={item.id}>
               <td>{new Date(instant(item.occurredAt)).toLocaleString("zh-CN")}</td>
               <td>{byAccount.get(item.actorAccountId) || "平台或历史账号"}</td>
               <td><code>{item.action}</code></td>
               <td>{names.get(item.targetId) || "系统记录"}</td>
+              <td><code>{item.requestId || "—"}</code></td>
             </tr>)}</tbody>
           </table>
         </div>}

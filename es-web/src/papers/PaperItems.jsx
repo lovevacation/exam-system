@@ -1,3 +1,4 @@
+/** 维护题槽内的选题、分值和抽题条件。 */
 import React, { useState } from "react";
 import { id, query } from "../api";
 import { types } from "../data";

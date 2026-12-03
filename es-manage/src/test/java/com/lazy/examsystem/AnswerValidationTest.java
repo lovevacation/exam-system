@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lazy.examsystem.common.DomainException;
-import com.lazy.examsystem.exam.*;
-import com.lazy.examsystem.exam.AttemptModel.Answer;
-import com.lazy.examsystem.question.QuestionContent;
+import com.lazy.examsystem.exam.domain.AnswerValidator;
+import com.lazy.examsystem.exam.model.AttemptModel.Answer;
+import com.lazy.examsystem.question.model.QuestionContent;
 import java.util.*;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.*;

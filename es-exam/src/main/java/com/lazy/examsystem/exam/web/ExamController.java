@@ -1,10 +1,9 @@
 package com.lazy.examsystem.exam.web;
 
-import com.lazy.examsystem.exam.*;
-import com.lazy.examsystem.exam.ExamModel.*;
+import com.lazy.examsystem.exam.model.ExamModel.*;
 import com.lazy.examsystem.exam.service.ExamService;
-import com.lazy.examsystem.paper.PaperSnapshotModel;
-import com.lazy.examsystem.question.QuestionContent;
+import com.lazy.examsystem.paper.model.PaperSnapshotModel;
+import com.lazy.examsystem.question.model.QuestionContent;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.security.Principal;
@@ -12,6 +11,7 @@ import java.util.List;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
+/** 提供场次配置、发布和考生名单的 HTTP 入口。 */
 @RestController
 @RequestMapping("/api/organizations/{org}/exams")
 public class ExamController {

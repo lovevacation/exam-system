@@ -1,7 +1,9 @@
+/** 组合平台资料、机构选择和平台管理视图。 */
 import React, { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Building2, Download, FolderOpen } from "lucide-react";
 import { id, query, request } from "./api";
 import { Brand, Notice } from "./ui";
+import { PlatformAudit } from "./management/PlatformAudit";
 import { AccountEntitlements, PublicOrganizationLibrary, VipManagement } from "./PlatformEntitlements";
 
 const PUBLIC = "/public/platform/resources";
@@ -277,6 +279,7 @@ function PlatformManagement({ call, account }) {
         </form>
       </div>
       <VipManagement call={call} />
+      <PlatformAudit call={call} />
       <ResourceList load={call} path={MANAGE} revision={revision} manage onChange={refresh} />
     </>
   );

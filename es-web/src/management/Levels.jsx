@@ -1,3 +1,4 @@
+/** 查看和维护机构层级。 */
 import React, { useState } from "react";
 import { id } from "../api";
 import { Hierarchy } from "../components/Hierarchy";

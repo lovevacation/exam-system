@@ -1,23 +1,25 @@
 package com.lazy.examsystem.paper.service;
 
 import static com.lazy.examsystem.common.DomainException.require;
-import static com.lazy.examsystem.paper.PaperModel.*;
+import static com.lazy.examsystem.paper.model.PaperModel.*;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.*;
-import com.lazy.examsystem.paper.*;
-import com.lazy.examsystem.paper.PaperRows.Paper;
-import com.lazy.examsystem.paper.PaperSnapshotModel.*;
+import com.lazy.examsystem.paper.domain.PaperRules;
+import com.lazy.examsystem.paper.model.PaperSnapshotModel;
+import com.lazy.examsystem.paper.model.PaperSnapshotModel.*;
+import com.lazy.examsystem.paper.persistence.PaperRows.Paper;
 import com.lazy.examsystem.paper.persistence.PaperSnapshotMapper;
 import com.lazy.examsystem.persistence.*;
-import com.lazy.examsystem.question.*;
-import com.lazy.examsystem.question.QuestionCatalog;
-import com.lazy.examsystem.question.QuestionContent.Answers;
-import com.lazy.examsystem.question.QuestionContent.PublicContent;
-import com.lazy.examsystem.question.QuestionContent.Purpose;
-import com.lazy.examsystem.question.QuestionRows.Attachment;
+import com.lazy.examsystem.question.domain.QuestionValidator;
+import com.lazy.examsystem.question.model.QuestionContent;
+import com.lazy.examsystem.question.model.QuestionContent.Answers;
+import com.lazy.examsystem.question.model.QuestionContent.PublicContent;
+import com.lazy.examsystem.question.model.QuestionContent.Purpose;
+import com.lazy.examsystem.question.persistence.QuestionCatalog;
+import com.lazy.examsystem.question.persistence.QuestionRows.Attachment;
 import com.lazy.examsystem.question.service.QuestionService;
-import com.lazy.examsystem.space.SpaceAccess;
+import com.lazy.examsystem.space.service.SpaceAccess;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;

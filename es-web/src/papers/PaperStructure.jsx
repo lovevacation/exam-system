@@ -1,3 +1,4 @@
+/** 维护整卷分区、组和小题结构。 */
 import React, { useState } from "react";
 import { id } from "../api";
 import { difficulty, types } from "../data";

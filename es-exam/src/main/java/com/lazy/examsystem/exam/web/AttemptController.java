@@ -1,7 +1,6 @@
 package com.lazy.examsystem.exam.web;
 
-import com.lazy.examsystem.exam.*;
-import com.lazy.examsystem.exam.AttemptModel.*;
+import com.lazy.examsystem.exam.model.AttemptModel.*;
 import com.lazy.examsystem.exam.service.AttemptService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -10,6 +9,7 @@ import java.util.Map;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
+/** 接收考生作答、保存和交卷请求。 */
 @RestController
 @RequestMapping("/api/organizations/{org}/exams/{exam}/attempt")
 public class AttemptController {

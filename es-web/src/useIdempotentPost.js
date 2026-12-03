@@ -1,3 +1,4 @@
+/** 管理可重试写请求使用的幂等标识。 */
 import { useCallback, useRef } from "react";
 
 export function useIdempotentPost(call) {

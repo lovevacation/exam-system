@@ -1,13 +1,14 @@
 package com.lazy.examsystem.exam.persistence;
 
-import com.lazy.examsystem.exam.GradingModel.*;
-import com.lazy.examsystem.exam.GradingModel.Record;
+import com.lazy.examsystem.exam.model.GradingModel.*;
+import com.lazy.examsystem.exam.model.GradingModel.Record;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 import org.apache.ibatis.annotations.Update;
 
+/** 读写阅卷任务、分数修订及成绩发布策略。 */
 @Mapper
 public interface GradingMapper {
   record Names(String candidateName, String graderName) {}

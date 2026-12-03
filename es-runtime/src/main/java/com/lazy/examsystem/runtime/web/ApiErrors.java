@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 
+/** 将业务拒绝和请求校验错误转换为稳定的 HTTP 响应。 */
 @RestControllerAdvice
 public class ApiErrors {
   @ExceptionHandler(DomainException.class)

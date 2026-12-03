@@ -1,3 +1,4 @@
+/** 展示当前权益、公开机构资料及 VIP 管理。 */
 import React, { useRef, useState } from "react";
 import { id, query } from "./api";
 import { displayTime } from "./exam-organizer/model";

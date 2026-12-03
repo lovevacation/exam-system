@@ -2,14 +2,14 @@ package com.lazy.examsystem.space.service;
 
 import static com.lazy.examsystem.common.DomainException.require;
 
-import com.lazy.examsystem.identity.OrganizationAccess;
+import com.lazy.examsystem.identity.service.OrganizationAccess;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.SpaceRows.*;
-import com.lazy.examsystem.space.SpaceAccess;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 管理空间目录、资源引用和访问判断。 */
 @Service
 @Transactional
 public class SpaceService {

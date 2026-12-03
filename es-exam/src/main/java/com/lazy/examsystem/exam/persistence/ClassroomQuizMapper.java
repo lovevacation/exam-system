@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
+/** 维护课堂小测、参与名单和考生提交结果。 */
 @Mapper
 public interface ClassroomQuizMapper {
   record Quiz(

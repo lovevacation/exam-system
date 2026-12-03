@@ -1,3 +1,4 @@
+/** 按空间加载目标目录供表单选择。 */
 import { useEffect, useState } from "react";
 import { query } from "../api";
 

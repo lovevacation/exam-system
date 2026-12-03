@@ -1,9 +1,10 @@
 package com.lazy.examsystem.paper.persistence;
 
-import com.lazy.examsystem.paper.PaperSnapshotModel.*;
+import com.lazy.examsystem.paper.model.PaperSnapshotModel.*;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
+/** 保存整卷快照及其冻结的题目版本关系。 */
 @Mapper
 public interface PaperSnapshotMapper {
   @Insert(

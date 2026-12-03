@@ -1,3 +1,4 @@
+/** 统一资源详情的加载、取消与失败状态。 */
 import { useEffect, useState } from "react";
 
 export function useResource(call, path) {

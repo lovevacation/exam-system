@@ -1,3 +1,4 @@
+/** 统一游标翻页和请求取消。 */
 import { useEffect, useState } from "react";
 import { query } from "./api";
 

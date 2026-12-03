@@ -1,9 +1,9 @@
 package com.lazy.examsystem.exam.web;
 
-import com.lazy.examsystem.exam.AttemptModel.Answer;
+import com.lazy.examsystem.exam.model.AttemptModel.Answer;
 import com.lazy.examsystem.exam.service.LearningService;
 import com.lazy.examsystem.exam.service.LearningService.*;
-import com.lazy.examsystem.question.QuestionContent.Answers;
+import com.lazy.examsystem.question.model.QuestionContent.Answers;
 import com.lazy.examsystem.question.service.QuestionService.VersionView;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -11,6 +11,7 @@ import java.security.Principal;
 import java.util.*;
 import org.springframework.web.bind.annotation.*;
 
+/** 提供个人练习、反馈和成绩读取接口。 */
 @RestController
 @RequestMapping("/api/organizations/{org}/learning")
 public class LearningController {

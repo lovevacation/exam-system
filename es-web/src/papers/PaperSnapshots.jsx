@@ -1,3 +1,4 @@
+/** 浏览冻结快照及其版本详情。 */
 import React, { useEffect, useState } from "react";
 import { id, instant, query } from "../api";
 import { types } from "../data";

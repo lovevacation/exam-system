@@ -1,3 +1,4 @@
+/** 提供演示环境使用的本地展示数据。 */
 export const types = {
   SINGLE: "单选题",
   MULTIPLE: "多选题",

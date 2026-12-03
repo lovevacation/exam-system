@@ -1,3 +1,4 @@
+/** 录入考试时间、试卷和发布参数。 */
 import React, { useState } from "react";
 import { id } from "../api";
 import { Dialog, Notice, PageControls, QuestionBody } from "../ui";

@@ -9,6 +9,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 管理平台资料的创建、发布与公开读取。 */
 @Service
 public class PlatformResourceService {
   private final PlatformResourceMapper resources;
@@ -60,6 +61,7 @@ public class PlatformResourceService {
     require(fileData == null || fileData.length <= 1048576, 413, "附件超过上传大小限制");
     String id = OrganizationService.id();
     resources.insert(id, title.strip(), description.strip(), fileName, fileData, actor);
+    organization.auditPlatform(actor, "CREATE_PLATFORM_RESOURCE", id);
     return new Resource(id, title.strip(), description.strip(), false, fileName);
   }
 
@@ -67,5 +69,6 @@ public class PlatformResourceService {
   public void visibility(String actor, String id, boolean published) {
     organization.platform(actor);
     require(resources.setPublished(id, published) == 1, 404, "平台资源不存在");
+    organization.auditPlatform(actor, published ? "PUBLISH_PLATFORM_RESOURCE" : "UNPUBLISH_PLATFORM_RESOURCE", id);
   }
 }

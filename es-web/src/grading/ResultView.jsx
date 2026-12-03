@@ -1,3 +1,4 @@
+/** 展示分数、评分明细及当前发布状态。 */
 import React from "react";
 import { id } from "../api";
 import { displayTime } from "../exam-organizer/model";

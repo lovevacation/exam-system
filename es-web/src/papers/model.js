@@ -1,3 +1,4 @@
+/** 提供试卷草稿、结构和题槽的默认数据转换。 */
 export const structureId = () => crypto.randomUUID().replaceAll("-", "");
 
 export const paperStates = { DRAFT: "编辑中", COMPLETED: "已保存快照" };

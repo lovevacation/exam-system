@@ -1,11 +1,12 @@
 package com.lazy.launch;
 
-import com.lazy.examsystem.space.SpaceAccess;
+import com.lazy.examsystem.space.service.SpaceAccess;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Import;
 
+/** 启动独立题库服务。 */
 @SpringBootApplication(
     scanBasePackages = {
       "com.lazy.examsystem.runtime",
@@ -19,6 +20,8 @@ import org.springframework.context.annotation.Import;
 @Import({SpaceAccess.class})
 public class QuestionApplication {
   public static void main(String[] args) {
-    SpringApplication.run(QuestionApplication.class, args);
+    var application = new SpringApplication(QuestionApplication.class);
+    application.setDefaultProperties(java.util.Map.of("spring.application.name", "es-questionbase"));
+    application.run(args);
   }
 }

@@ -1,3 +1,4 @@
+/** 按偏移加载列表，取消过期请求并保留当前分页位置。 */
 import { useEffect, useState } from "react";
 import { query } from "./api";
 

@@ -4,13 +4,11 @@ import com.lazy.examsystem.persistence.OrgMapper;
 import com.lazy.examsystem.space.persistence.RetirementMapper;
 import java.time.*;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.scheduling.annotation.*;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 分批清理失去全部保留关系的资源正文，保留资源标识用于追溯。 */
-@Configuration
-@EnableScheduling
+@Service
 public class ResourceRetirement {
   private final RetirementMapper db;
   private final OrgMapper orgs;
@@ -28,7 +26,6 @@ public class ResourceRetirement {
     this.grace = grace;
   }
 
-  @Scheduled(fixedDelayString = "${exam.resources.sweep-ms:60000}")
   public void sweep() {
     if (grace < 0) return;
     var now = LocalDateTime.now(ZoneOffset.UTC);

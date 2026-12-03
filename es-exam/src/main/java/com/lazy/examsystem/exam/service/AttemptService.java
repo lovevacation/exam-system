@@ -1,20 +1,21 @@
 package com.lazy.examsystem.exam.service;
 
 import static com.lazy.examsystem.common.DomainException.require;
-import static com.lazy.examsystem.exam.AttemptModel.*;
+import static com.lazy.examsystem.exam.model.AttemptModel.*;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.*;
 import com.lazy.examsystem.common.DomainException;
-import com.lazy.examsystem.exam.*;
+import com.lazy.examsystem.exam.domain.AnswerValidator;
+import com.lazy.examsystem.exam.model.ExamModel;
 import com.lazy.examsystem.exam.persistence.AttemptMapper;
 import com.lazy.examsystem.exam.persistence.ExamMapper;
 import com.lazy.examsystem.exam.persistence.SubmissionJobMapper;
 import com.lazy.examsystem.exam.persistence.SubmissionJobMapper.Job;
-import com.lazy.examsystem.paper.*;
+import com.lazy.examsystem.paper.model.PaperSnapshotModel;
 import com.lazy.examsystem.paper.service.PaperSnapshotStore;
 import com.lazy.examsystem.persistence.*;
-import com.lazy.examsystem.question.QuestionRows.Attachment;
+import com.lazy.examsystem.question.persistence.QuestionRows.Attachment;
 import com.lazy.examsystem.question.service.QuestionService;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
@@ -27,9 +28,10 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/** 校验考生作答窗口并协调保存、封卷与评分。 */
 @Service
 public class AttemptService {
-  private final com.lazy.examsystem.identity.OrganizationAccess organization;
+  private final com.lazy.examsystem.identity.service.OrganizationAccess organization;
   private final OrgMapper orgs;
   private final ExamMapper exams;
   private final AttemptMapper db;
@@ -48,7 +50,7 @@ public class AttemptService {
   private int maxBytes;
 
   public AttemptService(
-      com.lazy.examsystem.identity.OrganizationAccess organization,
+      com.lazy.examsystem.identity.service.OrganizationAccess organization,
       OrgMapper orgs,
       ExamMapper exams,
       AttemptMapper db,
@@ -422,25 +424,25 @@ public class AttemptService {
     return outcome(true, "SUBMITTED", db.attempt(org, gate.candidate().id()));
   }
 
-  public void finishSubmission(Job job) {
-    if (queue.active(job) == null) return;
+  public boolean finishSubmission(Job job) {
+    if (queue.active(job) == null) return false;
     var exam = exams.exam(job.orgId(), job.examId());
     var candidate = exams.candidate(job.orgId(), job.examId(), job.memberId());
     var attempt = submittedAttempt(job, exam, candidate);
     // 题面解码、评分和成绩项序列化不持有写事务的场次及考生锁。
     var score = results.prepareSubmission(exam, attempt);
-    transactions.executeWithoutResult(status -> storeSubmission(job, score));
+    return Boolean.TRUE.equals(transactions.execute(status -> storeSubmission(job, score)));
   }
 
   /** 在短事务中复核封卷和任务版本，原子写入成绩并确认队列任务。 */
-  private void storeSubmission(Job job, ResultStore.PreparedScore score) {
+  private boolean storeSubmission(Job job, ResultStore.PreparedScore score) {
     var exam = shareExam(job.orgId(), job.examId());
     var candidate = exams.lockCandidate(job.orgId(), job.examId(), job.memberId());
-    if (queue.lockActive(job) == null) return;
+    if (queue.lockActive(job) == null) return false;
     var attempt = submittedAttempt(job, exam, candidate);
     snapshotReads.requireAvailable(exam);
     results.saveSubmission(exam, candidate, attempt, score);
-    queue.complete(job);
+    return queue.complete(job) == 1;
   }
 
   private Row submittedAttempt(Job job, ExamModel.Row exam, ExamModel.Candidate candidate) {

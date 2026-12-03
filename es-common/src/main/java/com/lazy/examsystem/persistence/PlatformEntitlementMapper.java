@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
+/** 持久化 VIP 权益及对外可见的机构目录。 */
 @Mapper
 public interface PlatformEntitlementMapper {
   record Vip(LocalDateTime startsAt, LocalDateTime expiresAt, LocalDateTime revokedAt, long revision) {}

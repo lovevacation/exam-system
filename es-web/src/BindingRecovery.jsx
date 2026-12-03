@@ -1,3 +1,4 @@
+/** 展示历史成员绑定并提交恢复申请。 */
 import React, { useState } from "react";
 import { ArrowLeft, UserRoundCheck } from "lucide-react";
 import { id } from "./api";

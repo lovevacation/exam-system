@@ -3,7 +3,7 @@ package com.lazy.examsystem.organization.service;
 import static com.lazy.examsystem.common.DomainException.require;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.lazy.examsystem.identity.OrganizationAccess;
+import com.lazy.examsystem.identity.service.OrganizationAccess;
 import com.lazy.examsystem.persistence.OrgMapper;
 import java.security.MessageDigest;
 import java.time.*;
@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 定义机构管理入口所用的变更命令。 */
 @Service
 public class OrganizationCommands {
   private final OrgMapper db;

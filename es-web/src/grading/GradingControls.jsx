@@ -1,3 +1,4 @@
+/** 封装成绩发布、纠错和阅卷状态操作。 */
 import React, { useState } from "react";
 import { Dialog, Notice, PageControls } from "../ui";
 import { useCursorPage } from "../useCursorPage";

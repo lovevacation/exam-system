@@ -1,25 +1,32 @@
 package com.lazy.examsystem.paper.service;
 
 import static com.lazy.examsystem.common.DomainException.require;
-import static com.lazy.examsystem.paper.PaperModel.*;
+import static com.lazy.examsystem.paper.model.PaperModel.*;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.*;
 import com.lazy.examsystem.common.*;
+import com.lazy.examsystem.common.permission.Capability;
+import com.lazy.examsystem.common.permission.PermissionGraph;
 import com.lazy.examsystem.exam.persistence.ExamMapper;
-import com.lazy.examsystem.identity.OrganizationAccess;
-import com.lazy.examsystem.paper.*;
-import com.lazy.examsystem.paper.PaperRows.Paper;
+import com.lazy.examsystem.identity.service.OrganizationAccess;
+import com.lazy.examsystem.paper.domain.PaperRules;
+import com.lazy.examsystem.paper.domain.WeightedMatcher;
+import com.lazy.examsystem.paper.model.PaperModel;
+import com.lazy.examsystem.paper.model.PaperSnapshotModel;
 import com.lazy.examsystem.paper.persistence.PaperMapper;
+import com.lazy.examsystem.paper.persistence.PaperRows;
+import com.lazy.examsystem.paper.persistence.PaperRows.Paper;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.Rows.Member;
 import com.lazy.examsystem.persistence.SpaceRows.*;
-import com.lazy.examsystem.question.*;
-import com.lazy.examsystem.question.QuestionCatalog;
-import com.lazy.examsystem.question.QuestionContent.*;
-import com.lazy.examsystem.question.QuestionRows.*;
+import com.lazy.examsystem.question.model.QuestionContent;
+import com.lazy.examsystem.question.model.QuestionContent.*;
+import com.lazy.examsystem.question.persistence.QuestionCatalog;
+import com.lazy.examsystem.question.persistence.QuestionRows;
+import com.lazy.examsystem.question.persistence.QuestionRows.*;
 import com.lazy.examsystem.question.service.QuestionService;
-import com.lazy.examsystem.space.SpaceAccess;
+import com.lazy.examsystem.space.service.SpaceAccess;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -28,6 +35,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 管理组卷草稿、自动抽题和整卷快照提交。 */
 @Service
 @Transactional
 public class PaperService {

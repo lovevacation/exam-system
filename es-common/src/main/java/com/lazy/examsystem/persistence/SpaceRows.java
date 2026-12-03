@@ -1,5 +1,6 @@
 package com.lazy.examsystem.persistence;
 
+/** 映射空间、目录和资源查询的结果。 */
 public final class SpaceRows {
   private SpaceRows() {}
 

@@ -1,7 +1,6 @@
--- Exam System · MySQL 8.4 · Flyway V19 schema snapshot
+-- Exam System · MySQL 8.4 · Flyway V25 schema snapshot
 -- Import only into an empty database for schema inspection or integration tooling.
 -- Normal application startup uses Flyway migrations.
-
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
 /*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
@@ -13,6 +12,7 @@
 /*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
+DROP TABLE IF EXISTS `account`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `account` (
@@ -26,6 +26,24 @@ CREATE TABLE `account` (
   UNIQUE KEY `login_key` (`login_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `account_vip`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `account_vip` (
+  `account_id` varchar(36) NOT NULL,
+  `starts_at` datetime(6) NOT NULL,
+  `expires_at` datetime(6) NOT NULL,
+  `revoked_at` datetime(6) DEFAULT NULL,
+  `revision` bigint NOT NULL DEFAULT '1',
+  `updated_by` varchar(36) NOT NULL,
+  PRIMARY KEY (`account_id`),
+  KEY `updated_by` (`updated_by`),
+  CONSTRAINT `account_vip_ibfk_1` FOREIGN KEY (`account_id`) REFERENCES `account` (`id`),
+  CONSTRAINT `account_vip_ibfk_2` FOREIGN KEY (`updated_by`) REFERENCES `account` (`id`),
+  CONSTRAINT `account_vip_chk_1` CHECK ((`starts_at` < `expires_at`))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `audit_event`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `audit_event` (
@@ -36,13 +54,16 @@ CREATE TABLE `audit_event` (
   `target_id` varchar(36) NOT NULL,
   `detail` varchar(4000) NOT NULL,
   `occurred_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `request_id` varchar(36) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `actor_account_id` (`actor_account_id`),
   KEY `audit_target` (`org_id`,`target_id`,`occurred_at`),
+  KEY `audit_event_time` (`occurred_at`,`id`),
   CONSTRAINT `audit_event_ibfk_1` FOREIGN KEY (`org_id`) REFERENCES `organization` (`id`),
   CONSTRAINT `audit_event_ibfk_2` FOREIGN KEY (`actor_account_id`) REFERENCES `account` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `auth_invalidation`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `auth_invalidation` (
@@ -55,6 +76,100 @@ CREATE TABLE `auth_invalidation` (
   CONSTRAINT `auth_invalidation_ibfk_1` FOREIGN KEY (`account_id`) REFERENCES `account` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `classroom_quiz`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `classroom_quiz` (
+  `id` varchar(36) NOT NULL,
+  `org_id` varchar(36) NOT NULL,
+  `context_id` varchar(36) NOT NULL,
+  `owner_member_id` varchar(36) NOT NULL,
+  `snapshot_id` varchar(36) NOT NULL,
+  `title` varchar(200) NOT NULL,
+  `opens_at` timestamp NOT NULL,
+  `closes_at` timestamp NOT NULL,
+  `duration_minutes` int NOT NULL,
+  `question_count` int NOT NULL,
+  `max_attempts` int NOT NULL,
+  `redraw` tinyint(1) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `org_id` (`org_id`,`id`),
+  KEY `org_id_2` (`org_id`,`context_id`),
+  KEY `classroom_quiz_owner` (`org_id`,`owner_member_id`,`id`),
+  KEY `classroom_quiz_snapshot` (`org_id`,`snapshot_id`),
+  CONSTRAINT `classroom_quiz_ibfk_1` FOREIGN KEY (`org_id`, `context_id`) REFERENCES `org_node` (`org_id`, `id`),
+  CONSTRAINT `classroom_quiz_ibfk_2` FOREIGN KEY (`org_id`, `owner_member_id`) REFERENCES `org_member` (`org_id`, `id`),
+  CONSTRAINT `classroom_quiz_ibfk_3` FOREIGN KEY (`org_id`, `snapshot_id`) REFERENCES `paper_snapshot` (`org_id`, `id`),
+  CONSTRAINT `classroom_quiz_chk_1` CHECK ((`opens_at` < `closes_at`)),
+  CONSTRAINT `classroom_quiz_chk_2` CHECK ((`duration_minutes` between 1 and 1440)),
+  CONSTRAINT `classroom_quiz_chk_3` CHECK ((`question_count` between 1 and 50)),
+  CONSTRAINT `classroom_quiz_chk_4` CHECK ((`max_attempts` between 1 and 10))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `classroom_quiz_assignment`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `classroom_quiz_assignment` (
+  `id` varchar(36) NOT NULL,
+  `org_id` varchar(36) NOT NULL,
+  `quiz_id` varchar(36) NOT NULL,
+  `member_id` varchar(36) NOT NULL,
+  `member_name` varchar(200) NOT NULL,
+  `closes_at` timestamp NOT NULL,
+  `revision` bigint NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `org_id` (`org_id`,`quiz_id`,`member_id`),
+  UNIQUE KEY `org_id_2` (`org_id`,`quiz_id`,`id`),
+  KEY `classroom_quiz_member` (`org_id`,`member_id`,`quiz_id`),
+  CONSTRAINT `classroom_quiz_assignment_ibfk_1` FOREIGN KEY (`org_id`, `quiz_id`) REFERENCES `classroom_quiz` (`org_id`, `id`),
+  CONSTRAINT `classroom_quiz_assignment_ibfk_2` FOREIGN KEY (`org_id`, `member_id`) REFERENCES `org_member` (`org_id`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `classroom_quiz_attempt`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `classroom_quiz_attempt` (
+  `id` varchar(36) NOT NULL,
+  `org_id` varchar(36) NOT NULL,
+  `quiz_id` varchar(36) NOT NULL,
+  `assignment_id` varchar(36) NOT NULL,
+  `attempt_no` int NOT NULL,
+  `started_at` timestamp NOT NULL,
+  `deadline_at` timestamp NOT NULL,
+  `submitted_at` timestamp NULL DEFAULT NULL,
+  `state` varchar(20) NOT NULL,
+  `revision` bigint NOT NULL DEFAULT '0',
+  `submitted_from_revision` bigint DEFAULT NULL,
+  `submission_hash` varchar(64) DEFAULT NULL,
+  `positions_json` longtext NOT NULL,
+  `answers_json` longtext NOT NULL,
+  `score` decimal(12,2) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `org_id` (`org_id`,`assignment_id`,`attempt_no`),
+  KEY `org_id_2` (`org_id`,`quiz_id`,`assignment_id`),
+  KEY `classroom_quiz_attempt_due` (`state`,`deadline_at`),
+  CONSTRAINT `classroom_quiz_attempt_ibfk_1` FOREIGN KEY (`org_id`, `quiz_id`, `assignment_id`) REFERENCES `classroom_quiz_assignment` (`org_id`, `quiz_id`, `id`),
+  CONSTRAINT `classroom_quiz_attempt_chk_1` CHECK ((`started_at` < `deadline_at`)),
+  CONSTRAINT `classroom_quiz_attempt_chk_2` CHECK ((`state` in (_utf8mb4'IN_PROGRESS',_utf8mb4'SUBMITTED',_utf8mb4'AUTO_SUBMITTED')))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `classroom_quiz_request`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `classroom_quiz_request` (
+  `org_id` varchar(36) NOT NULL,
+  `actor_account_id` varchar(36) NOT NULL,
+  `request_key` varchar(100) NOT NULL,
+  `request_hash` varchar(64) NOT NULL,
+  `quiz_id` varchar(36) NOT NULL,
+  PRIMARY KEY (`org_id`,`actor_account_id`,`request_key`),
+  KEY `org_id` (`org_id`,`quiz_id`),
+  KEY `actor_account_id` (`actor_account_id`),
+  CONSTRAINT `classroom_quiz_request_ibfk_1` FOREIGN KEY (`org_id`, `quiz_id`) REFERENCES `classroom_quiz` (`org_id`, `id`),
+  CONSTRAINT `classroom_quiz_request_ibfk_2` FOREIGN KEY (`actor_account_id`) REFERENCES `account` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `draft_attachment`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `draft_attachment` (
@@ -69,6 +184,7 @@ CREATE TABLE `draft_attachment` (
   CONSTRAINT `draft_attachment_chk_1` CHECK ((`purpose` in (_utf8mb4'BODY',_utf8mb4'ANSWER')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `exam_activity`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `exam_activity` (
@@ -89,6 +205,7 @@ CREATE TABLE `exam_activity` (
   `published_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `invalidation_reason` varchar(2000) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `org_id` (`org_id`,`id`),
   KEY `org_id_2` (`org_id`,`context_id`),
@@ -100,9 +217,11 @@ CREATE TABLE `exam_activity` (
   CONSTRAINT `exam_activity_ibfk_4` FOREIGN KEY (`org_id`, `snapshot_id`) REFERENCES `paper_snapshot` (`org_id`, `id`),
   CONSTRAINT `exam_activity_chk_1` CHECK ((`state` in (_utf8mb4'DRAFT',_utf8mb4'PUBLISHED',_utf8mb4'CANCELLED',_utf8mb4'DISCARDED'))),
   CONSTRAINT `exam_activity_chk_2` CHECK (((`duration_minutes` > 0) and (`duration_minutes` <= 10080))),
-  CONSTRAINT `exam_activity_chk_3` CHECK ((`start_at` < `end_at`))
+  CONSTRAINT `exam_activity_chk_3` CHECK ((`start_at` < `end_at`)),
+  CONSTRAINT `exam_invalidation_requires_publication` CHECK (((`invalidation_reason` is null) or (`state` = _utf8mb4'PUBLISHED')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `exam_archive`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `exam_archive` (
@@ -118,6 +237,7 @@ CREATE TABLE `exam_archive` (
   CONSTRAINT `exam_archive_ibfk_2` FOREIGN KEY (`org_id`, `space_id`) REFERENCES `space` (`org_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `exam_attempt`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `exam_attempt` (
@@ -146,6 +266,7 @@ CREATE TABLE `exam_attempt` (
   CONSTRAINT `exam_attempt_chk_2` CHECK ((`started_at` < `deadline_at`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `exam_candidate`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `exam_candidate` (
@@ -169,6 +290,7 @@ CREATE TABLE `exam_candidate` (
   CONSTRAINT `exam_candidate_chk_1` CHECK ((`participation` in (_utf8mb4'NOT_STARTED',_utf8mb4'IN_PROGRESS',_utf8mb4'SUBMITTED',_utf8mb4'ABSENT')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `exam_organizer_history`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `exam_organizer_history` (
@@ -181,6 +303,7 @@ CREATE TABLE `exam_organizer_history` (
   CONSTRAINT `exam_organizer_history_ibfk_2` FOREIGN KEY (`org_id`, `member_id`) REFERENCES `org_member` (`org_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `exam_request`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `exam_request` (
@@ -196,6 +319,7 @@ CREATE TABLE `exam_request` (
   CONSTRAINT `exam_request_ibfk_2` FOREIGN KEY (`actor_account_id`) REFERENCES `account` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `exam_result`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `exam_result` (
@@ -220,6 +344,7 @@ CREATE TABLE `exam_result` (
   `finalized_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `scored_attempt_revision` bigint DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `org_id` (`org_id`,`id`),
   UNIQUE KEY `org_id_2` (`org_id`,`candidate_id`),
@@ -237,6 +362,7 @@ CREATE TABLE `exam_result` (
   CONSTRAINT `exam_result_chk_2` CHECK ((`grading_state` in (_utf8mb4'PENDING',_utf8mb4'PARTIAL',_utf8mb4'FINAL')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `exam_result_policy`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `exam_result_policy` (
@@ -249,6 +375,7 @@ CREATE TABLE `exam_result_policy` (
   CONSTRAINT `exam_result_policy_chk_1` CHECK ((`mode` in (_utf8mb4'HIDDEN',_utf8mb4'SCORE',_utf8mb4'DETAILS')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `exam_roster_ref`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `exam_roster_ref` (
@@ -256,6 +383,7 @@ CREATE TABLE `exam_roster_ref` (
   PRIMARY KEY (`archive_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `exam_snapshot_binding`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `exam_snapshot_binding` (
@@ -269,6 +397,26 @@ CREATE TABLE `exam_snapshot_binding` (
   CONSTRAINT `exam_snapshot_binding_ibfk_2` FOREIGN KEY (`org_id`, `snapshot_id`) REFERENCES `paper_snapshot` (`org_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `exam_submission_job`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `exam_submission_job` (
+  `org_id` varchar(36) NOT NULL,
+  `attempt_id` varchar(36) NOT NULL,
+  `available_at` timestamp NOT NULL,
+  `failures` int NOT NULL DEFAULT '0',
+  `attempt_revision` bigint NOT NULL DEFAULT '0',
+  `recovery_revision` bigint NOT NULL DEFAULT '0',
+  `failed_at` timestamp NULL DEFAULT NULL,
+  `last_error` varchar(120) DEFAULT NULL,
+  `request_id` varchar(36) DEFAULT NULL,
+  PRIMARY KEY (`org_id`,`attempt_id`),
+  KEY `exam_submission_due` (`available_at`,`org_id`,`attempt_id`),
+  KEY `exam_submission_ready` (`failed_at`,`available_at`,`org_id`,`attempt_id`),
+  CONSTRAINT `exam_submission_job_ibfk_1` FOREIGN KEY (`org_id`, `attempt_id`) REFERENCES `exam_attempt` (`org_id`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `grading_record`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `grading_record` (
@@ -289,6 +437,7 @@ CREATE TABLE `grading_record` (
   CONSTRAINT `grading_record_ibfk_1` FOREIGN KEY (`org_id`, `result_id`, `task_id`) REFERENCES `grading_task` (`org_id`, `result_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `grading_task`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `grading_task` (
@@ -317,6 +466,7 @@ CREATE TABLE `grading_task` (
   CONSTRAINT `grading_task_chk_2` CHECK ((`state` in (_utf8mb4'ACTIVE',_utf8mb4'REPLACED',_utf8mb4'COMPLETED',_utf8mb4'CANCELLED')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `learning_creation`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `learning_creation` (
@@ -329,6 +479,7 @@ CREATE TABLE `learning_creation` (
   CONSTRAINT `learning_creation_ibfk_1` FOREIGN KEY (`org_id`, `owner_id`) REFERENCES `org_member` (`org_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `learning_policy`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `learning_policy` (
@@ -340,6 +491,7 @@ CREATE TABLE `learning_policy` (
   CONSTRAINT `learning_policy_chk_1` CHECK (((`session_seconds` > 0) and (`score_seconds` >= `session_seconds`)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `learning_run`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `learning_run` (
@@ -359,6 +511,7 @@ CREATE TABLE `learning_run` (
   CONSTRAINT `learning_run_ibfk_1` FOREIGN KEY (`org_id`, `owner_id`) REFERENCES `org_member` (`org_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `learning_score`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `learning_score` (
@@ -370,6 +523,7 @@ CREATE TABLE `learning_score` (
   CONSTRAINT `learning_score_ibfk_1` FOREIGN KEY (`run_id`) REFERENCES `learning_run` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `membership_category`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `membership_category` (
@@ -385,6 +539,7 @@ CREATE TABLE `membership_category` (
   CONSTRAINT `membership_category_chk_1` CHECK ((`category` in (_utf8mb4'STUDENT',_utf8mb4'STAFF',_utf8mb4'OTHER')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `node_membership`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `node_membership` (
@@ -397,6 +552,7 @@ CREATE TABLE `node_membership` (
   CONSTRAINT `node_membership_ibfk_2` FOREIGN KEY (`org_id`, `member_id`) REFERENCES `org_member` (`org_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `org_command_receipt`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `org_command_receipt` (
@@ -414,6 +570,7 @@ CREATE TABLE `org_command_receipt` (
   CONSTRAINT `org_command_receipt_ibfk_2` FOREIGN KEY (`actor_id`) REFERENCES `account` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `org_member`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `org_member` (
@@ -430,6 +587,7 @@ CREATE TABLE `org_member` (
   CONSTRAINT `org_member_ibfk_2` FOREIGN KEY (`account_id`) REFERENCES `account` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `org_node`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `org_node` (
@@ -445,6 +603,7 @@ CREATE TABLE `org_node` (
   CONSTRAINT `org_node_ibfk_2` FOREIGN KEY (`org_id`, `parent_id`) REFERENCES `org_node` (`org_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `org_role`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `org_role` (
@@ -463,6 +622,7 @@ CREATE TABLE `org_role` (
   CONSTRAINT `org_role_ibfk_2` FOREIGN KEY (`org_id`, `parent_role_id`) REFERENCES `org_role` (`org_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `organization`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `organization` (
@@ -473,6 +633,7 @@ CREATE TABLE `organization` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `paper`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `paper` (
@@ -499,6 +660,7 @@ CREATE TABLE `paper` (
   CONSTRAINT `paper_chk_1` CHECK ((`state` in (_utf8mb4'DRAFT',_utf8mb4'COMPLETED',_utf8mb4'DISCARDED')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `paper_request`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `paper_request` (
@@ -514,6 +676,7 @@ CREATE TABLE `paper_request` (
   CONSTRAINT `paper_request_ibfk_2` FOREIGN KEY (`actor_account_id`) REFERENCES `account` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `paper_snapshot`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `paper_snapshot` (
@@ -538,6 +701,23 @@ CREATE TABLE `paper_snapshot` (
   CONSTRAINT `paper_snapshot_ibfk_2` FOREIGN KEY (`org_id`, `paper_id`) REFERENCES `paper` (`org_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `platform_audit_event`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `platform_audit_event` (
+  `id` varchar(36) NOT NULL,
+  `actor_account_id` varchar(36) NOT NULL,
+  `action` varchar(80) NOT NULL,
+  `target_id` varchar(36) NOT NULL,
+  `request_id` varchar(36) DEFAULT NULL,
+  `occurred_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `platform_audit_actor` (`actor_account_id`),
+  KEY `platform_audit_time` (`occurred_at`,`id`),
+  CONSTRAINT `platform_audit_actor` FOREIGN KEY (`actor_account_id`) REFERENCES `account` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `platform_resource`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `platform_resource` (
@@ -554,6 +734,7 @@ CREATE TABLE `platform_resource` (
   CONSTRAINT `platform_resource_ibfk_1` FOREIGN KEY (`created_by`) REFERENCES `account` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `previous_member_binding`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `previous_member_binding` (
@@ -566,6 +747,7 @@ CREATE TABLE `previous_member_binding` (
   CONSTRAINT `previous_member_binding_ibfk_2` FOREIGN KEY (`account_id`) REFERENCES `account` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `question`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `question` (
@@ -585,6 +767,7 @@ CREATE TABLE `question` (
   CONSTRAINT `question_chk_1` CHECK ((`state` in (_utf8mb4'DRAFT',_utf8mb4'ACTIVE',_utf8mb4'RETIRED',_utf8mb4'DISCARDED')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `question_attachment`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `question_attachment` (
@@ -602,6 +785,7 @@ CREATE TABLE `question_attachment` (
   CONSTRAINT `question_attachment_ibfk_1` FOREIGN KEY (`org_id`, `uploaded_by`) REFERENCES `org_member` (`org_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `question_draft`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `question_draft` (
@@ -631,6 +815,7 @@ CREATE TABLE `question_draft` (
   CONSTRAINT `question_draft_chk_1` CHECK ((`state` in (_utf8mb4'ACTIVE',_utf8mb4'COMPLETED',_utf8mb4'DISCARDED')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `question_request`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `question_request` (
@@ -646,6 +831,7 @@ CREATE TABLE `question_request` (
   CONSTRAINT `question_request_ibfk_2` FOREIGN KEY (`actor_account_id`) REFERENCES `account` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `question_version`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `question_version` (
@@ -668,6 +854,7 @@ CREATE TABLE `question_version` (
   CONSTRAINT `question_version_ibfk_1` FOREIGN KEY (`org_id`, `question_id`) REFERENCES `question` (`org_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `resource`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `resource` (
@@ -683,6 +870,7 @@ CREATE TABLE `resource` (
   CONSTRAINT `resource_chk_2` CHECK ((`stage` in (_utf8mb4'BUSINESS',_utf8mb4'SPACE')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `resource_attachment`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `resource_attachment` (
@@ -698,6 +886,7 @@ CREATE TABLE `resource_attachment` (
   CONSTRAINT `resource_attachment_chk_1` CHECK ((`purpose` in (_utf8mb4'BODY',_utf8mb4'ANSWER')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `resource_ref`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `resource_ref` (
@@ -715,6 +904,7 @@ CREATE TABLE `resource_ref` (
   CONSTRAINT `resource_ref_ibfk_3` FOREIGN KEY (`org_id`, `space_id`, `directory_id`) REFERENCES `space_directory` (`org_id`, `space_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `resource_retirement`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `resource_retirement` (
@@ -725,6 +915,7 @@ CREATE TABLE `resource_retirement` (
   CONSTRAINT `resource_retirement_ibfk_1` FOREIGN KEY (`org_id`, `resource_id`) REFERENCES `resource` (`org_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `role_assignment`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `role_assignment` (
@@ -737,6 +928,7 @@ CREATE TABLE `role_assignment` (
   CONSTRAINT `role_assignment_ibfk_2` FOREIGN KEY (`org_id`, `member_id`) REFERENCES `org_member` (`org_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `role_capability`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `role_capability` (
@@ -748,6 +940,7 @@ CREATE TABLE `role_capability` (
   CONSTRAINT `role_capability_ibfk_1` FOREIGN KEY (`org_id`, `role_id`) REFERENCES `org_role` (`org_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `role_space_access`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `role_space_access` (
@@ -762,6 +955,7 @@ CREATE TABLE `role_space_access` (
   CONSTRAINT `role_space_access_chk_1` CHECK ((`access_level` between 0 and 3))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `score_change`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `score_change` (
@@ -784,6 +978,7 @@ CREATE TABLE `score_change` (
   CONSTRAINT `score_change_ibfk_1` FOREIGN KEY (`org_id`, `result_id`, `task_id`) REFERENCES `grading_task` (`org_id`, `result_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `space`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `space` (
@@ -801,6 +996,7 @@ CREATE TABLE `space` (
   CONSTRAINT `space_status` CHECK ((`status` in (_utf8mb4'ACTIVE',_utf8mb4'DISABLED',_utf8mb4'DELETED')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `space_directory`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `space_directory` (
@@ -817,6 +1013,7 @@ CREATE TABLE `space_directory` (
   CONSTRAINT `space_directory_ibfk_2` FOREIGN KEY (`org_id`, `space_id`, `parent_id`) REFERENCES `space_directory` (`org_id`, `space_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `version_attachment`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `version_attachment` (

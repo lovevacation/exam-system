@@ -1,3 +1,4 @@
+/** 提供练习状态、作答和成绩的显示规则。 */
 export const learningModes = { PRACTICE: "单题练习", SELF_TEST: "自测" };
 
 export function learningStatus(record) {

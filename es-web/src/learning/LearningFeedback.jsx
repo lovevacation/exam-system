@@ -1,3 +1,4 @@
+/** 在服务端允许时显示练习反馈。 */
 import React, { useState } from "react";
 import { id } from "../api";
 import { ContentFields } from "../questions/ContentFields";

@@ -1,3 +1,4 @@
+/** 查看空间中的考试归档及相关记录。 */
 import React, { useState } from "react";
 import { id } from "../api";
 import { displayTime, participation } from "../exam-organizer/model";

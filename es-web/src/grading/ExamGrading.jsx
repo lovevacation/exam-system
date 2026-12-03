@@ -1,3 +1,4 @@
+/** 汇总场次阅卷进度及负责人操作入口。 */
 import React, { useState } from "react";
 import { id } from "../api";
 import { Dialog, downloadFile, Notice, PageControls } from "../ui";

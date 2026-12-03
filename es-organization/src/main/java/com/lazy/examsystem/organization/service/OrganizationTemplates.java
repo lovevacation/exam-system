@@ -1,12 +1,12 @@
 package com.lazy.examsystem.organization.service;
 
-import static com.lazy.examsystem.common.Capability.*;
 import static com.lazy.examsystem.common.DomainException.require;
+import static com.lazy.examsystem.common.permission.Capability.*;
 
-import com.lazy.examsystem.common.Capability;
 import com.lazy.examsystem.common.DomainException;
-import com.lazy.examsystem.common.PermissionGraph;
-import com.lazy.examsystem.identity.OrganizationAccess;
+import com.lazy.examsystem.common.permission.Capability;
+import com.lazy.examsystem.common.permission.PermissionGraph;
+import com.lazy.examsystem.identity.service.OrganizationAccess;
 import com.lazy.examsystem.organization.service.OrganizationService.ManagementContext;
 import com.lazy.examsystem.persistence.OrgMapper;
 import com.lazy.examsystem.persistence.Rows.Role;
@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 管理可复用的机构配置模板及其应用流程。 */
 @Service
 public class OrganizationTemplates {
   public record NodeSpec(String key, String parent, String name) {}

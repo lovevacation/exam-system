@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
+/** 定位无保留关系的资源并清除到期正文。 */
 @Mapper
 public interface RetirementMapper {
   record Candidate(String orgId, String resourceId, String type, LocalDateTime observedAt) {}

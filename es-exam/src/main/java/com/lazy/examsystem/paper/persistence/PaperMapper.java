@@ -1,10 +1,11 @@
 package com.lazy.examsystem.paper.persistence;
 
-import com.lazy.examsystem.paper.PaperRows.*;
+import com.lazy.examsystem.paper.persistence.PaperRows.*;
 import java.math.BigDecimal;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
+/** 保存组卷草稿、结构、题槽及修订。 */
 @Mapper
 public interface PaperMapper {
   @Insert(

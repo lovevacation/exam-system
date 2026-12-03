@@ -1,3 +1,4 @@
+/** 展示考生可进入的任务及其状态。 */
 import React, { useEffect, useState } from "react";
 import { CalendarDays } from "lucide-react";
 import { displayTime } from "../exam-organizer/model";

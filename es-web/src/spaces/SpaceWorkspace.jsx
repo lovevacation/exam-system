@@ -1,3 +1,4 @@
+/** 组织空间浏览、目录管理及设置入口。 */
 import React, { useEffect, useState } from "react";
 import { Layers } from "lucide-react";
 import { id, query } from "../api";

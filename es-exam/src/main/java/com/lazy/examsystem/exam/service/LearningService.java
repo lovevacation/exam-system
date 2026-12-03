@@ -5,14 +5,20 @@ import static com.lazy.examsystem.common.DomainException.require;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lazy.examsystem.common.*;
-import com.lazy.examsystem.exam.*;
-import com.lazy.examsystem.exam.AttemptModel.Answer;
+import com.lazy.examsystem.common.permission.Capability;
+import com.lazy.examsystem.exam.domain.AnswerValidator;
+import com.lazy.examsystem.exam.domain.AutoScorer;
+import com.lazy.examsystem.exam.model.AttemptModel.Answer;
 import com.lazy.examsystem.exam.persistence.LearningMapper;
 import com.lazy.examsystem.exam.persistence.LearningMapper.Run;
-import com.lazy.examsystem.identity.OrganizationAccess;
-import com.lazy.examsystem.paper.*;
+import com.lazy.examsystem.identity.service.OrganizationAccess;
+import com.lazy.examsystem.paper.domain.PaperRules;
+import com.lazy.examsystem.paper.model.PaperModel;
+import com.lazy.examsystem.paper.model.PaperSnapshotModel;
 import com.lazy.examsystem.persistence.OrgMapper;
-import com.lazy.examsystem.question.*;
+import com.lazy.examsystem.question.model.QuestionContent;
+import com.lazy.examsystem.question.persistence.QuestionCatalog;
+import com.lazy.examsystem.question.persistence.QuestionRows;
 import com.lazy.examsystem.question.service.QuestionService;
 import java.math.BigDecimal;
 import java.time.*;
@@ -23,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+/** 维护个人练习会话、答题反馈和成绩期限。 */
 @Service
 @Transactional
 public class LearningService {

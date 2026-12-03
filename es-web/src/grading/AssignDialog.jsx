@@ -1,3 +1,4 @@
+/** 配置阅卷分派范围、执行者和分派策略。 */
 import React, { useState } from "react";
 import { id } from "../api";
 import { coordinateLabel } from "../exam-organizer/model";

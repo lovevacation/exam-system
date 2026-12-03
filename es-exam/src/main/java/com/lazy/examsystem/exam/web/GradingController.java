@@ -1,10 +1,10 @@
 package com.lazy.examsystem.exam.web;
 
-import com.lazy.examsystem.common.PeopleSelector.*;
-import com.lazy.examsystem.exam.*;
-import com.lazy.examsystem.exam.ExamModel.Page;
-import com.lazy.examsystem.exam.GradingModel.*;
-import com.lazy.examsystem.exam.GradingModel.Record;
+import com.lazy.examsystem.common.permission.PeopleSelector.*;
+import com.lazy.examsystem.exam.model.ExamModel;
+import com.lazy.examsystem.exam.model.ExamModel.Page;
+import com.lazy.examsystem.exam.model.GradingModel.*;
+import com.lazy.examsystem.exam.model.GradingModel.Record;
 import com.lazy.examsystem.exam.persistence.SubmissionJobMapper.FailedJob;
 import com.lazy.examsystem.exam.service.GradingService;
 import jakarta.validation.Valid;
@@ -14,6 +14,7 @@ import java.util.List;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
+/** 提供阅卷分派、成绩更正和归档接口。 */
 @RestController
 @RequestMapping("/api/organizations/{org}")
 public class GradingController {
@@ -204,7 +205,7 @@ public class GradingController {
   }
 
   private ResponseEntity<byte[]> attachment(
-      com.lazy.examsystem.question.QuestionRows.Attachment a) {
+      com.lazy.examsystem.question.persistence.QuestionRows.Attachment a) {
     return ResponseEntity.ok()
         .contentType(MediaType.parseMediaType(a.mimeType()))
         .header(HttpHeaders.CACHE_CONTROL, "no-store")

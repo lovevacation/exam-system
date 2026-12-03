@@ -1,3 +1,4 @@
+/** 按目录浏览空间内容及可访问的资源引用。 */
 import React, { useEffect, useState } from "react";
 import { Folder, GitFork, Plus, Share2 } from "lucide-react";
 import { id, query } from "../api";

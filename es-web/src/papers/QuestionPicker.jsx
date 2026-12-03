@@ -1,3 +1,4 @@
+/** 在可访问题库中查找并选择题目。 */
 import React, { useEffect, useState } from "react";
 import { id, query } from "../api";
 import { types } from "../data";

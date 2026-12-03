@@ -1,3 +1,4 @@
+/** 复用机构管理表单的提交、禁用和错误展示。 */
 import React from "react";
 
 export function Selector({ name, label, items, text = (item) => item.name, value, optional = false, onChange }) {

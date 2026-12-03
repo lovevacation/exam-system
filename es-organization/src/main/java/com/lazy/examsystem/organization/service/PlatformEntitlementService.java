@@ -2,8 +2,8 @@ package com.lazy.examsystem.organization.service;
 
 import static com.lazy.examsystem.common.DomainException.require;
 
-import com.lazy.examsystem.identity.PlatformEntitlements;
-import com.lazy.examsystem.identity.PlatformEntitlements.VipStatus;
+import com.lazy.examsystem.identity.service.PlatformEntitlements;
+import com.lazy.examsystem.identity.service.PlatformEntitlements.VipStatus;
 import com.lazy.examsystem.persistence.PlatformEntitlementMapper;
 import com.lazy.examsystem.persistence.PlatformEntitlementMapper.PublicOrganization;
 import com.lazy.examsystem.persistence.PlatformEntitlementMapper.Vip;
@@ -55,6 +55,7 @@ public class PlatformEntitlementService {
     require((current == null ? 0 : current.revision()) == revision, 409, "VIP 权益已变化");
     if (revision == 0) db.grant(account, startsAt, expiresAt, actor);
     else require(db.change(account, startsAt, expiresAt, revision, actor) == 1, 409, "VIP 权益已变化");
+    organizations.auditPlatform(actor, "GRANT_VIP", account);
     return view(db.vip(account));
   }
 
@@ -64,6 +65,7 @@ public class PlatformEntitlementService {
     require(db.lockAccount(account) != null, 404, "未找到有效账号");
     // 保留已撤销记录及其修订，旧页面的操作会在修订校验时被拒绝。
     require(db.revoke(account, revision, entitlements.now(), actor) == 1, 409, "VIP 权益已撤销或已变化");
+    organizations.auditPlatform(actor, "REVOKE_VIP", account);
     return view(db.vip(account));
   }
 

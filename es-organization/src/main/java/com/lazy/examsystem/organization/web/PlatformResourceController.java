@@ -14,6 +14,7 @@ import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+/** 提供平台资料的公开浏览和管理员发布入口。 */
 @RestController
 @RequestMapping("/api")
 public class PlatformResourceController {

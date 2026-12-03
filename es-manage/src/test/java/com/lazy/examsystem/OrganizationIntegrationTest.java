@@ -1,5 +1,6 @@
 package com.lazy.examsystem;
 
+import static org.hamcrest.Matchers.contains;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.json.JsonCompareMode.STRICT;
@@ -7,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.lazy.examsystem.common.*;
+import com.lazy.examsystem.common.permission.Capability;
 import com.lazy.examsystem.organization.service.OrganizationService;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.Rows.*;
@@ -45,6 +47,29 @@ class OrganizationIntegrationTest {
     root = o.rootNodeId();
     role = db.roles(org).getFirst().id();
     member = db.members(org).getFirst().id();
+  }
+
+  @Test
+  void mutationTraceAppearsInAuditAndOnlyPlatformAdminsCanListAcrossOrganizations() throws Exception {
+    var auth = httpBasic(platform, "test-password-123");
+    var path = "/api/platform/audit-events";
+    String login = UUID.randomUUID().toString();
+    var response = mvc.perform(post("/api/platform/accounts").with(auth)
+            .header("X-Request-Id", "invalid-request-id")
+            .contentType("application/json")
+            .content(json.writeValueAsString(Map.of("login", login, "password", "test-password-123"))))
+        .andExpect(status().isOk()).andReturn().getResponse();
+    var trace = response.getHeader("X-Request-Id");
+    assertNotNull(trace);
+    assertEquals(trace, UUID.fromString(trace).toString());
+    mvc.perform(get(path).with(auth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.requestId == '%s')].action".formatted(trace))
+            .value(contains("CREATE_ACCOUNT")));
+    mvc.perform(get(path).with(httpBasic(db.account(admin).loginKey(), "test-password-123")))
+        .andExpect(status().isForbidden());
+    mvc.perform(get(path)).andExpect(status().isUnauthorized())
+        .andExpect(header().exists("X-Request-Id"));
   }
 
   @Test

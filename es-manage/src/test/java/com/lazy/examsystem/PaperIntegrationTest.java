@@ -7,17 +7,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.*;
 import com.lazy.examsystem.common.*;
+import com.lazy.examsystem.common.permission.Capability;
 import com.lazy.examsystem.organization.service.OrganizationService;
-import com.lazy.examsystem.paper.*;
-import com.lazy.examsystem.paper.PaperModel.*;
+import com.lazy.examsystem.paper.model.PaperModel.*;
 import com.lazy.examsystem.paper.persistence.PaperMapper;
 import com.lazy.examsystem.paper.service.PaperService;
 import com.lazy.examsystem.paper.service.PaperService.*;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.Rows.*;
 import com.lazy.examsystem.persistence.SpaceRows.*;
-import com.lazy.examsystem.question.*;
-import com.lazy.examsystem.question.QuestionContent.*;
+import com.lazy.examsystem.question.model.QuestionContent;
+import com.lazy.examsystem.question.model.QuestionContent.*;
 import com.lazy.examsystem.question.service.QuestionService;
 import com.lazy.examsystem.question.service.QuestionService.Completed;
 import com.lazy.examsystem.space.service.SpaceService;

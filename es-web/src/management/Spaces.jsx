@@ -1,3 +1,4 @@
+/** 管理机构空间及角色访问档位。 */
 import React from "react";
 import { useState } from "react";
 import { SpaceSettings } from "../spaces/SpaceSettings";

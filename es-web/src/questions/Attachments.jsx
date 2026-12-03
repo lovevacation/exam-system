@@ -1,3 +1,4 @@
+/** 上传和维护题目附件引用。 */
 import React, { useEffect, useState } from "react";
 import { id } from "../api";
 import { Dialog, downloadFile, Notice } from "../ui";

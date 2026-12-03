@@ -1,13 +1,13 @@
 package com.lazy.examsystem.question.web;
 
-import com.lazy.examsystem.question.*;
-import com.lazy.examsystem.question.QuestionContent.*;
+import com.lazy.examsystem.question.model.QuestionContent.*;
 import com.lazy.examsystem.question.service.QuestionService;
 import com.lazy.examsystem.question.service.QuestionService.*;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+/** 提供面向公开空间的题目浏览入口。 */
 @RestController
 @RequestMapping("/api/public/organizations/{org}/spaces/{space}/questions")
 public class PublicQuestionController {

@@ -17,6 +17,24 @@
 
 :{$GATEWAY_PORT:8080} {
 	bind 127.0.0.1
+
+	# 日志只保留请求编号、受控状态、耗时及大小等元数据。
+	log {
+		format filter {
+			wrap json
+			fields {
+				request delete
+				resp_headers delete
+				user_id delete
+				uuid delete
+			}
+		}
+	}
+
+	handle_errors {
+		header >X-Request-Id {http.request.uuid}
+		respond "" {err.status_code}
+	}
 	@createSpace {
 		method POST
 		path_regexp createSpace ^/api/organizations/[^/]+/spaces$
@@ -31,6 +49,9 @@
 	}
 
 	route {
+		request_header X-Request-Id {http.request.uuid}
+		header >X-Request-Id {http.request.uuid}
+		log_append request_id {http.request.uuid}
 		# 丢弃客户端提供的内部身份信息，再由认证入口生成可信凭据。
 		request_header -X-Exam-Identity
 		request_header -X-Exam-Audience

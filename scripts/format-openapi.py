@@ -8,6 +8,7 @@ ROOT = 'com.lazy.examsystem.'
 COMPONENTS = '#/components/schemas/'
 MODULES = {
     'session': ('账号登录与会话', 'es-auth', '账号密码登录及 Redis 会话。'),
+    'platform-audit': ('平台操作审计', 'es-organization', '仅平台管理员可读取平台及跨机构操作记录。'),
     'platform-entitlement': ('平台权益与机构 AI', 'es-organization', 'VIP 和机构 AI 任命分别生效。机构 AI 还须满足资源权限。'),
     'platform-resource': ('平台公共资源', 'es-organization', '匿名读取已公开资源。草稿和发布操作限平台管理员。'),
     'organization': ('机构与权限', 'es-organization', '管理请求按本机构和所选层级鉴权。'),
@@ -98,6 +99,7 @@ RULES = {
 }
 
 SUMMARIES = {
+    'events': '分页查看平台操作审计',
     'myEntitlements': '查看本人平台权益', 'organizationAi': '查看本机构的 AI 使用资格',
     'publicOrganizations': '浏览有对外公开资料的机构', 'vip': '查看目标账号的 VIP 权益',
     'grantVip': '设置 VIP 生效和到期时间', 'revokeVip': '撤销 VIP 权益',
@@ -215,7 +217,47 @@ def sample(schema, schemas, name='', depth=0):
         return False
     return ID if name.endswith('Id') else '示例' * max(1, (schema.get('minLength', 1) + 1) // 2)
 
+# Keep published schema identifiers stable when Java types move between packages.
+SCHEMA_ALIASES = {
+    'auth.service.SessionAccounts.BrowserSession': 'auth.SessionController.BrowserSession',
+    'auth.service.AccountSessions': 'auth.AccountSessions',
+    'auth.web.SessionController': 'auth.SessionController',
+    'common.permission.PeopleSelector': 'common.PeopleSelector',
+    'common.permission.Capability': 'common.Capability',
+    'exam.model.AttemptModel': 'exam.AttemptModel',
+    'exam.model.ExamModel': 'exam.ExamModel',
+    'exam.model.GradingModel': 'exam.GradingModel',
+    'identity.service.PlatformEntitlements': 'identity.PlatformEntitlements',
+    'paper.model.PaperModel': 'paper.PaperModel',
+    'paper.model.PaperSnapshotModel': 'paper.PaperSnapshotModel',
+    'paper.persistence.PaperRows': 'paper.PaperRows',
+    'question.model.QuestionContent': 'question.QuestionContent',
+    'question.persistence.QuestionRows': 'question.QuestionRows',
+}
+
+
+def stable_schema_id(name):
+    for current, published in SCHEMA_ALIASES.items():
+        # springdoc embeds qualified type arguments inside generic component identifiers.
+        for namespace in (ROOT, 'C' + ROOT[1:]):
+            name = re.sub(re.escape(namespace + current) + r'(?=\.|$)', namespace + published, name)
+    return name
+
+
+def stabilize_schema_refs(node):
+    if isinstance(node, dict):
+        ref = node.get('$ref', '')
+        if ref.startswith(COMPONENTS):
+            node['$ref'] = COMPONENTS + stable_schema_id(ref[len(COMPONENTS):])
+        for value in node.values():
+            stabilize_schema_refs(value)
+    elif isinstance(node, list):
+        for value in node:
+            stabilize_schema_refs(value)
+
+
 def export(doc):
+    stabilize_schema_refs(doc)
     doc['openapi'] = '3.0.3'
     doc['info'] = {'title': 'Exam System API', 'version': '0.0.1-SNAPSHOT',
                    'description': 'Java 服务与 Caddy 网关共用的 HTTP API。所有路径已包含 /api。'}
@@ -231,7 +273,16 @@ def export(doc):
                             'description': '同源浏览器写入标记。使用会话 Cookie 时必填。',
                             'schema': {'type': 'string', 'enum': ['1']}}
     components.setdefault('parameters', {})['BrowserWrite'] = browser_write_header
-    schemas = components['schemas']
+    schemas = components['schemas'] = {
+        stable_schema_id(name): schema for name, schema in components['schemas'].items()
+    }
+    request_id = {'description': '用于关联访问日志、操作审计和异步任务的请求编号。',
+                  'schema': {'type': 'string', 'format': 'uuid'}}
+    components.setdefault('headers', {})['RequestId'] = request_id
+    audit_schemas = ('persistence.Rows.Audit', 'organization.model.PlatformAuditEvent')
+    for name in audit_schemas:
+        schemas[ROOT + name]['properties']['requestId'].update(format='uuid', nullable=True)
+    schemas[ROOT + 'organization.model.PlatformAuditEvent']['properties']['orgId']['nullable'] = True
     browser_view = schemas[ROOT + 'auth.SessionController.BrowserSession']
     organization = browser_view['properties']['organization']
     browser_view['properties']['organization'] = {'type': 'object', 'nullable': True, 'allOf': [organization],
@@ -251,6 +302,9 @@ def export(doc):
             ('429', '创建速率或并行会话超限', '创建过于频繁'),
         ]
     }
+    request_header = {'$ref': '#/components/headers/RequestId'}
+    for response in components['responses'].values():
+        response.setdefault('headers', {})['X-Request-Id'] = request_header
     required = {
         'exam.ExamModel.Config': list(CONFIG), 'common.PeopleSelector.Coordinate': ['nodeId', 'roleId'],
         'paper.PaperModel.Structure': ['sections'], 'exam.service.LearningService.Pick': list(PICK),
@@ -460,6 +514,9 @@ def export(doc):
                 codes.append('413')
             for code in codes:
                 responses.setdefault(code, {'$ref': '#/components/responses/' + code})
+            for response in responses.values():
+                if '$ref' not in response:
+                    response.setdefault('headers', {})['X-Request-Id'] = request_header
     return doc
 
 if __name__ == '__main__':

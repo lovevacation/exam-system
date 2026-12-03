@@ -6,6 +6,7 @@ import com.lazy.examsystem.space.service.SpaceService.*;
 import java.util.List;
 import org.springframework.web.bind.annotation.*;
 
+/** 提供公开空间与目录读取接口。 */
 @RestController
 @RequestMapping("/api/public/organizations/{org}/spaces")
 public class PublicSpaceController {

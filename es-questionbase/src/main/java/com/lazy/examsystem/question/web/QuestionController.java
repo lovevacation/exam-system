@@ -1,8 +1,8 @@
 package com.lazy.examsystem.question.web;
 
-import com.lazy.examsystem.question.*;
-import com.lazy.examsystem.question.QuestionContent.*;
-import com.lazy.examsystem.question.QuestionRows.*;
+import com.lazy.examsystem.question.model.QuestionContent;
+import com.lazy.examsystem.question.model.QuestionContent.*;
+import com.lazy.examsystem.question.persistence.QuestionRows.*;
 import com.lazy.examsystem.question.service.QuestionService;
 import com.lazy.examsystem.question.service.QuestionService.*;
 import jakarta.validation.Valid;
@@ -13,6 +13,7 @@ import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+/** 提供机构题库的草稿、版本和附件接口。 */
 @RestController
 @RequestMapping("/api/organizations/{org}")
 public class QuestionController {
