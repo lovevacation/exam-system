@@ -8,6 +8,7 @@ import com.lazy.examsystem.persistence.Rows.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.security.Principal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.CacheControl;
@@ -440,7 +441,9 @@ public class OrganizationController {
       @RequestParam(defaultValue = "0") int offset,
       @RequestParam(required = false) String action,
       @RequestParam(required = false) String target,
-      @RequestParam(required = false) String by) {
+      @RequestParam(required = false) String by,
+      @RequestParam(required = false) LocalDateTime beforeAt,
+      @RequestParam(required = false) String beforeId) {
     return service.audits(
         org,
         p.getName(),
@@ -449,7 +452,7 @@ public class OrganizationController {
         offset,
         action,
         target,
-        by);
+        by, beforeAt, beforeId);
   }
 
   @GetMapping("/organizations/{org}/permissions")

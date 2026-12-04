@@ -11,6 +11,7 @@ import com.lazy.examsystem.organization.model.PlatformAuditEvent;
 import com.lazy.examsystem.organization.persistence.PlatformAuditMapper;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.Rows.*;
+import java.time.LocalDateTime;
 import java.util.*;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -64,10 +65,19 @@ public class OrganizationService {
   }
 
   @Transactional(readOnly = true)
-  public List<PlatformAuditEvent> platformAudit(String actor, int limit, int offset) {
+  public List<PlatformAuditEvent> platformAudit(
+      String actor, int limit, int offset, LocalDateTime beforeAt, String beforeId) {
     platform(actor);
+    validateAuditPage(limit, offset, beforeAt, beforeId);
+    return platformAudits.page(limit, offset, beforeAt, beforeId);
+  }
+
+  private static void validateAuditPage(int limit, int offset, LocalDateTime beforeAt, String beforeId) {
     require(limit >= 1 && limit <= 100 && offset >= 0, 400, "分页参数不合法");
-    return platformAudits.page(limit, offset);
+    require((beforeAt == null) == (beforeId == null), 400, "审计游标不完整");
+    if (beforeId != null) {
+      require(offset == 0 && !beforeId.isBlank() && beforeId.length() <= 36, 400, "审计游标不合法");
+    }
   }
 
   void auditPlatform(String actor, String action, String target) {
@@ -267,7 +277,7 @@ public class OrganizationService {
 
   public List<Audit> audits(
       String org, String actor, ManagementContext context, int limit, int offset) {
-    return audits(org, actor, context, limit, offset, null, null, null);
+    return audits(org, actor, context, limit, offset, null, null, null, null, null);
   }
 
   public List<Audit> audits(
@@ -278,13 +288,15 @@ public class OrganizationService {
       int offset,
       String action,
       String target,
-      String by) {
+      String by,
+      LocalDateTime beforeAt,
+      String beforeId) {
     var m = member(org, actor);
     var o = db.lock(org);
     require(o != null, 404, "机构不存在");
     context.managers(graph(org), m.id(), o.rootNodeId());
-    require(limit >= 1 && limit <= 100 && offset >= 0, 400, "limit 须在 1 到 100 之间，offset 须为非负数");
-    return db.filteredAudit(org, action, target, by, limit, offset);
+    validateAuditPage(limit, offset, beforeAt, beforeId);
+    return db.filteredAudit(org, action, target, by, limit, offset, beforeAt, beforeId);
   }
 
   public void appointment(

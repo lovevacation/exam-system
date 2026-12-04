@@ -3,6 +3,7 @@ package com.lazy.examsystem.organization.web;
 import com.lazy.examsystem.organization.model.PlatformAuditEvent;
 import com.lazy.examsystem.organization.service.OrganizationService;
 import java.security.Principal;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -21,8 +22,10 @@ public class PlatformAuditController {
 
   @GetMapping("/api/platform/audit-events")
   ResponseEntity<List<PlatformAuditEvent>> events(Principal principal,
-      @RequestParam(defaultValue = "20") int limit, @RequestParam(defaultValue = "0") int offset) {
+      @RequestParam(defaultValue = "20") int limit, @RequestParam(defaultValue = "0") int offset,
+      @RequestParam(required = false) LocalDateTime beforeAt,
+      @RequestParam(required = false) String beforeId) {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-        .body(organizations.platformAudit(principal.getName(), limit, offset));
+        .body(organizations.platformAudit(principal.getName(), limit, offset, beforeAt, beforeId));
   }
 }

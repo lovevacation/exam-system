@@ -7,11 +7,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lazy.examsystem.common.*;
+import com.lazy.examsystem.common.logging.RequestTrace;
 import com.lazy.examsystem.common.permission.Capability;
 import com.lazy.examsystem.common.permission.PeopleSelector;
 import com.lazy.examsystem.common.permission.PeopleSelector.Coordinate;
 import com.lazy.examsystem.exam.jobs.SubmissionProcessor;
 import com.lazy.examsystem.exam.jobs.SubmissionWorker;
+import com.lazy.examsystem.exam.model.AttemptModel;
 import com.lazy.examsystem.exam.model.AttemptModel.Answer;
 import com.lazy.examsystem.exam.model.ExamModel;
 import com.lazy.examsystem.exam.model.GradingModel;
@@ -38,14 +40,20 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(
     properties = {
@@ -239,6 +247,7 @@ class GradingIntegrationTest {
   }
 
   @Autowired com.lazy.examsystem.exam.service.LearningService learning;
+  @Autowired TransactionTemplate transaction;
 
   @Test
   void selfTestChecksSourceAndCreationPermissionAndExpiresScoreIndependently() {
@@ -265,15 +274,17 @@ class GradingIntegrationTest {
     error(409, () -> learning.start(org, studentAccount, picks));
     error(409, () -> learning.practice(org, studentAccount, picks.getFirst()));
     assertThrows(DomainException.class, () -> learning.record(org, graderAccount, id));
-    var rev =
-        learning
-            .save(
-                org,
-                studentAccount,
-                id,
-                0,
-                Map.of("1", new Answer("a", null, null, null, null, null, null, null)))
-            .revision();
+    var changes = Map.of("1", new Answer("a", null, null, null, null, null, null, null));
+    transaction.executeWithoutResult(status -> {
+      assertEquals(1, learning.save(org, studentAccount, id, 0, changes).revision());
+      assertEquals(changes, learning.session(org, studentAccount, id).answers());
+      assertEquals(2, learning.save(org, studentAccount, id, 1, Map.of()).revision());
+      status.setRollbackOnly();
+    });
+    var restored = learning.session(org, studentAccount, id);
+    assertEquals(0, restored.record().revision());
+    assertTrue(restored.answers().isEmpty());
+    var rev = learning.save(org, studentAccount, id, 0, changes).revision();
     orgs.configure(org, admin, manager, studentRole, Capability.SELF_LEARN, false);
     var graded = learning.submit(org, studentAccount, id, rev);
     assertEquals(0, n("2").compareTo(graded.total()));
@@ -453,13 +464,21 @@ class GradingIntegrationTest {
         "最后一份答案", grades.ownerWork(org, admin, exam, result.id()).answers().get("t:1").text());
   }
 
-  @Test
-  void retriesStopAndOwnerCanRecoverFromThePersistentQueue() throws Exception {
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  @ExtendWith(OutputCaptureExtension.class)
+  void retriesStopAndOwnerCanRecoverFromThePersistentQueue(boolean tracedSubmission, CapturedOutput output)
+      throws Exception {
     time.set(start);
     attempts.start(org, studentAccount, exam);
-    var sealed = attempts.submit(org, studentAccount, exam, 0, Map.of()).attempt();
+    String submissionId = tracedSubmission ? UUID.randomUUID().toString() : null;
+    AttemptModel.View sealed;
+    try (var trace = new RequestTrace(submissionId)) {
+      sealed = attempts.submit(org, studentAccount, exam, 0, Map.of()).attempt();
+    }
     var first = queue.due(LocalDateTime.ofInstant(start, ZoneOffset.UTC), 32).getFirst();
     assertEquals(sealed.revision(), first.attemptRevision());
+    assertEquals(submissionId, first.requestId());
     String standards = sql.queryForObject(
         "SELECT answers_json FROM paper_snapshot WHERE org_id=? AND id=?", String.class, org, snapshot);
     sql.update("UPDATE paper_snapshot SET answers_json='{}' WHERE org_id=? AND id=?", org, snapshot);
@@ -483,8 +502,9 @@ class GradingIntegrationTest {
     sql.update("UPDATE paper_snapshot SET answers_json=? WHERE org_id=? AND id=?", standards, org, snapshot);
     mvc.perform(post(recover).with(nonOwner).contentType("application/json").content(json.writeValueAsString(Map.of("recoveryRevision", 0))))
         .andExpect(status().isNotFound());
-    mvc.perform(post(recover).with(owner).contentType("application/json").content(json.writeValueAsString(Map.of("recoveryRevision", 0))))
-        .andExpect(status().isNoContent());
+    var recoveryId = mvc.perform(post(recover).with(owner).contentType("application/json").content(json.writeValueAsString(Map.of("recoveryRevision", 0))))
+        .andExpect(status().isNoContent()).andReturn().getResponse().getHeader("X-Request-Id");
+    assertNotNull(recoveryId);
     mvc.perform(post(recover).with(owner).contentType("application/json").content(json.writeValueAsString(Map.of("recoveryRevision", 0))))
         .andExpect(status().isConflict());
     processor.process(secondTry); // A replay from before manual recovery cannot finish the new generation.
@@ -497,6 +517,11 @@ class GradingIntegrationTest {
       assertEquals(0, count("exam_submission_job"));
     }
     assertEquals(1, count("exam_result"));
+    var completion = output.getAll().lines()
+        .filter(line -> line.contains("scoring_completed") && line.contains(sealed.id())).findFirst().orElseThrow();
+    var event = json.readTree(completion);
+    assertEquals(recoveryId, event.path("request_id").asText());
+    assertEquals(submissionId, event.path("submission_request_id").asText(null));
   }
 
   @Test

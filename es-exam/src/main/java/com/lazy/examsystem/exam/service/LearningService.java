@@ -27,6 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** 维护个人练习会话、答题反馈和成绩期限。 */
@@ -68,13 +69,36 @@ public class LearningService {
     final String owner;
     final LocalDateTime end;
     final List<PaperSnapshotModel.Item> items;
-    Map<String, Answer> answers = Map.of();
-    long revision;
+    // 只保留当前修订和事务正在写入的修订，作答正文仍限当前进程。
+    final Map<Long, Map<String, Answer>> answersByRevision = new ConcurrentHashMap<>();
 
     Temporary(String owner, LocalDateTime end, List<PaperSnapshotModel.Item> items) {
       this.owner = owner;
       this.end = end;
       this.items = List.copyOf(items);
+      answersByRevision.put(0L, Map.of());
+    }
+
+    Map<String, Answer> answers(Run run) {
+      long revision = run.submittedRevision() == null ? run.revision() : run.submittedRevision();
+      return answersByRevision.get(revision);
+    }
+
+    void save(long previous, Map<String, Answer> changes) {
+      long revision = previous + 1;
+      var saved = Collections.unmodifiableMap(changes);
+      answersByRevision.put(revision, saved);
+      TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+        @Override
+        public void afterCompletion(int status) {
+          if (status == STATUS_COMMITTED) {
+            answersByRevision.remove(previous);
+          } else {
+            // 重试可能已复用同一修订号，只清除本次回滚写入的对象。
+            answersByRevision.computeIfPresent(revision, (key, value) -> value == saved ? null : value);
+          }
+        }
+      });
     }
   }
 
@@ -234,7 +258,7 @@ public class LearningService {
       memory.put(id, new Temporary(member.id(), end, items));
     }
     TransactionSynchronizationManager.registerSynchronization(
-        new org.springframework.transaction.support.TransactionSynchronization() {
+        new TransactionSynchronization() {
           public void afterCompletion(int status) {
             if (status != STATUS_COMMITTED) memory.remove(id);
           }
@@ -267,7 +291,7 @@ public class LearningService {
         r.mode(),
         r.startedAt(),
         r.finishedAt(),
-        r.submittedRevision() == null && live ? temp.revision : r.revision(),
+        r.revision(),
         r.sessionEnd(),
         r.scoreEnd(),
         sources(r),
@@ -283,7 +307,7 @@ public class LearningService {
     Map<String, QuestionContent.PublicContent> visible = new LinkedHashMap<>();
     for (var source : sources(r)) checkSource(r.orgId(), actor, source);
     temp.items.forEach(i -> visible.put(i.position(), i.content()));
-    return new Session(view(r), visible, temp.answers);
+    return new Session(view(r), visible, temp.answers(r));
   }
 
   public Session session(String org, String actor, String id) {
@@ -294,9 +318,9 @@ public class LearningService {
       String org, String actor, String id, long revision, Map<String, Answer> changes) {
     var r = own(org, actor, id);
     var temp = live(r);
-    require(r.submittedRevision() == null && revision == temp.revision, 409, "会话状态或修订已变化");
+    require(r.submittedRevision() == null && revision == r.revision(), 409, "会话状态或修订已变化");
     require(changes != null && changes.size() <= temp.items.size(), 400, "作答题位无效");
-    var next = new HashMap<>(temp.answers);
+    var next = new HashMap<>(temp.answers(r));
     for (var entry : changes.entrySet()) {
       var item =
           temp.items.stream()
@@ -311,9 +335,9 @@ public class LearningService {
         encode(next).getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 65536,
         413,
         "作答超限");
-    temp.answers = Map.copyOf(next);
-    temp.revision++;
-    return view(r);
+    require(db.advance(id, revision) == 1, 409, "作答修订已变化");
+    temp.save(revision, next);
+    return view(db.own(org, r.ownerId(), id));
   }
 
   /** 按作答修订幂等提交，重新核验来源并持久化基础成绩。 */
@@ -324,7 +348,7 @@ public class LearningService {
       return view(r);
     }
     var temp = live(r);
-    require(revision == temp.revision, 409, "作答修订已变化");
+    require(revision == r.revision(), 409, "作答修订已变化");
     List<Mark> marks = new ArrayList<>();
     for (var item : temp.items) {
       var s = item.source();
@@ -338,7 +362,7 @@ public class LearningService {
       var version = catalog.version(org, s.questionId(), s.versionId());
       QuestionContent.Answers answers = decode(version.answersJson(), new TypeReference<>() {});
       var full = QuestionContent.combine(item.content(), answers);
-      for (var mark : AutoScorer.score(item, full, temp.answers.get(item.position()), false)) {
+      for (var mark : AutoScorer.score(item, full, temp.answers(r).get(item.position()), false)) {
         marks.add(
             new Mark(
                 item.position(),
@@ -456,7 +480,7 @@ public class LearningService {
     var r = own(org, actor, id);
     db.delete(org, r.ownerId(), id);
     TransactionSynchronizationManager.registerSynchronization(
-        new org.springframework.transaction.support.TransactionSynchronization() {
+        new TransactionSynchronization() {
           public void afterCommit() {
             memory.remove(id);
           }

@@ -1,5 +1,6 @@
 package com.lazy.examsystem.exam.persistence;
 
+import com.lazy.examsystem.common.logging.RequestTrace;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
@@ -9,7 +10,12 @@ import org.apache.ibatis.annotations.*;
 public interface SubmissionJobMapper {
   record Job(
       String orgId, String attemptId, String examId, String memberId,
-      long attemptRevision, long recoveryRevision, int failures, String requestId) {}
+      long attemptRevision, long recoveryRevision, int failures, String requestId, String recoveryRequestId) {
+    public RequestTrace openTrace() {
+      return recoveryRequestId == null ? new RequestTrace(requestId)
+          : new RequestTrace(recoveryRequestId, requestId);
+    }
+  }
 
   record FailedJob(
       String attemptId, String candidateName, long attemptRevision, long recoveryRevision,
@@ -26,7 +32,7 @@ public interface SubmissionJobMapper {
   void insertJob(String org, String attempt, long revision, LocalDateTime now, String requestId);
 
   default void enqueue(String org, String attempt, long revision, LocalDateTime now) {
-    insertJob(org, attempt, revision, now, com.lazy.examsystem.common.logging.RequestTrace.current());
+    insertJob(org, attempt, revision, now, RequestTrace.current());
   }
 
   // 暂停任务也算未完成，自动收卷与成绩归档仍需尊重这条记录。
@@ -40,7 +46,7 @@ public interface SubmissionJobMapper {
   String lockActive(@Param("job") Job job);
 
   @Select(
-      "SELECT j.org_id,j.attempt_id,a.exam_id,c.member_id,j.attempt_revision,j.recovery_revision,j.failures,j.request_id"
+      "SELECT j.org_id,j.attempt_id,a.exam_id,c.member_id,j.attempt_revision,j.recovery_revision,j.failures,j.request_id,j.recovery_request_id"
           + " FROM exam_submission_job j JOIN exam_attempt a ON a.org_id=j.org_id AND a.id=j.attempt_id"
           + " JOIN exam_candidate c ON c.org_id=a.org_id AND c.id=a.candidate_id"
           + " WHERE j.failed_at IS NULL AND j.available_at<=#{now}"
@@ -63,10 +69,10 @@ public interface SubmissionJobMapper {
 
   @Update(
       "UPDATE exam_submission_job SET failures=0,failed_at=NULL,last_error=NULL,available_at=#{now},"
-          + " recovery_revision=recovery_revision+1 WHERE org_id=#{org} AND attempt_id=#{attempt}"
+          + " recovery_request_id=#{requestId}, recovery_revision=recovery_revision+1 WHERE org_id=#{org} AND attempt_id=#{attempt}"
           + " AND recovery_revision=#{revision} AND failed_at IS NOT NULL AND EXISTS"
           + " (SELECT 1 FROM exam_attempt a WHERE a.org_id=#{org} AND a.id=#{attempt} AND a.exam_id=#{exam})")
-  int recover(String org, String exam, String attempt, long revision, LocalDateTime now);
+  int recover(String org, String exam, String attempt, long revision, LocalDateTime now, String requestId);
 
   @Delete("DELETE FROM exam_submission_job WHERE " + CURRENT)
   int complete(@Param("job") Job job);

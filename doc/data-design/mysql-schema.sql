@@ -1,4 +1,4 @@
--- Exam System · MySQL 8.4 · Flyway V25 schema snapshot
+-- Exam System · MySQL 8.4 · Flyway V26 schema snapshot
 -- Import only into an empty database for schema inspection or integration tooling.
 -- Normal application startup uses Flyway migrations.
 
@@ -410,6 +410,7 @@ CREATE TABLE `exam_submission_job` (
   `failed_at` timestamp NULL DEFAULT NULL,
   `last_error` varchar(120) DEFAULT NULL,
   `request_id` varchar(36) DEFAULT NULL,
+  `recovery_request_id` varchar(36) DEFAULT NULL,
   PRIMARY KEY (`org_id`,`attempt_id`),
   KEY `exam_submission_due` (`available_at`,`org_id`,`attempt_id`),
   KEY `exam_submission_ready` (`failed_at`,`available_at`,`org_id`,`attempt_id`),

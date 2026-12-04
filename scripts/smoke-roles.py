@@ -3,6 +3,7 @@
 from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 import os
 import secrets
 import subprocess
@@ -317,6 +318,25 @@ def run(browser, url, secret, request):
     create_account("external-reader")
     reader = login("external-reader")
     expect(reader.get_by_text("普通用户", exact=True)).to_be_visible()
+    # 用两页目录检查折叠后重新打开时的游标。随后恢复真实服务，继续验证跨机构阅读。
+    def directory_page(route):
+        cursor = parse_qs(urlsplit(route.request.url).query).get("after")
+        items = range(20, 21) if cursor else range(20)
+        route.fulfill(json={"items": [{"id": str(i), "name": f"分页机构 {i}"} for i in items],
+                            "nextCursor": None if cursor else "19"})
+
+    directory_pattern = "**/api/public/organizations?*"
+    reader.route(directory_pattern, directory_page)
+    summary = reader.get_by_text("机构对外资料", exact=True)
+    summary.click()
+    button(reader, "加载更多对外资料机构").click()
+    expect(button(reader, "浏览资料")).to_have_count(21)
+    summary.click()
+    expect(button(reader, "浏览资料")).to_have_count(0)
+    summary.click()
+    expect(button(reader, "浏览资料")).to_have_count(20)
+    summary.click()
+    reader.unroute(directory_pattern, directory_page)
     reader.get_by_text("机构对外资料", exact=True).click()
     button(reader, "浏览资料").click()
     button(reader, "查看空间题库").click()
@@ -324,6 +344,18 @@ def run(browser, url, secret, request):
     button(question_row, "查看题目").click()
     expect(reader.get_by_role("dialog").get_by_text("请判断陈述", exact=True)).to_be_visible()
     api("GET", "/public" + base + "/spaces/" + bank + "/questions", status=401)
+    audit = operator.locator("section").filter(has=operator.get_by_role("heading", name="平台操作审计", exact=True)).last
+    button(audit, "刷新审计").click()
+    rows = audit.locator("tbody tr")
+    expect(rows).to_have_count(20)
+    first_page = rows.all_text_contents()
+    create_account("audit-between-pages")
+    button(audit, "下一页").click()
+    expect(rows.first).to_be_visible()
+    assert not set(first_page).intersection(rows.all_text_contents())
+    button(audit, "上一页").click()
+    expect(rows).to_have_count(20)
+    assert rows.all_text_contents() == first_page
     print("PASS: VIP grant/revoke and logged-in nonmember browsing of published material")
     print("PASS: guest, platform, root, delegated manager, organizer, teacher, grader and student")
 

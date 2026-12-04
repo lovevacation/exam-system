@@ -1,6 +1,7 @@
 package com.lazy.examsystem.persistence;
 
 import com.lazy.examsystem.persistence.Rows.*;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
@@ -297,10 +298,14 @@ public interface OrgMapper {
 <if test='action!=null'> AND action=#{action}</if>
 <if test='target!=null'> AND target_id=#{target}</if>
 <if test='by!=null'> AND actor_account_id=#{by}</if>
+<if test='beforeAt != null'>
+  AND (occurred_at &lt; #{beforeAt} OR (occurred_at = #{beforeAt} AND id &gt; #{beforeId}))
+</if>
 ORDER BY occurred_at DESC,id LIMIT #{limit} OFFSET #{offset}</script>
 """)
   List<Audit> filteredAudit(
-      String org, String action, String target, String by, int limit, int offset);
+      String org, String action, String target, String by, int limit, int offset,
+      LocalDateTime beforeAt, String beforeId);
 
   record LearningPolicy(int sessionSeconds, int scoreSeconds) {}
 

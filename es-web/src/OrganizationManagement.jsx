@@ -123,7 +123,7 @@ export function OrganizationManagement({ org, call, contexts, updateContexts }) 
         {tab === "roles" && <><Roles {...{ view, nodes, nodeText, nodeIndex: index, roles, roleText, write, busy, call, base, spaces: spacePage.items.map(({ space }) => space) }} />{loadMore}</>}
         {tab === "spaces" && <Spaces {...{ spaces: spacePage.items, write, busy, root, call, base, refresh, loadMore }} />}
         {tab === "templates" && <Templates {...{ base, call, context, root, view, refresh, busy }} contextName={nodeText(index.get(context))} />}
-        {tab === "audit" && <Audit {...{ view, context, base, call, busy, root, write }} />}
+        {tab === "audit" && <Audit key={`${base}/${context}/${view.policyRevision}`} {...{ view, context, base, call, busy, root, write }} />}
       </div>}
     </div>
   );

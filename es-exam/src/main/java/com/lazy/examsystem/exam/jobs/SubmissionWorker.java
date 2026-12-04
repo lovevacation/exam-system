@@ -1,6 +1,5 @@
 package com.lazy.examsystem.exam.jobs;
 
-import com.lazy.examsystem.common.logging.RequestTrace;
 import com.lazy.examsystem.exam.persistence.SubmissionJobMapper;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
@@ -61,7 +60,7 @@ public class SubmissionWorker implements AutoCloseable {
             processor.process(job);
           } catch (RuntimeException failure) {
             // 保存失败状态的操作失败时，原任务仍可由队列重新读取。
-            try (var trace = new RequestTrace(job.requestId())) {
+            try (var trace = job.openTrace()) {
               log.atError().addKeyValue("attempt_id", job.attemptId())
                   .addKeyValue("error_type", failure.getClass().getSimpleName())
                   .log("scoring_outcome_write_failed");

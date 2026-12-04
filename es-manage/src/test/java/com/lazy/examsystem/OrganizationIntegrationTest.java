@@ -14,11 +14,16 @@ import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.Rows.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest(
     properties = {
@@ -28,6 +33,7 @@ import org.springframework.test.web.servlet.MockMvc;
     })
 @AutoConfigureMockMvc
 class OrganizationIntegrationTest {
+  @Autowired JdbcTemplate sql;
   @Autowired OrganizationService service;
   @Autowired OrgMapper db;
   @Autowired SpaceMapper spaces;
@@ -70,6 +76,54 @@ class OrganizationIntegrationTest {
         .andExpect(status().isForbidden());
     mvc.perform(get(path)).andExpect(status().isUnauthorized())
         .andExpect(header().exists("X-Request-Id"));
+  }
+
+  @Test
+  @ExtendWith(OutputCaptureExtension.class)
+  void invalidQueryValueStaysOutOfLogs(CapturedOutput output) throws Exception {
+    var marker = "invalid-pagination-" + UUID.randomUUID();
+    mvc.perform(get("/api/platform/audit-events").with(httpBasic(platform, "test-password-123"))
+            .param("limit", marker))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message").value("请求字段不合法"));
+    assertFalse(output.getAll().contains(marker));
+  }
+
+  @Test
+  @Transactional
+  void auditCursorSurvivesInsertAndOrdersSameSecondEvents() throws Exception {
+    // 固定到同一秒，测试平台与机构各自已有的编号排序。
+    var time = "2035-01-01 12:00:00";
+    for (var id : List.of("audit-a", "audit-b", "audit-c")) {
+      sql.update("INSERT INTO audit_event(id,org_id,actor_account_id,action,target_id,detail,occurred_at)"
+          + " VALUES(?,?,?,'CURSOR',?,'',?)", id, org, admin, org, time);
+    }
+    var orgPath = "/api/organizations/" + org + "/audit-events";
+    var platformPath = "/api/platform/audit-events";
+    var platformAuth = httpBasic(platform, "test-password-123");
+    var orgAuth = httpBasic(db.account(admin).loginKey(), "test-password-123");
+    var platformRow = json.readTree(mvc.perform(get(platformPath).with(platformAuth).param("limit", "1"))
+        .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray()).get(0);
+    var orgRow = json.readTree(mvc.perform(get(orgPath).with(orgAuth).param("actorRole", role)
+            .param("limit", "1")).andExpect(status().isOk())
+        .andReturn().getResponse().getContentAsByteArray()).get(0);
+    assertEquals("audit-c", platformRow.get("id").asText());
+    assertEquals("audit-a", orgRow.get("id").asText());
+    sql.update("INSERT INTO platform_audit_event(id,actor_account_id,action,target_id,occurred_at)"
+        + " VALUES('audit-new',?,'CURSOR',?,'2035-01-02 00:00:00')", platform, org);
+    sql.update("INSERT INTO audit_event(id,org_id,actor_account_id,action,target_id,detail,occurred_at)"
+        + " VALUES('audit-org-new',?,?,'CURSOR',?,'','2035-01-02 00:00:00')", org, admin, org);
+    mvc.perform(get(platformPath).with(platformAuth).param("limit", "1")
+            .param("beforeAt", platformRow.get("occurredAt").asText()).param("beforeId", "audit-c"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value("audit-b"));
+    mvc.perform(get(orgPath).with(orgAuth).param("actorRole", role).param("action", "CURSOR")
+            .param("limit", "1").param("beforeAt", orgRow.get("occurredAt").asText()).param("beforeId", "audit-a"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value("audit-b"));
+    mvc.perform(get(platformPath).with(platformAuth).param("beforeId", "audit-c"))
+        .andExpect(status().isBadRequest());
+    mvc.perform(get(platformPath).with(platformAuth).param("beforeId", "audit-c")
+            .param("beforeAt", platformRow.get("occurredAt").asText()).param("offset", "1"))
+        .andExpect(status().isBadRequest());
   }
 
   @Test

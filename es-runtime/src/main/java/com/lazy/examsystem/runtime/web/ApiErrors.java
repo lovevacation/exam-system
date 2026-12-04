@@ -20,8 +20,9 @@ public class ApiErrors {
     return ResponseEntity.status(409).body(Map.of("message", "关系约束冲突或对象已存在"));
   }
 
-  @ExceptionHandler(MethodArgumentNotValidException.class)
-  ResponseEntity<?> invalid(MethodArgumentNotValidException e) {
+  @ExceptionHandler({MethodArgumentNotValidException.class,
+      org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
+  ResponseEntity<?> invalid() {
     return ResponseEntity.badRequest().body(Map.of("message", "请求字段不合法"));
   }
 

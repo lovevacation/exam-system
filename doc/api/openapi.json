@@ -5767,7 +5767,7 @@
     },
     "/api/organizations/{org}/audit-events": {
       "get": {
-        "description": "管理请求按本机构和所选层级鉴权。",
+        "description": "管理请求按本机构和所选层级鉴权。保留当前机构、管理范围及筛选条件。使用上一页末行的 occurredAt 和 id 作为 beforeAt 和 beforeId 继续查询。使用游标时 offset 须为 0。",
         "operationId": "organization_audits_get_api_organizations_org_audit_events",
         "parameters": [
           {
@@ -5854,6 +5854,28 @@
             "name": "by",
             "required": false,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "上一页末行的 occurredAt，保留原时间精度。",
+            "example": "2030-06-01T01:00:00",
+            "in": "query",
+            "name": "beforeAt",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "与 beforeAt 配对的上一页末行审计编号。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "query",
+            "name": "beforeId",
+            "required": false,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 1,
               "type": "string"
             }
           }
@@ -19765,7 +19787,7 @@
     },
     "/api/platform/audit-events": {
       "get": {
-        "description": "仅平台管理员可读取平台及跨机构操作记录。",
+        "description": "仅平台管理员可读取平台及跨机构操作记录。按时间和编号倒序分页。继续读取时同时传上一页末行的 occurredAt 和 id 作为 beforeAt 和 beforeId。使用游标时 offset 须为 0。",
         "operationId": "platform_audit_events_get_api_platform_audit_events",
         "parameters": [
           {
@@ -19793,6 +19815,28 @@
               "format": "int32",
               "minimum": 0,
               "type": "integer"
+            }
+          },
+          {
+            "description": "上一页末行的 occurredAt，保留原时间精度。",
+            "example": "2030-06-01T01:00:00",
+            "in": "query",
+            "name": "beforeAt",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "与 beforeAt 配对的上一页末行审计编号。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "query",
+            "name": "beforeId",
+            "required": false,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 1,
+              "type": "string"
             }
           }
         ],

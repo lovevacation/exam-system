@@ -9,7 +9,7 @@
 | 业务 ID | 由前置接口取得，服务端复查机构、空间、引用、版本及题位关系 |
 | JSON 与附件 | JSON 请求使用 `application/json`。题目上传使用 `multipart/form-data`，包含 `revision`、`purpose`、`file` |
 | 修订与幂等 | `revision` 取当前对象返回值。阅卷区分 `assignmentRevision` 与 `resultRevision`。机构内创建入口接受可选 `X-Policy-Revision`。`Idempotency-Key` 是否必填见各接口，重试应使用原键和内容 |
-| 分页 | `limit` 为 1–100。字符串 `after` 使用 `nextCursor` 或上一页末项 ID。版本及快照使用整数游标。部分目录及审计使用 `offset` |
+| 分页 | `limit` 为 1–100。字符串 `after` 使用 `nextCursor` 或上一页末项 ID。版本及快照使用整数游标。部分目录使用 `offset`。审计使用上一页末行的 `occurredAt`、`id` 作为 `beforeAt`、`beforeId`，旧客户端仍可使用 `offset` |
 | 考试时间 | `startAt` 和 `endAt` 按 UTC 解释，使用无偏移 ISO 8601，例如 `2030-06-01T01:00:00` |
 | 错误 | 400 参数错误，401 认证失败，403 权限不足，404 对象不存在或不可见，409 状态、修订或幂等冲突。应用业务错误通常返回带 `message` 的 JSON |
 

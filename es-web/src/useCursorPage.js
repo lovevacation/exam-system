@@ -1,36 +1,46 @@
-/** 统一游标翻页和请求取消。 */
+/** 按当前列表加载下一页，重试和重新打开时分别沿用或重置游标。 */
 import { useEffect, useState } from "react";
 import { query } from "./api";
 
 const pageSize = 20;
+const firstPage = (path) => ({ path, after: "", previousRows: [] });
 
 export function useCursorPage(call, path) {
-  const [after, setAfter] = useState("");
-  const [reload, setReload] = useState(0);
-  const [state, setState] = useState({ rows: [], next: null, error: "", busy: true });
+  const [request, setRequest] = useState(() => firstPage(path));
+  const [result, setResult] = useState(null);
+
   useEffect(() => {
+    if (request.path !== path) {
+      setRequest(firstPage(path));
+      return;
+    }
     if (!path) return;
     const controller = new AbortController();
     const separator = path.includes("?") ? "&" : "?";
-    setState((current) => ({ ...current, error: "", busy: true }));
-    call(path + separator + query({ after, limit: pageSize }).slice(1), { signal: controller.signal })
+    call(path + separator + query({ after: request.after, limit: pageSize }).slice(1), { signal: controller.signal })
       .then((page) => {
         if (controller.signal.aborted) return;
         const items = Array.isArray(page) ? page : page.items;
         const next = Array.isArray(page) ? (items.length === pageSize ? items.at(-1).id : null) : page.nextCursor;
-        setState((current) => ({
-          rows: after ? [...current.rows, ...items] : items,
-          next, error: "", busy: false,
-        }));
+        setResult({ request, rows: [...request.previousRows, ...items], next, error: "" });
       })
       .catch((failure) => {
-        if (!controller.signal.aborted) setState((current) => ({ ...current, error: failure.message, busy: false }));
+        if (!controller.signal.aborted) {
+          setResult({ request, rows: request.previousRows, next: null, error: failure.message });
+        }
       });
     return () => controller.abort();
-  }, [call, path, after, reload]);
-  const retry = () => setReload((value) => value + 1);
+  }, [call, path, request]);
+
+  const current = request.path === path;
+  const loaded = current && result?.request === request;
   return {
-    ...state, more: () => setAfter(state.next), retry,
-    refresh: () => { setAfter(""); retry(); },
+    rows: loaded ? result.rows : current ? request.previousRows : [],
+    next: loaded ? result.next : null,
+    error: loaded ? result.error : "",
+    busy: Boolean(path) && !loaded,
+    more: () => setRequest({ path, after: result.next, previousRows: result.rows }),
+    retry: () => setRequest({ ...request }),
+    refresh: () => setRequest(firstPage(path)),
   };
 }

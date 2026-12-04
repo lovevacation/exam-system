@@ -51,6 +51,9 @@ exam:
     login: ${EXAM_PLATFORM_LOGIN:}
     password: ${EXAM_PLATFORM_PASSWORD:}
 logging:
+  level:
+    # MVC's fallback resolver can include rejected input in warning text. RequestLogging records the status.
+    org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver: ERROR
   file:
     name: ${EXAM_LOG_FILE:}
   structured:

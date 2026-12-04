@@ -1,28 +1,15 @@
 /** 按管理上下文分页显示机构审计及请求编号。 */
 import React from "react";
-import { useEffect, useState } from "react";
+import { useAuditPages } from "./useAuditPages";
 import { instant, query } from "../api";
 import { Notice } from "../ui";
 import { Editor } from "./forms";
 
 export function Audit({ view, context, base, call, busy, root, write }) {
-  const [audit, setAudit] = useState(null);
-  const [offset, setOffset] = useState(0);
-  const [error, setError] = useState("");
-  const perPage = 20;
+  const path = base + "/audit-events" + query({ contextNodeId: context });
+  const { rows: audit, error, previous, next, refresh } = useAuditPages(call, path);
   const byAccount = new Map(view.members.filter((item) => item.accountId).map((item) => [item.accountId, item.name]));
   const names = new Map([...view.nodes, ...view.roles, ...view.members].map((item) => [item.id, item.name]));
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setError("");
-    setAudit(null);
-    call(base + "/audit-events" + query({ contextNodeId: context, limit: perPage, offset }), {
-      signal: controller.signal,
-    }).then((list) => { if (!controller.signal.aborted) setAudit(list); })
-      .catch((e) => { if (!controller.signal.aborted) setError(e.message); });
-    return () => controller.abort();
-  }, [base, call, context, offset, view.policyRevision]);
 
   return (
     <>
@@ -38,6 +25,7 @@ export function Audit({ view, context, base, call, busy, root, write }) {
       </div>}
       <section className="platform-card">
         <h2>操作审计</h2>
+        <button className="secondary" onClick={refresh}>刷新审计</button>
         <Notice error>{error}</Notice>
         {!audit && !error && <p role="status">正在读取审计记录…</p>}
         {audit?.length === 0 && <p>本页没有记录。</p>}
@@ -54,8 +42,8 @@ export function Audit({ view, context, base, call, busy, root, write }) {
           </table>
         </div>}
         <div className="platform-actions">
-          <button className="secondary" disabled={!offset || !audit} onClick={() => setOffset(offset - perPage)}>上一页</button>
-          <button className="secondary" disabled={audit?.length !== perPage} onClick={() => setOffset(offset + perPage)}>下一页</button>
+          <button className="secondary" disabled={!previous} onClick={previous}>上一页</button>
+          <button className="secondary" disabled={!next} onClick={next}>下一页</button>
         </div>
       </section>
     </>

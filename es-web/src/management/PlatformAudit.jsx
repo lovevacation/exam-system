@@ -1,37 +1,16 @@
-import React, { useEffect, useState } from "react";
-import { instant, query } from "../api";
+import React from "react";
+import { instant } from "../api";
 import { Notice } from "../ui";
-
-const PAGE_SIZE = 20;
+import { useAuditPages } from "./useAuditPages";
 
 /** 平台管理员跨机构回查操作，使用请求编号定位网关和服务日志。 */
 export function PlatformAudit({ call }) {
-  const [offset, setOffset] = useState(0);
-  const [refresh, setRefresh] = useState(0);
-  const [events, setEvents] = useState(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setEvents(null);
-    setError("");
-    call("/platform/audit-events" + query({ limit: PAGE_SIZE, offset }), {
-      signal: controller.signal,
-    }).then((items) => {
-      if (!controller.signal.aborted) setEvents(items);
-    }).catch((failure) => {
-      if (!controller.signal.aborted) setError(failure.message);
-    });
-    return () => controller.abort();
-  }, [call, offset, refresh]);
+  const { rows: events, error, refresh, previous, next } = useAuditPages(call, "/platform/audit-events");
 
   return (
     <section className="platform-card">
       <h2>平台操作审计</h2>
-      <button className="secondary" onClick={() => {
-        setOffset(0);
-        setRefresh((value) => value + 1);
-      }}>刷新审计</button>
+      <button className="secondary" onClick={refresh}>刷新审计</button>
       <Notice error>{error}</Notice>
       {!events && !error && <p role="status">正在读取审计记录…</p>}
       {events?.length === 0 && <p>本页没有记录。</p>}
@@ -49,8 +28,8 @@ export function PlatformAudit({ call }) {
         </table>
       </div>}
       <div className="platform-actions">
-        <button className="secondary" disabled={!offset || !events} onClick={() => setOffset(offset - PAGE_SIZE)}>上一页</button>
-        <button className="secondary" disabled={events?.length !== PAGE_SIZE} onClick={() => setOffset(offset + PAGE_SIZE)}>下一页</button>
+        <button className="secondary" disabled={!previous} onClick={previous}>上一页</button>
+        <button className="secondary" disabled={!next} onClick={next}>下一页</button>
       </div>
     </section>
   );

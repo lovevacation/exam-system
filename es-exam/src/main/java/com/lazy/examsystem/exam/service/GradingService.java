@@ -5,6 +5,7 @@ import static com.lazy.examsystem.exam.model.GradingModel.*;
 
 import com.fasterxml.jackson.databind.*;
 import com.lazy.examsystem.common.*;
+import com.lazy.examsystem.common.logging.RequestTrace;
 import com.lazy.examsystem.common.permission.Capability;
 import com.lazy.examsystem.common.permission.PeopleSelector;
 import com.lazy.examsystem.common.permission.PeopleSelector.*;
@@ -131,7 +132,7 @@ public class GradingService {
       String org, String actor, String exam, String attempt, long revision) {
     lock(org);
     owned(org, actor, exam);
-    require(submissionJobs.recover(org, exam, attempt, revision, now()) == 1,
+    require(submissionJobs.recover(org, exam, attempt, revision, now(), RequestTrace.current()) == 1,
         409, "待恢复评分任务已变化");
     orgs.audit(id(), org, actor, "RECOVER_EXAM_SCORING", attempt,
         "exam=" + exam + "; recoveryRevision=" + revision);

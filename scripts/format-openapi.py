@@ -31,6 +31,8 @@ RULES = {
     ('platform-resource', 'create'): '以草稿创建平台资源。metadata 是 JSON，附件可选且最大 1 MiB。',
     ('platform-resource', 'attachment'): '仅返回仍公开的资源附件，以下载方式传输。',
     ('platform-resource', 'visibility'): 'published=true 公开发布，false 取消公开。',
+    ('platform-audit', 'events'): '按时间和编号倒序分页。继续读取时同时传上一页末行的 occurredAt 和 id 作为 beforeAt 和 beforeId。使用游标时 offset 须为 0。',
+    ('organization', 'audits'): '保留当前机构、管理范围及筛选条件。使用上一页末行的 occurredAt 和 id 作为 beforeAt 和 beforeId 继续查询。使用游标时 offset 须为 0。',
     ('organization', 'platformAccess'): '查询当前账号的真实平台管理资格，无需机构上下文。',
     ('organization', 'managementNodes'): '列出当前有效成员拥有本层管理资格的操作层级。每个后续写操作仍独立检查权限与目标范围。',
     ('organization', 'memberByLogin'): '在所选层级获得管理资格后，按完整登录名绑定有效账号。原 accountId 入口继续支持。',
@@ -176,6 +178,8 @@ FIELD_RULES = {'revision': '当前业务对象修订号，过期修订按接口�
                'X-Policy-Revision': '可选机构策略修订号，来自机构概要 policyRevision。',
                'Idempotency-Key': '客户端请求键，1–100 字符。同键重试应使用相同请求内容。',
                'after': '字符串游标从上一页末项取得。整数游标按版本或快照序号继续。',
+               'beforeAt': '上一页末行的 occurredAt，保留原时间精度。',
+               'beforeId': '与 beforeAt 配对的上一页末行审计编号。',
                'offset': '跳过的条目数，从 0 开始。', 'limit': '每页条数，1–100。',
                'org': '机构 ID。', 'contextNodeId': '所选操作层级 ID。',
                'contextId': '考试组织层级 ID。', 'context': '考试组织层级 ID。',
@@ -411,6 +415,12 @@ def export(doc):
                 if name == 'Idempotency-Key':
                     schema.update(minLength=1, maxLength=100)
                 p['example'] = schema.get('default', sample(schema, schemas, name))
+                if name == 'beforeAt':
+                    schema.pop('format', None)
+                    p['example'] = '2030-06-01T01:00:00'
+                if name == 'beforeId':
+                    schema.update(minLength=1, maxLength=36)
+                    p['example'] = ID
                 if name == 'spaceIds':
                     p['example'] = [ID]
                 if p['in'] == 'path' and schema.get('type') == 'string' and not schema.get('enum'):

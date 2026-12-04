@@ -1,6 +1,5 @@
 package com.lazy.examsystem.exam.jobs;
 
-import com.lazy.examsystem.common.logging.RequestTrace;
 import com.lazy.examsystem.exam.persistence.SubmissionJobMapper;
 import com.lazy.examsystem.exam.service.AttemptService;
 import java.time.Clock;
@@ -31,7 +30,7 @@ public class SubmissionProcessor {
   }
 
   public void process(SubmissionJobMapper.Job job) {
-    try (var trace = new RequestTrace(job.requestId())) {
+    try (var trace = job.openTrace()) {
       try {
         if (attempts.finishSubmission(job)) {
           log.atInfo().addKeyValue("attempt_id", job.attemptId())
