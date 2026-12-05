@@ -328,6 +328,34 @@ def run(browser, url, secret, request):
     student_page.once("dialog", lambda dialog: dialog.accept())
     button(notebook, "移除错题").click()
     expect(student_page.get_by_text("还没有标记的错题。")).to_be_visible()
+    original = api("POST", base + "/learning/practice", student, {"spaceId": learning,
+        "refId": practice["refId"], "versionId": practice["versionId"], "maxScore": 1})
+    session = base + "/learning/sessions/" + original["record"]["id"]
+    api("PATCH", session + "/answers", student, {"revision": 0, "answers": {"1": {"value": False}}})
+    api("POST", session + "/submit", student, {"revision": 1})
+    archived_wrong = api("POST", base + "/learning/wrong-questions", student, {
+        "source": "LEARNING", "activityId": original["record"]["id"], "position": "1"})
+    button(student_nav, "个人学习").click()
+    button(student_nav, "错题本").click()
+    button(student_page, "查看错题").click()
+    expect(notebook.get_by_role("button", name="B 错误")).to_have_attribute("aria-pressed", "true")
+    button(notebook, "开始重练").click()
+    expect(button(student_page, "返回错题本")).to_be_visible()
+    expect(student_page.get_by_role("button", name="B 错误")).to_have_attribute("aria-pressed", "false")
+    student_page.get_by_role("button", name="A 正确").click()
+    student_page.once("dialog", lambda dialog: dialog.accept())
+    button(student_page, "提交作答").click()
+    expect(student_page.get_by_text("总分 1 / 1", exact=True)).to_be_visible()
+    button(student_page, "返回错题本").click()
+    assert api("GET", base + "/learning/wrong-questions/" + archived_wrong["id"], student)["answer"]["value"] is False
+    button(student_nav, "个人学习").click()
+    student_page.get_by_label("选题策略").select_option("WRONG_QUESTION_RATIO")
+    student_page.get_by_label("自测题数").fill("1")
+    student_page.get_by_label("错题占比（%）").fill("100")
+    student_page.get_by_role("group", name="错题候选", exact=False).get_by_role("checkbox").check()
+    button(student_page, "开始自测").click()
+    expect(student_page.get_by_role("heading", name="自测作答", exact=True)).to_be_visible()
+    expect(student_page.get_by_role("button", name="B 错误")).to_have_attribute("aria-pressed", "false")
     bank_details = api("GET", base + "/spaces/" + bank, root_auth)["space"]
     api("PUT", base + "/spaces/" + bank, root_auth, {
         "revision": bank_details["revision"], "name": bank_details["name"],

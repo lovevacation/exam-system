@@ -6,35 +6,11 @@ import { displayTime } from "../exam-organizer/model";
 import { Dialog, Notice, PageControls, QuestionBody, downloadFile, questionPath } from "../ui";
 import { useCursorPage } from "../useCursorPage";
 import { useResource } from "../useResource";
+import { QuestionStrategyPicker, useQuestionStrategies } from "../useQuestionStrategies";
+import { LearningRecord } from "./LearningRecord";
+import { notebookPath } from "./MarkWrongButton";
 
-const notebook = (org) => "/organizations/" + id(org) + "/learning/wrong-questions";
 const sources = { LEARNING: "个人练习 / 自测", QUIZ: "课堂小测", EXAM: "正式考试" };
-
-export const hasWrongScore = (marks) => marks?.some((item) => item.earnedScore != null && item.earnedScore < item.maxScore);
-
-export function MarkWrongButton({ call, org, source, activityId, attemptId, position }) {
-  const [status, setStatus] = useState("");
-  const [error, setError] = useState("");
-
-  async function mark() {
-    setStatus("saving");
-    setError("");
-    try {
-      await call(notebook(org), { method: "POST", body: { source, activityId, attemptId, position } });
-      setStatus("saved");
-    } catch (failure) {
-      setError(failure.message);
-      setStatus("");
-    }
-  }
-
-  return <div>
-    <button type="button" className="secondary" disabled={Boolean(status)} onClick={mark}>
-      {status === "saved" ? "已标记错题" : status === "saving" ? "正在标记…" : "标记错题"}
-    </button>
-    <Notice error>{error}</Notice>
-  </div>;
-}
 
 function AnswerValues({ answer }) {
   return <ul>
@@ -51,7 +27,7 @@ function AnswerValues({ answer }) {
   </ul>;
 }
 
-function NotebookDetail({ call, org, detail, path, changed, close }) {
+function NotebookDetail({ call, org, detail, path, changed, close, canLearn, onRetry }) {
   const [record, setRecord] = useState(detail.record);
   const [note, setNote] = useState(record.note);
   const [error, setError] = useState("");
@@ -60,6 +36,8 @@ function NotebookDetail({ call, org, detail, path, changed, close }) {
   const ref = detail.reference;
   const versionPath = ref ? questionPath(org, ref) + "/versions/" + id(ref.versionId) : "";
   const version = useResource(call, versionPath);
+  const strategies = useQuestionStrategies(call, ref && canLearn ? org : null, "learning", "WRONG_QUESTIONS", "ORIGINAL_VERSION");
+  const canRetry = Boolean(ref && canLearn && version.data?.state === "ACTIVE");
 
   async function save(event) {
     event.preventDefault();
@@ -70,6 +48,22 @@ function NotebookDetail({ call, org, detail, path, changed, close }) {
       setRecord(await call(path + "/note", { method: "PATCH", body: { note, revision: record.revision } }));
       changed();
       setMessage("备注已保存。");
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function retry() {
+    if (note !== record.note && !window.confirm("备注尚未保存。仍要开始重练？")) return;
+    setBusy(true);
+    setError("");
+    try {
+      const session = await call(path + "/retry", {
+        method: "POST", body: { selectionStrategy: strategies.selected },
+      });
+      onRetry(session);
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -111,6 +105,12 @@ function NotebookDetail({ call, org, detail, path, changed, close }) {
           attachment={attachment} />
       </>}
     </section>
+    <div className="platform-actions">
+      <QuestionStrategyPicker strategies={strategies} disabled={busy} label="重练策略" />
+      <button className="secondary" type="button" disabled={busy || !canRetry || strategies.loading}
+        onClick={retry}>开始重练</button>
+    </div>
+    {!canRetry && !version.loading && <p>当前无法重练此题。开始重练需要练习权限和可用的题库引用。</p>}
     <form className="question-fields" onSubmit={save}>
       <label>备注与订正<textarea value={note} maxLength={2000} rows={5} onChange={(event) => setNote(event.target.value)} /></label>
       <div className="platform-actions">
@@ -121,24 +121,27 @@ function NotebookDetail({ call, org, detail, path, changed, close }) {
   </>;
 }
 
-function WrongQuestionDialog({ call, org, path, changed, close }) {
+function WrongQuestionDialog({ call, org, path, changed, close, canLearn, onRetry }) {
   const resource = useResource(call, path);
   return <Dialog title="错题详情" close={close}>
     <div className="dialog-content question-fields">
       <Notice error>{resource.error}</Notice>
       {resource.loading && <p role="status">正在读取错题…</p>}
-      {resource.data && <NotebookDetail {...{ call, org, path, changed, close }} detail={resource.data} />}
+      {resource.data && <NotebookDetail {...{ call, org, path, changed, close, canLearn, onRetry }} detail={resource.data} />}
     </div>
   </Dialog>;
 }
 
-export function WrongQuestions({ org, call }) {
-  const path = notebook(org.id);
+export function WrongQuestions({ org, call, canLearn, reportUnsaved }) {
+  const path = notebookPath(org.id);
   const page = useCursorPage(call, path);
   const [selected, setSelected] = useState(null);
+  const [retrySession, setRetrySession] = useState(null);
   return <div className="content management-content">
     <header className="page-heading"><div><h1><NotebookPen size={25} /> 错题本</h1><p>{org.name}</p></div></header>
-    <section className="platform-card">
+    {retrySession ? <LearningRecord base={"/organizations/" + id(org.id) + "/learning"}
+      recordId={retrySession.record.id} initial={retrySession} {...{ org, call, reportUnsaved }}
+      backLabel="返回错题本" back={() => setRetrySession(null)} /> : <section className="platform-card">
       {!page.busy && !page.error && !page.rows.length && <p>还没有标记的错题。</p>}
       <ul className="space-records">{page.rows.map((row) => <li key={row.id}>
         <div><strong>{sources[row.source]} · 题位 {row.position}</strong>
@@ -146,8 +149,11 @@ export function WrongQuestions({ org, call }) {
         <button className="secondary" type="button" onClick={() => setSelected(row.id)}>查看错题</button>
       </li>)}</ul>
       <PageControls page={page} label="错题" />
-    </section>
+    </section>}
     {selected && <WrongQuestionDialog call={call} org={org.id} path={path + "/" + id(selected)}
-      changed={page.refresh} close={() => setSelected(null)} />}
+      changed={page.refresh} close={() => setSelected(null)} canLearn={canLearn} onRetry={(session) => {
+        setSelected(null);
+        setRetrySession(session);
+      }} />}
   </div>;
 }

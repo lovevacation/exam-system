@@ -46,7 +46,8 @@ public class PaperController {
       @NotNull @Min(0) Long revision,
       @NotNull FillMode mode,
       Long seed,
-      @Size(max = 64) String expectedPoolDigest) {
+      @Size(max = 64) String expectedPoolDigest,
+      @Size(max = 40) String selectionStrategy) {
     public Fill {
       if (mode == null) mode = FillMode.EMPTY;
     }
@@ -132,7 +133,7 @@ public class PaperController {
       @PathVariable String org,
       @PathVariable String paper,
       @Valid @RequestBody Fill in) {
-    return service.preview(org, p.getName(), paper, in.revision(), in.mode(), in.seed());
+    return service.preview(org, p.getName(), paper, in.revision(), in.mode(), in.seed(), in.selectionStrategy());
   }
 
   @PostMapping("/{paper}/fill")
@@ -142,7 +143,7 @@ public class PaperController {
       @PathVariable String paper,
       @Valid @RequestBody Fill in) {
     return service.fill(
-        org, p.getName(), paper, in.revision(), in.mode(), in.seed(), in.expectedPoolDigest());
+        org, p.getName(), paper, in.revision(), in.mode(), in.seed(), in.expectedPoolDigest(), in.selectionStrategy());
   }
 
   public record SnapshotSubmit(

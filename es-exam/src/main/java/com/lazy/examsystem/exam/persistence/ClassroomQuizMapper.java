@@ -20,7 +20,8 @@ public interface ClassroomQuizMapper {
       int durationMinutes,
       int questionCount,
       int maxAttempts,
-      boolean redraw) {}
+      boolean redraw,
+      String selectionStrategy) {}
 
   record Assignment(
       String id,
@@ -68,8 +69,10 @@ public interface ClassroomQuizMapper {
 
   @Insert(
       """
-INSERT INTO classroom_quiz VALUES (#{id},#{orgId},#{contextId},#{ownerMemberId},#{snapshotId},
-  #{title},#{opensAt},#{closesAt},#{durationMinutes},#{questionCount},#{maxAttempts},#{redraw})
+INSERT INTO classroom_quiz(id,org_id,context_id,owner_member_id,snapshot_id,title,opens_at,closes_at,
+  duration_minutes,question_count,max_attempts,redraw,selection_strategy)
+VALUES (#{id},#{orgId},#{contextId},#{ownerMemberId},#{snapshotId},#{title},#{opensAt},#{closesAt},
+  #{durationMinutes},#{questionCount},#{maxAttempts},#{redraw},#{selectionStrategy})
 """)
   void insert(Quiz quiz);
 

@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import { id } from "../api";
 import { ResultScores } from "../grading/ResultView";
 import { Dialog, downloadFile, Notice, QuestionBody } from "../ui";
-import { hasWrongScore, MarkWrongButton } from "./WrongQuestions";
+import { hasWrongScore, MarkWrongButton } from "./MarkWrongButton";
 import { useResource } from "../useResource";
 
 export function PersonalResult({ org, exam, call, close }) {

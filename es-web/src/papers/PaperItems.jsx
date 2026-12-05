@@ -6,13 +6,15 @@ import { Hierarchy } from "../components/Hierarchy";
 import { Notice, QuestionBody } from "../ui";
 import { paperPositions } from "./model";
 import { PaperQuestion } from "./PaperQuestion";
+import { QuestionStrategyPicker, useQuestionStrategies } from "../useQuestionStrategies";
 import { QuestionPicker } from "./QuestionPicker";
 
-function RandomFill({ call, path, paper, positions, busy, run }) {
+function RandomFill({ org, call, path, paper, positions, busy, run }) {
   const [mode, setMode] = useState("EMPTY");
   const [preview, setPreview] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const strategies = useQuestionStrategies(call, org.id, "paper");
   const labels = new Map(positions.map((position) => [position.key, "第 " + position.number + " 题"]));
 
   async function prepare() {
@@ -22,7 +24,7 @@ function RandomFill({ call, path, paper, positions, busy, run }) {
     try {
       // Java accepts a long seed. Use an exact JSON integer for browser round trips.
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-      const input = { revision: paper.revision, mode, seed };
+      const input = { revision: paper.revision, mode, seed, selectionStrategy: strategies.selected };
       const check = await call(path + "/fill-preview", { method: "POST", body: input });
       setPreview({ check, input });
     } catch (failure) {
@@ -50,6 +52,7 @@ function RandomFill({ call, path, paper, positions, busy, run }) {
         }}>
           <option value="EMPTY">只补空位</option><option value="REPLACE_UNLOCKED">重填未锁定题位</option>
         </select></label>
+        <QuestionStrategyPicker strategies={strategies} disabled={busy || loading} onChange={() => setPreview(null)} />
         <button className="secondary" type="button" disabled={busy || loading || !positions.length} onClick={prepare}>预览候选</button>
       </div>
       <Notice error>{error}</Notice>
@@ -124,7 +127,7 @@ export function PaperItems({ org, call, path, paper, spaces, busy, error, initia
 
   return (
     <div>
-      {editing && <RandomFill key={paper.revision} {...{ call, path, paper, positions, busy, run }} />}
+      {editing && <RandomFill key={paper.revision} {...{ org, call, path, paper, positions, busy, run }} />}
       <div className="hierarchy-workspace">
         <section className="platform-card hierarchy-panel">
           <h2>试卷大纲</h2>

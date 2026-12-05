@@ -1661,6 +1661,10 @@
           "redraw": {
             "type": "boolean"
           },
+          "selectionStrategy": {
+            "description": "选题策略编号。可从策略目录读取，省略时使用本业务的默认策略。",
+            "type": "string"
+          },
           "snapshotId": {
             "type": "string"
           },
@@ -1718,6 +1722,59 @@
           "recoveryRevision": {
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.selection.QuestionSelection.LearningOption": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "pool": {
+            "enum": [
+              "MANUAL",
+              "WRONG_QUESTIONS",
+              "MIXED"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.selection.QuestionSelection.Option": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.selection.QuestionSelection.Options": {
+        "properties": {
+          "learning": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.exam.selection.QuestionSelection.LearningOption"
+            },
+            "type": "array"
+          },
+          "paper": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.exam.selection.QuestionSelection.Option"
+            },
+            "type": "array"
+          },
+          "quiz": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.exam.selection.QuestionSelection.Option"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -1787,6 +1844,12 @@
           },
           "redraw": {
             "type": "boolean"
+          },
+          "selectionStrategy": {
+            "description": "选题策略编号。可从策略目录读取，省略时使用本业务的默认策略。",
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
           },
           "selectors": {
             "items": {
@@ -2364,13 +2427,38 @@
               "$ref": "#/components/schemas/com.lazy.examsystem.exam.service.LearningService.Pick"
             },
             "maxItems": 50,
-            "minItems": 1,
+            "minItems": 0,
+            "type": "array"
+          },
+          "questionCount": {
+            "format": "int32",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "selectionStrategy": {
+            "description": "选题策略编号。可从策略目录读取，省略时使用本业务的默认策略。",
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
+          },
+          "wrongPercent": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "wrongQuestionIds": {
+            "items": {
+              "maxLength": 36,
+              "minLength": 0,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 0,
             "type": "array"
           }
         },
-        "required": [
-          "items"
-        ],
         "type": "object"
       },
       "com.lazy.examsystem.exam.web.LearningController.Submit": {
@@ -2439,6 +2527,17 @@
           "note",
           "revision"
         ],
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.web.WrongQuestionController.Retry": {
+        "properties": {
+          "selectionStrategy": {
+            "description": "选题策略编号。可从策略目录读取，省略时使用本业务的默认策略。",
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "com.lazy.examsystem.identity.PlatformEntitlements.Access": {
@@ -3172,6 +3271,10 @@
           "seed": {
             "format": "int64",
             "type": "integer"
+          },
+          "selectionStrategy": {
+            "description": "选题策略编号。可从策略目录读取，省略时使用本业务的默认策略。",
+            "type": "string"
           }
         },
         "type": "object"
@@ -3683,6 +3786,12 @@
           "seed": {
             "format": "int64",
             "type": "integer"
+          },
+          "selectionStrategy": {
+            "description": "选题策略编号。可从策略目录读取，省略时使用本业务的默认策略。",
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
           }
         },
         "required": [
@@ -12493,9 +12602,70 @@
         "x-module": "es-exam"
       }
     },
+    "/api/organizations/{org}/learning/selection-strategies": {
+      "get": {
+        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。返回当前已注册的组卷、小测和自测策略。自测包含错题策略及其候选来源。每组首项为默认策略。",
+        "operationId": "learning_selectionStrategies_get_api_organizations_org_learning_selection_strategies",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.selection.QuestionSelection.Options"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "410": {
+            "$ref": "#/components/responses/410"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        },
+        "summary": "读取各业务的选题策略",
+        "tags": [
+          "个人刷题与自测"
+        ],
+        "x-module": "es-exam"
+      }
+    },
     "/api/organizations/{org}/learning/self-tests": {
       "post": {
-        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。一次 1–50 道有效题目，按题目去重。分别指定可读空间引用、不可变版本和分值。",
+        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。策略须输出 1–50 道有效且不重复的题。默认按手选题目，指定可读空间引用、不可变版本和分值。错题策略接收本人 wrongQuestionIds。混抽策略另传 questionCount 和 wrongPercent。",
         "operationId": "learning_start_post_api_organizations_org_learning_self_tests",
         "parameters": [
           {
@@ -13182,6 +13352,85 @@
           }
         },
         "summary": "保存错题备注",
+        "tags": [
+          "错题本"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/learning/wrong-questions/{record}/retry": {
+      "post": {
+        "description": "仅当前机构的本人账号可读取或修改错题。每次查看原题引用时重新检查题库权限。从本人错题按指定选题策略创建新练习。默认使用题库原版本。检查当前题库引用、所选版本和个人学习资格。",
+        "operationId": "wrong_question_retry_post_api_organizations_org_learning_wrong_questions_record_retry",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "record 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "record",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {},
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.exam.web.WrongQuestionController.Retry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.service.LearningService.Session"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "开始错题重练",
         "tags": [
           "错题本"
         ],

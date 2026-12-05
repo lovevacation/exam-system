@@ -10,6 +10,7 @@ import com.lazy.examsystem.common.permission.Capability;
 import com.lazy.examsystem.common.permission.PermissionGraph;
 import com.lazy.examsystem.exam.persistence.ExamMapper;
 import com.lazy.examsystem.identity.service.OrganizationAccess;
+import com.lazy.examsystem.exam.selection.QuestionSelection;
 import com.lazy.examsystem.paper.domain.PaperRules;
 import com.lazy.examsystem.paper.domain.WeightedMatcher;
 import com.lazy.examsystem.paper.model.PaperModel;
@@ -49,6 +50,7 @@ public class PaperService {
   private final ObjectMapper json;
   private final PaperSnapshotStore snapshots;
   private final QuestionService questionService;
+  private final QuestionSelection selection;
   private final SecureRandom seeds = new SecureRandom();
 
   @Value("${exam.papers.max-candidates:1000}")
@@ -70,7 +72,7 @@ public class PaperService {
       SpaceAccess access,
       ObjectMapper json,
       PaperSnapshotStore snapshots,
-      QuestionService questionService) {
+      QuestionService questionService, QuestionSelection selection) {
     this.organization = organization;
     this.orgs = orgs;
     this.spaces = spaces;
@@ -80,6 +82,7 @@ public class PaperService {
     this.access = access;
     this.snapshots = snapshots;
     this.questionService = questionService;
+    this.selection = selection;
     this.json = json.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
   }
 
@@ -115,7 +118,8 @@ public class PaperService {
       Map<String, Selection> fixed,
       Map<String, Map<String, Candidate>> candidates,
       Map<String, Map<String, Map<String, BigDecimal>>> points,
-      WeightedMatcher.Result result) {}
+      WeightedMatcher.Result result,
+      String selectionStrategy) {}
 
   private static String id() {
     return UUID.randomUUID().toString();
@@ -491,7 +495,8 @@ public class PaperService {
     return out;
   }
 
-  private Plan plan(String org, String actor, Paper p, FillMode mode, long seed) {
+  private Plan plan(String org, String actor, Paper p, FillMode mode, long seed, String strategyId) {
+    var strategy = selection.paper(strategyId);
     require(mode != null, 400, "填充模式必填");
     Structure structure = structure(p);
     List<Position> positions = PaperRules.positions(structure);
@@ -612,8 +617,21 @@ public class PaperService {
               .toList());
       counts.put(entry.getKey(), entry.getValue().size());
     }
-    String digest = poolDigest(edges);
-    WeightedMatcher.Result result = WeightedMatcher.solve(graph, seed);
+    String digest = poolDigest(edges, strategy.id());
+    WeightedMatcher.Result result = strategy.select(Map.copyOf(graph), seed);
+    // 即使更换策略，也只接受合法候选、唯一题目和完整的题位分配状态。
+    require(result != null && result.assignments() != null && result.unfilled() != null,
+        422, "选题策略未返回组卷结果");
+    var covered = new HashSet<>(result.assignments().keySet());
+    var unmatched = new HashSet<>(result.unfilled());
+    require(Collections.disjoint(covered, unmatched)
+        && unmatched.size() == result.unfilled().size(), 422, "选题策略返回了重复题位");
+    covered.addAll(unmatched);
+    require(covered.equals(edges.keySet()) &&
+        new HashSet<>(result.assignments().values()).size() == result.assignments().size() &&
+        result.assignments().entrySet().stream()
+            .allMatch(entry -> edges.get(entry.getKey()).containsKey(entry.getValue())),
+        422, "选题策略返回了无效的题位或候选");
     Preview preview =
         new Preview(
             seed,
@@ -623,16 +641,21 @@ public class PaperService {
             uniqueCandidates.size(),
             counts,
             result.unfilled());
-    return new Plan(preview, fixed, edges, points, result);
+    return new Plan(preview, fixed, edges, points, result, strategy.id());
   }
 
   private String tagPattern(String tag) {
     return "%" + encode(tag).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
   }
 
-  private String poolDigest(Map<String, Map<String, Candidate>> edges) {
+  private String poolDigest(Map<String, Map<String, Candidate>> edges, String strategy) {
     try {
       var digest = java.security.MessageDigest.getInstance("SHA-256");
+      // 兼容默认策略的已有预览摘要。其他策略的摘要与策略编号绑定。
+      if (!QuestionSelection.WEIGHTED_MATCHING.equals(strategy)) {
+        digest.update(encode(strategy).getBytes(StandardCharsets.UTF_8));
+        digest.update((byte) '\n');
+      }
       int count = 0;
       for (var e : edges.entrySet()) {
         digest.update(encode(e.getKey()).getBytes(StandardCharsets.UTF_8));
@@ -651,8 +674,14 @@ public class PaperService {
   @Transactional(readOnly = true)
   public Preview preview(
       String org, String actor, String paper, long revision, FillMode mode, Long seed) {
+    return preview(org, actor, paper, revision, mode, seed, null);
+  }
+
+  @Transactional(readOnly = true)
+  public Preview preview(
+      String org, String actor, String paper, long revision, FillMode mode, Long seed, String strategy) {
     Paper p = editable(org, actor, paper, revision);
-    return plan(org, actor, p, mode, seed == null ? seeds.nextLong() : seed).preview();
+    return plan(org, actor, p, mode, seed == null ? seeds.nextLong() : seed, strategy).preview();
   }
 
   /** 重算预览候选池，所有待填题位均可匹配后才写入抽题结果。 */
@@ -664,9 +693,15 @@ public class PaperService {
       FillMode mode,
       Long seed,
       String expectedDigest) {
+    return fill(org, actor, paper, revision, mode, seed, expectedDigest, null);
+  }
+
+  public View fill(
+      String org, String actor, String paper, long revision, FillMode mode, Long seed,
+      String expectedDigest, String strategy) {
     lock(org);
     Paper p = editable(org, actor, paper, revision);
-    Plan plan = plan(org, actor, p, mode, seed == null ? seeds.nextLong() : seed);
+    Plan plan = plan(org, actor, p, mode, seed == null ? seeds.nextLong() : seed, strategy);
     require(
         expectedDigest == null || expectedDigest.equals(plan.preview().poolDigest()),
         409,
@@ -695,7 +730,7 @@ public class PaperService {
       trace.add(new Pick(position, s));
     }
     Generation generation =
-        new Generation(plan.preview().seed(), mode, plan.preview().poolDigest(), trace);
+        new Generation(plan.preview().seed(), mode, plan.preview().poolDigest(), trace, plan.selectionStrategy());
     write(p, p.title(), "DRAFT", structure(p), selected, generation);
     audit(
         org,

@@ -7,9 +7,9 @@ import com.lazy.examsystem.exam.model.AttemptModel.Answer;
 import com.lazy.examsystem.exam.model.ExamModel.Page;
 import com.lazy.examsystem.exam.model.WrongQuestion.*;
 import com.lazy.examsystem.exam.persistence.WrongQuestionMapper;
+import com.lazy.examsystem.exam.service.LearningService.Session;
 import com.lazy.examsystem.identity.service.OrganizationAccess;
 import com.lazy.examsystem.persistence.OrgMapper;
-import com.lazy.examsystem.question.service.QuestionService;
 import java.io.IOException;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -25,19 +25,19 @@ public class WrongQuestionService {
   private final LearningService learning;
   private final ClassroomQuizService quizzes;
   private final GradingService grades;
-  private final QuestionService questions;
+  private final NotebookQuestionSources sources;
   private final ObjectMapper json;
 
   public WrongQuestionService(WrongQuestionMapper db, OrganizationAccess access, OrgMapper orgs,
       LearningService learning, ClassroomQuizService quizzes, GradingService grades,
-      QuestionService questions, ObjectMapper json) {
+      NotebookQuestionSources sources, ObjectMapper json) {
     this.db = db;
     this.access = access;
     this.orgs = orgs;
     this.learning = learning;
     this.quizzes = quizzes;
     this.grades = grades;
-    this.questions = questions;
+    this.sources = sources;
     this.json = json;
   }
 
@@ -77,11 +77,14 @@ public class WrongQuestionService {
     var row = own(org, actor, id);
     boolean answerVisible = row.answerJson() != null &&
         (row.sourceType() != Source.EXAM || grades.notebookExamDetailsOpen(org, row.activityId()));
-    var ref = decode(row.questionRefJson(), QuestionRef.class);
-    if (ref != null && (ref.versionId() == null || ref.spaceId() == null || ref.refId() == null
-        || !questions.canReadVersion(org, actor, ref.spaceId(), ref.refId(), ref.versionId()))) ref = null;
     return new Detail(row.summary(), answerVisible,
-        answerVisible ? decode(row.answerJson(), Answer.class) : null, ref);
+        answerVisible ? decode(row.answerJson(), Answer.class) : null, sources.readable(org, actor, row));
+  }
+
+  public Session retry(String org, String actor, String id, String strategy) {
+    require(orgs.lock(org) != null, 404, "机构不存在");
+    own(org, actor, id);
+    return learning.retry(org, actor, id, strategy);
   }
 
   public Summary note(String org, String actor, String id, long revision, String content) {

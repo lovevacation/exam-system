@@ -38,6 +38,7 @@ import org.springframework.test.web.servlet.MockMvc;
       "exam.papers.max-candidates=3"
     })
 @AutoConfigureMockMvc
+@org.springframework.context.annotation.Import(ExtraQuestionStrategies.class)
 class PaperIntegrationTest {
   @Autowired PaperService papers;
   @Autowired QuestionService questions;
@@ -368,6 +369,21 @@ class PaperIntegrationTest {
         () ->
             papers.fill(
                 org, admin, p.id(), p.revision(), FillMode.EMPTY, 7L, preview.poolDigest()));
+  }
+
+  @Test
+  void registeredFillStrategyKeepsPreviewAndAppliedSelectionBound() {
+    question(space, "SINGLE", "候选题");
+    var draft = paper(layout(List.of(source(space, "1")), group("g", Type.SINGLE, 1, "1")));
+    var defaultPreview = papers.preview(org, admin, draft.id(), draft.revision(), FillMode.EMPTY, 3L);
+    var selected = papers.preview(org, admin, draft.id(), draft.revision(), FillMode.EMPTY, 3L, ExtraQuestionStrategies.ID);
+    assertNotEquals(defaultPreview.poolDigest(), selected.poolDigest());
+    var mismatch = assertThrows(DomainException.class,
+        () -> papers.fill(org, admin, draft.id(), draft.revision(), FillMode.EMPTY, 3L, selected.poolDigest()));
+    assertEquals(409, mismatch.status());
+    var filled = papers.fill(org, admin, draft.id(), draft.revision(), FillMode.EMPTY, 3L,
+        selected.poolDigest(), ExtraQuestionStrategies.ID);
+    assertEquals(ExtraQuestionStrategies.ID, filled.lastGeneration().selectionStrategy());
   }
 
   @Test

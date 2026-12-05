@@ -1,5 +1,6 @@
 package com.lazy.examsystem.paper.model;
 
+import com.lazy.examsystem.exam.selection.QuestionSelection;
 import com.lazy.examsystem.question.model.QuestionContent.*;
 import java.math.BigDecimal;
 import java.util.*;
@@ -76,7 +77,11 @@ public final class PaperModel {
 
   public record Pick(String position, Selection selection) {}
 
-  public record Generation(long seed, FillMode mode, String poolDigest, List<Pick> picks) {}
+  public record Generation(long seed, FillMode mode, String poolDigest, List<Pick> picks, String selectionStrategy) {
+    public Generation {
+      if (selectionStrategy == null) selectionStrategy = QuestionSelection.WEIGHTED_MATCHING;
+    }
+  }
 
   public record Preview(
       long seed,

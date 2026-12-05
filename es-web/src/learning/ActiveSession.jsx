@@ -5,7 +5,7 @@ import { displayTime } from "../exam-organizer/model";
 import { downloadFile, Notice, QuestionBody, questionPath } from "../ui";
 import { learningModes } from "./model";
 
-export function ActiveSession({ org, call, path, session, reportUnsaved, updateRecord, reload, back }) {
+export function ActiveSession({ org, call, path, session, reportUnsaved, updateRecord, reload, back, backLabel }) {
   const [answers, setAnswers] = useState(session.answers);
   const [dirty, setDirty] = useState({});
   const [revision, setRevision] = useState(session.record.revision);
@@ -76,7 +76,7 @@ export function ActiveSession({ org, call, path, session, reportUnsaved, updateR
   return <section className="platform-card question-fields">
     <div className="question-section-heading">
       <div><h2>{learningModes[session.record.mode]}作答</h2><small>作答及详情有效至 {displayTime(session.record.sessionEnd)}</small></div>
-      <button type="button" disabled={busy} className="secondary" onClick={() => leave(back)}>返回学习记录</button>
+      <button type="button" disabled={busy} className="secondary" onClick={() => leave(back)}>{backLabel}</button>
     </div>
     <Notice error>{error}</Notice><Notice>{notice}</Notice>
     {conflict && <button type="button" className="secondary" onClick={() => leave(reload)}>重新读取学习记录</button>}

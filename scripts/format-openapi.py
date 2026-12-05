@@ -83,10 +83,12 @@ RULES = {
     ('grading', 'policy'): '开放档位为 HIDDEN、SCORE、DETAILS。本人查分时按当前档位投影。',
     ('grading', 'archivedBody'): '按实际资源类型返回正式成绩、作答映射或整卷题面。',
     ('wrong-question', 'mark'): '从已判分的本人记录标记题位。activityId 是学习记录、课堂小测或正式考试编号，课堂小测另需 attemptId。同一份作答的同一题位重复提交返回已有记录。',
+    ('wrong-question', 'retry'): '从本人错题按指定选题策略创建新练习。默认使用题库原版本。检查当前题库引用、所选版本和个人学习资格。',
+    ('learning', 'selectionStrategies'): '返回当前已注册的组卷、小测和自测策略。自测包含错题策略及其候选来源。每组首项为默认策略。',
     ('wrong-question', 'note'): '使用当前 revision 修改不超过 2000 字符的备注。并发更新返回 409。',
     ('wrong-question', 'detail'): 'answerAvailable 表明是否可以读取原作答。为 true 且 answer 为空表示原题未作答。题库引用不可用时 reference 为空。正式考试的作答按当前开放档位读取。',
     ('classroom-quiz', 'wrongItems'): '仅在本场所有学生作答期限结束后返回本人该次小测的失分题位。截止前返回 409。',
-    ('learning', 'start'): '一次 1–50 道有效题目，按题目去重。分别指定可读空间引用、不可变版本和分值。',
+    ('learning', 'start'): '策略须输出 1–50 道有效且不重复的题。默认按手选题目，指定可读空间引用、不可变版本和分值。错题策略接收本人 wrongQuestionIds。混抽策略另传 questionCount 和 wrongPercent。',
     ('learning', 'practice'): '固定一道有效来源题的版本及分值，作答提交后可查看反馈。',
     ('learning', 'submit'): '提交当前作答修订，客观题自动评分。源资格撤销后未判题标记 UNAVAILABLE。',
     ('learning', 'self'): '自评限有效会话内的未评分主观题，得分不得超过题项满分。',
@@ -106,6 +108,7 @@ RULES = {
 }
 
 SUMMARIES = {
+    'selectionStrategies': '读取各业务的选题策略',
     'events': '分页查看平台操作审计',
     'myEntitlements': '查看本人平台权益', 'organizationAi': '查看本机构的 AI 使用资格',
     'publicOrganizations': '浏览有对外公开资料的机构', 'vip': '查看目标账号的 VIP 权益',
@@ -179,7 +182,8 @@ FIELD_EXAMPLES = {'login': 'demo-examinee', 'password': 'example-only-1234',
                   'sessionSeconds': 1800, 'scoreSeconds': 86400, 'level': 1, 'locked': True,
                   'assigned': True, 'allowed': True, 'mode': 'SCORE', 'contextNodeId': ID, 'expectedRosterDigest': 'a' * 64,
                   'reason': '示例操作', 'position': 'single:1', 'pos': '1', 'file': ID}
-FIELD_RULES = {'revision': '当前业务对象修订号，过期修订按接口规则返回 409。',
+FIELD_RULES = {'selectionStrategy': '选题策略编号。可从策略目录读取，省略时使用本业务的默认策略。',
+               'revision': '当前业务对象修订号，过期修订按接口规则返回 409。',
                'resultAvailability': '本人成绩状态。NOT_OPEN 尚未开放，PENDING 已开放但未出分，AVAILABLE 可读取。详情接口仍独立校验。',
                'X-Policy-Revision': '可选机构策略修订号，来自机构概要 policyRevision。',
                'Idempotency-Key': '客户端请求键，1–100 字符。同键重试应使用相同请求内容。',
@@ -330,7 +334,7 @@ def export(doc):
     constraints = {
         ('exam.ExamModel.Config', 'durationMinutes'): {'minimum': 1, 'maximum': 10080},
         ('exam.ExamModel.Config', 'title'): {'minLength': 1, 'maxLength': 200},
-        ('exam.web.LearningController.Start', 'items'): {'minItems': 1, 'maxItems': 50},
+        ('exam.web.LearningController.Start', 'items'): {'maxItems': 50},
         ('exam.web.GradingController.Open', 'mode'): {'enum': ['HIDDEN', 'SCORE', 'DETAILS']},
         ('question.web.QuestionController.State', 'state'): {'enum': ['ACTIVE', 'RETIRED']},
         ('organization.web.OrganizationController.LearningPolicy', 'sessionSeconds'): {'minimum': 1, 'maximum': 86400},
@@ -380,7 +384,7 @@ def export(doc):
             summaries = QUIZ_SUMMARIES if group == 'classroom-quiz' else SUMMARIES
             if group == 'wrong-question':
                 summaries = {'mark': '标记本人错题', 'list': '查询本人错题列表', 'detail': '读取错题详情',
-                             'note': '保存错题备注', 'delete': '移除错题'}
+                             'note': '保存错题备注', 'delete': '移除错题', 'retry': '开始错题重练'}
             op['summary'] = summaries.get(action, f'{method.upper()} {path}')
             op['description'] = rule + op.get('description', '') + RULES.get((group, action), '')
             # Only the platform library is anonymous. External organization resources require login.

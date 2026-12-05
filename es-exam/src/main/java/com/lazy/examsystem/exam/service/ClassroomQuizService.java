@@ -2,6 +2,7 @@ package com.lazy.examsystem.exam.service;
 
 import static com.lazy.examsystem.common.DomainException.require;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -19,6 +20,7 @@ import com.lazy.examsystem.exam.model.ExamModel.SnapshotChoice;
 import com.lazy.examsystem.exam.model.WrongQuestion;
 import com.lazy.examsystem.exam.persistence.ClassroomQuizMapper;
 import com.lazy.examsystem.exam.persistence.ClassroomQuizMapper.*;
+import com.lazy.examsystem.exam.selection.QuestionSelection;
 import com.lazy.examsystem.identity.service.OrganizationAccess;
 import com.lazy.examsystem.paper.model.PaperSnapshotModel;
 import com.lazy.examsystem.paper.service.PaperSnapshotStore;
@@ -31,7 +33,6 @@ import com.lazy.examsystem.question.service.QuestionService;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
 import java.time.*;
 import java.util.*;
 import org.springframework.stereotype.Service;
@@ -52,7 +53,7 @@ public class ClassroomQuizService {
   private final SpaceMapper resources;
   private final ObjectMapper json;
   private final Clock clock;
-  private final SecureRandom random = new SecureRandom();
+  private final QuestionSelection selection;
 
   public record Publish(
       @NotBlank @Size(max = 36) String contextId,
@@ -64,7 +65,20 @@ public class ClassroomQuizService {
       @Min(1) @Max(50) int questionCount,
       @Min(1) @Max(10) int maxAttempts,
       boolean redraw,
-      @NotEmpty @Size(max = 100) List<Coordinate> selectors) {}
+      @NotEmpty @Size(max = 100) List<Coordinate> selectors,
+      @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 40) String selectionStrategy) {
+    public Publish {
+      // 缺省和显式默认产生同一请求摘要，兼容已保存的小测发布回执。
+      if (QuestionSelection.UNIFORM_RANDOM.equals(selectionStrategy)) selectionStrategy = null;
+    }
+
+    public Publish(String contextId, String snapshotId, String title, LocalDateTime opensAt,
+        LocalDateTime closesAt, int durationMinutes, int questionCount, int maxAttempts,
+        boolean redraw, List<Coordinate> selectors) {
+      this(contextId, snapshotId, title, opensAt, closesAt, durationMinutes, questionCount,
+          maxAttempts, redraw, selectors, null);
+    }
+  }
 
   public record RunSummary(
       String id,
@@ -104,7 +118,7 @@ public class ClassroomQuizService {
       PaperSnapshotStore snapshots,
       SpaceMapper resources,
       ObjectMapper json,
-      Clock clock) {
+      Clock clock, QuestionSelection selection) {
     this.db = db;
     this.access = access;
     this.orgs = orgs;
@@ -113,6 +127,7 @@ public class ClassroomQuizService {
     this.resources = resources;
     this.json = json.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
     this.clock = clock;
+    this.selection = selection;
   }
 
   private static String id() {
@@ -176,6 +191,7 @@ public class ClassroomQuizService {
       require(hash.equals(receipt.requestHash()), 409, "同一发布请求键的内容不同");
       return managed(org, actor, receipt.quizId());
     }
+    var strategy = selection.quiz(in.selectionStrategy());
     LocalDateTime opens = in.opensAt().withNano(0), closes = in.closesAt().withNano(0);
     require(opens.isBefore(closes) && now().isBefore(closes), 400, "小测开放时间不合法");
     var frozen = exams.selectableSnapshot(org, owner.id(), in.snapshotId(), true);
@@ -207,7 +223,8 @@ public class ClassroomQuizService {
             in.durationMinutes(),
             in.questionCount(),
             in.maxAttempts(),
-            in.redraw());
+            in.redraw(),
+            strategy.id());
     db.insert(quiz);
     for (var person : people)
       db.assign(new Assignment(id(), org, quiz.id(), person.memberId(), person.name(), closes, 0));
@@ -405,15 +422,14 @@ public class ClassroomQuizService {
     String positions;
     if (latest != null && !q.redraw()) positions = latest.positionsJson();
     else {
-      var available =
-          new ArrayList<>(
-              source(q).body().items().stream()
-                  .filter(i -> OBJECTIVE.contains(i.content().type()))
-                  .map(PaperSnapshotModel.Item::position)
-                  .toList());
+      var available = source(q).body().items().stream()
+          .filter(item -> OBJECTIVE.contains(item.content().type())).toList();
       require(available.size() >= q.questionCount(), 409, "小测题量不足");
-      Collections.shuffle(available, random);
-      positions = encode(available.subList(0, q.questionCount()));
+      var chosen = selection.quiz(q.selectionStrategy()).select(available, q.questionCount());
+      var allowed = new HashSet<>(available.stream().map(PaperSnapshotModel.Item::position).toList());
+      require(chosen != null && chosen.size() == q.questionCount() && new HashSet<>(chosen).size() == chosen.size()
+          && allowed.containsAll(chosen), 422, "选题策略返回了无效的小测题位");
+      positions = encode(chosen);
     }
     now = now();
     require(now.isBefore(a.closesAt()), 409, "小测当前不开放");

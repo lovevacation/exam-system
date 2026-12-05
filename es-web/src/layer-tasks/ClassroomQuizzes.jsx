@@ -6,7 +6,8 @@ import { Dialog, Notice, PageControls } from "../ui";
 import { useCursorPage } from "../useCursorPage";
 import { useIdempotentPost } from "../useIdempotentPost";
 import { coordinateLabel, displayTime, utcField } from "../exam-organizer/model";
-import { MarkWrongButton } from "../learning/WrongQuestions";
+import { MarkWrongButton } from "../learning/MarkWrongButton";
+import { QuestionStrategyPicker, useQuestionStrategies } from "../useQuestionStrategies";
 import { useResource } from "../useResource";
 import { TaskCard, TaskSchedule, useTaskClock } from "./TaskCard";
 
@@ -113,16 +114,17 @@ const quizLimits = [
   ["maxAttempts", "每人尝试次数", 10],
 ];
 
-function QuizForm({ base, call, context, unitName, published, close, reportUnsaved }) {
+function QuizForm({ org, base, call, context, unitName, published, close, reportUnsaved }) {
   const [fields, setFields] = useState(quizDefaults);
   const [selected, setSelected] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const publishRequest = useIdempotentPost(call);
+  const strategies = useQuestionStrategies(call, org.id, "quiz");
   const sources = useCursorPage(call, base + "/contexts/" + id(context) + "/snapshots");
   const coordinates = useCursorPage(call, base + "/contexts/" + id(context) + "/people-coordinates");
   const change = (key, value) => setFields((old) => ({ ...old, [key]: value }));
-  const dirty = selected.length > 0 || Object.entries(quizDefaults)
+  const dirty = selected.length > 0 || (strategies.selected && strategies.selected !== strategies.options[0]?.id) || Object.entries(quizDefaults)
     .some(([key, value]) => String(fields[key]) !== String(value));
 
   // 表单内返回单独确认，工作台切页和浏览器离开复用全局未保存提示。
@@ -156,6 +158,7 @@ function QuizForm({ base, call, context, unitName, published, close, reportUnsav
         questionCount: Number(fields.questionCount),
         maxAttempts: Number(fields.maxAttempts),
         selectors: selected,
+        selectionStrategy: strategies.selected,
       });
       published(quiz);
     } catch (failure) {
@@ -201,7 +204,8 @@ function QuizForm({ base, call, context, unitName, published, close, reportUnsav
         </div>
         <label className="quiz-checkbox"><input type="checkbox" checked={fields.redraw}
           onChange={(e) => change("redraw", e.target.checked)} />每次重做重新抽题</label>
-        <p>从快照的单选、多选和判断题随机抽题，每题 1 分。</p>
+        <QuestionStrategyPicker strategies={strategies} disabled={busy} />
+        <p>从快照的单选、多选和判断题中选题，每题 1 分。</p>
       </fieldset>
       <fieldset className="quiz-form-group">
         <legend>参加人员（已选 {selected.length} 组）</legend>
@@ -302,7 +306,7 @@ export function ClassroomQuizOrganizer({ org, call, quizContexts, reportUnsaved 
   return <section className="content">
     <header className="page-heading"><div><h1>小测管理</h1><p>{org.name}</p></div></header>
     {focused ? <QuizParticipants {...{ base, call }} quiz={focused} close={() => setFocused(null)} />
-      : forming && context ? <QuizForm key={context.id} {...{ base, call, reportUnsaved }} context={context.id} unitName={context.path.join(" › ")}
+      : forming && context ? <QuizForm key={context.id} {...{ org, base, call, reportUnsaved }} context={context.id} unitName={context.path.join(" › ")}
         close={() => setForming(false)} published={(quiz) => {
           setForming(false);
           setFocused(quiz);

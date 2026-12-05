@@ -12,6 +12,10 @@ import com.lazy.examsystem.exam.model.AttemptModel.Answer;
 import com.lazy.examsystem.exam.model.WrongQuestion;
 import com.lazy.examsystem.exam.persistence.LearningMapper;
 import com.lazy.examsystem.exam.persistence.LearningMapper.Run;
+import com.lazy.examsystem.exam.selection.QuestionSelection;
+import com.lazy.examsystem.exam.selection.QuestionSelection.Candidate;
+import com.lazy.examsystem.exam.selection.QuestionSelection.LearningInput;
+import com.lazy.examsystem.exam.selection.QuestionSelection.LearningPool;
 import com.lazy.examsystem.identity.service.OrganizationAccess;
 import com.lazy.examsystem.paper.domain.PaperRules;
 import com.lazy.examsystem.paper.model.PaperModel;
@@ -25,6 +29,7 @@ import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -112,6 +117,8 @@ public class LearningService {
   private final QuestionCatalog catalog;
   private final ObjectMapper json;
   private final Clock clock;
+  private final QuestionSelection selection;
+  private final NotebookQuestionSources notebook;
 
   public LearningService(
       OrganizationAccess access,
@@ -120,7 +127,7 @@ public class LearningService {
       QuestionService questions,
       QuestionCatalog catalog,
       ObjectMapper json,
-      Clock clock) {
+      Clock clock, QuestionSelection selection, NotebookQuestionSources notebook) {
     this.access = access;
     this.orgs = orgs;
     this.db = db;
@@ -128,6 +135,8 @@ public class LearningService {
     this.catalog = catalog;
     this.json = json;
     this.clock = clock;
+    this.selection = selection;
+    this.notebook = notebook;
   }
 
   private LocalDateTime now() {
@@ -174,19 +183,69 @@ public class LearningService {
   }
 
   public Session start(String org, String actor, List<Pick> picks) {
-    return create(org, actor, picks, "SELF_TEST");
+    return start(org, actor, picks, null, null, null, null);
+  }
+
+  public Session start(String org, String actor, List<Pick> picks, List<String> wrongIds,
+      String strategy, Integer questionCount, Integer wrongPercent) {
+    return create(org, actor,
+        () -> select(org, actor, picks, wrongIds, strategy, questionCount, wrongPercent, false), "SELF_TEST");
+  }
+
+  public QuestionSelection.Options selectionStrategies(String org, String actor) {
+    access.member(org, actor);
+    return selection.options();
+  }
+
+  Session retry(String org, String actor, String record, String strategy) {
+    String id = strategy == null ? QuestionSelection.ORIGINAL_VERSION : strategy;
+    return create(org, actor, () -> {
+      var picks = select(org, actor, null, List.of(record), id, null, null, true);
+      require(picks != null && picks.size() == 1, 422, "单题重练策略须返回一道题");
+      return picks;
+    }, "PRACTICE");
+  }
+
+  private List<Pick> select(String org, String actor, List<Pick> manual, List<String> wrongIds,
+      String id, Integer questionCount, Integer wrongPercent, boolean singleRetry) {
+    var strategy = selection.learning(id);
+    var pool = strategy.pool();
+    require(!singleRetry || pool == LearningPool.WRONG_QUESTIONS, 400, "请选择支持单题重练的选题策略");
+    boolean hasManual = manual != null && !manual.isEmpty();
+    boolean hasWrong = wrongIds != null && !wrongIds.isEmpty();
+    require((manual == null || manual.size() <= 50) && (wrongIds == null || wrongIds.size() <= 50),
+        400, "每类候选题最多可选 50 道");
+    require(!(pool == LearningPool.MANUAL && hasWrong) && !(pool == LearningPool.WRONG_QUESTIONS && hasManual),
+        400, "候选题来源与选题策略不匹配");
+    require(pool == LearningPool.MIXED || (questionCount == null && wrongPercent == null),
+        400, "题量和错题比例仅用于混合选题");
+    var candidates = hasManual ? manual.stream().map(pick -> {
+      var version = activePick(org, actor, pick);
+      return new Candidate(version.questionId(), pick);
+    }).toList() : List.<Candidate>of();
+    var wrong = hasWrong ? wrongIds.stream().distinct().map(record -> notebook.candidate(org, actor, record)).toList()
+        : List.<Candidate>of();
+    return strategy.select(new LearningInput(org, actor, candidates, wrong, questionCount, wrongPercent));
+  }
+
+  private QuestionService.VersionView activePick(String org, String actor, Pick pick) {
+    require(pick != null && pick.versionId() != null && !pick.versionId().isBlank(), 400, "请选择明确题目版本");
+    var version = questions.read(org, actor, pick.spaceId(), pick.refId(), pick.versionId(), false);
+    require(version.state().equals("ACTIVE"), 409, "停用题目不能用于新练习或自测");
+    return version;
   }
 
   public Session practice(String org, String actor, Pick pick) {
-    return create(org, actor, List.of(pick), "PRACTICE");
+    return create(org, actor, () -> Collections.singletonList(pick), "PRACTICE");
   }
 
   /** 冻结源题版本与分值，完整作答保留在有界的临时会话中。 */
-  private Session create(String org, String actor, List<Pick> picks, String mode) {
+  private Session create(String org, String actor, Supplier<List<Pick>> choose, String mode) {
     require(orgs.lock(org) != null, 404, "机构不存在");
     var member = access.requireCapability(org, actor, null, Capability.SELF_LEARN);
     var policy = db.policy(org);
     require(policy != null, 409, "机构尚未配置自测期限");
+    var picks = choose.get();
     require(picks != null && !picks.isEmpty() && picks.size() <= 50, 400, "每次自测须选择1至50题");
     var start = now();
     var end = start.plusSeconds(policy.sessionSeconds());
@@ -195,12 +254,7 @@ public class LearningService {
     List<PaperSnapshotModel.Item> items = new ArrayList<>();
     Set<String> unique = new HashSet<>();
     for (var pick : picks) {
-      require(
-          pick != null && pick.versionId() != null && !pick.versionId().isBlank(),
-          400,
-          "请选择明确题目版本");
-      var view = questions.read(org, actor, pick.spaceId(), pick.refId(), pick.versionId(), false);
-      require(view.state().equals("ACTIVE"), 409, "停用题目不能用于新练习或自测");
+      var view = activePick(org, actor, pick);
       require(unique.add(view.questionId()), 400, "题目重复");
       String pos = Integer.toString(items.size() + 1);
       var points =

@@ -1,4 +1,4 @@
--- Exam System · MySQL 8.4 · Flyway V27 schema snapshot
+-- Exam System · MySQL 8.4 · Flyway V28 schema snapshot
 -- Import only into an empty database for schema inspection or integration tooling.
 -- Normal application startup uses Flyway migrations.
 
@@ -92,6 +92,7 @@ CREATE TABLE `classroom_quiz` (
   `question_count` int NOT NULL,
   `max_attempts` int NOT NULL,
   `redraw` tinyint(1) NOT NULL,
+  `selection_strategy` varchar(40) NOT NULL DEFAULT 'UNIFORM_RANDOM',
   PRIMARY KEY (`id`),
   UNIQUE KEY `org_id` (`org_id`,`id`),
   KEY `org_id_2` (`org_id`,`context_id`),

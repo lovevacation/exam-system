@@ -1,6 +1,8 @@
 package com.lazy.examsystem;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -66,7 +68,7 @@ import org.springframework.transaction.support.TransactionTemplate;
       "exam.submission-queue.enabled=false"
     })
 @AutoConfigureMockMvc
-@Import(AttemptIntegrationTest.TimeConfig.class)
+@Import({AttemptIntegrationTest.TimeConfig.class, ExtraQuestionStrategies.class})
 class GradingIntegrationTest {
   @Autowired com.lazy.examsystem.exam.service.ClassroomQuizService quizzes;
   @Autowired GradingService grades;
@@ -315,7 +317,8 @@ class GradingIntegrationTest {
     orgs.configureSpace(org, admin, manager, studentRole, space, 1);
     var pick = new com.lazy.examsystem.exam.service.LearningService.Pick(space, source.refId(), source.versionId(), n("2"));
     String first = learning.practice(org, studentAccount, pick).record().id();
-    String second = learning.start(org, studentAccount, List.of(pick)).record().id();
+    String second = learning.start(org, studentAccount, List.of(pick, pick), null, ExtraQuestionStrategies.ID, null, null)
+        .record().id();
     error(409, () -> notebook.mark(org, studentAccount, Source.LEARNING, first, null, "1"));
     var wrong = new Answer("b", null, null, null, null, null, null, null);
     learning.save(org, studentAccount, first, 0, Map.of("1", wrong));
@@ -352,7 +355,48 @@ class GradingIntegrationTest {
     assertEquals(1, notebook.list(org, studentAccount, "", 1).items().size());
     assertNotNull(notebook.list(org, studentAccount, "", 1).nextCursor());
 
+    mvc.perform(get("/api/organizations/" + org + "/learning/selection-strategies").with(pupil))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.learning[0].id").value("MANUAL"))
+        .andExpect(jsonPath("$.learning[?(@.id == 'ORIGINAL_VERSION')].pool").value(contains("WRONG_QUESTIONS")))
+        .andExpect(jsonPath("$.learning[?(@.id == 'WRONG_QUESTION_RATIO')].pool").value(contains("MIXED")))
+        .andExpect(jsonPath("$.learning[?(@.id == 'TEST_SELECTION')].pool").value(contains("MANUAL")))
+        .andExpect(jsonPath("$.quiz[1].id").value(ExtraQuestionStrategies.ID))
+        .andExpect(jsonPath("$.paper[1].id").value(ExtraQuestionStrategies.ID));
+    mvc.perform(post(detail + "/retry").with(other).contentType("application/json").content("{}"))
+        .andExpect(status().isNotFound());
+    mvc.perform(post(detail + "/retry").with(pupil).contentType("application/json")
+            .content("{\"selectionStrategy\":\"UNKNOWN\"}"))
+        .andExpect(status().isBadRequest());
+    var responseRetry = mvc.perform(post(detail + "/retry").with(pupil).contentType("application/json").content("{}"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.record.state").value("ACTIVE"))
+        .andExpect(jsonPath("$.record.sources[0].versionId").value(source.versionId()))
+        .andExpect(jsonPath("$.answers").isEmpty()).andReturn().getResponse();
+    String retry = json.readTree(responseRetry.getContentAsByteArray()).path("record").path("id").asText();
+    assertNotEquals(first, retry);
+    var retried = learning.submit(org, studentAccount, retry, 0);
+    assertEquals(0, retried.maximum().compareTo(n("2")));
+    var alternate = notebook.retry(org, studentAccount, record, ExtraQuestionStrategies.WRONG_ID);
+    assertEquals(0, learning.submit(org, studentAccount, alternate.record().id(), 0).maximum().compareTo(BigDecimal.TEN));
+    learning.delete(org, studentAccount, alternate.record().id());
+    var otherSource = papers.snapshot(org, admin, paper, snapshot).body().items().get(1).source();
+    var regular = new com.lazy.examsystem.exam.service.LearningService.Pick(
+        space, otherSource.refId(), otherSource.versionId(), n("3"));
+    String startSelfTest = "/api/organizations/" + org + "/learning/self-tests";
+    var mixed = Map.of("selectionStrategy", "WRONG_QUESTION_RATIO", "questionCount", 2,
+        "wrongPercent", 50, "items", List.of(pick, regular), "wrongQuestionIds", List.of(record, another.id()));
+    mvc.perform(post(startSelfTest).with(pupil).contentType("application/json").content(json.writeValueAsString(mixed)))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.record.mode").value("SELF_TEST"))
+        .andExpect(jsonPath("$.record.sources.length()").value(2))
+        .andExpect(jsonPath("$.record.sources[*].versionId").value(
+            containsInAnyOrder(source.versionId(), otherSource.versionId())))
+        .andExpect(jsonPath("$.answers").isEmpty());
+    var insufficient = Map.of("selectionStrategy", "WRONG_QUESTION_RATIO", "questionCount", 3,
+        "wrongPercent", 50, "items", List.of(regular), "wrongQuestionIds", List.of(record, another.id()));
+    mvc.perform(post(startSelfTest).with(pupil).contentType("application/json").content(json.writeValueAsString(insufficient)))
+        .andExpect(status().isUnprocessableEntity());
     orgs.configureSpace(org, admin, manager, studentRole, space, null);
+    mvc.perform(post(detail + "/retry").with(pupil).contentType("application/json").content("{}"))
+        .andExpect(status().isNotFound());
     time.set(base.plusSeconds(121));
     learning.purge();
     mvc.perform(get(detail).with(pupil)).andExpect(status().isOk())
@@ -671,7 +715,9 @@ class GradingIntegrationTest {
     var owner = httpBasic(db.account(admin).loginKey(), "test-password-123");
     var pupil = httpBasic(db.account(studentAccount).loginKey(), "test-password-123");
     String path = "/api/organizations/" + org + "/layer-tasks/quizzes";
-    String input = json.writeValueAsString(classroomQuiz(end));
+    var payload = (com.fasterxml.jackson.databind.node.ObjectNode) json.valueToTree(classroomQuiz(end));
+    payload.put("selectionStrategy", ExtraQuestionStrategies.ID);
+    String input = json.writeValueAsString(payload);
     mvc.perform(
             post(path)
                 .with(pupil)
@@ -688,7 +734,9 @@ class GradingIntegrationTest {
                     .content(input))
             .andExpect(status().isOk())
             .andReturn();
-    String quiz = json.readTree(created.getResponse().getContentAsString()).get("id").asText();
+    var createdQuiz = json.readTree(created.getResponse().getContentAsString());
+    assertEquals(ExtraQuestionStrategies.ID, createdQuiz.get("selectionStrategy").asText());
+    String quiz = createdQuiz.get("id").asText();
     mvc.perform(
             post(path)
                 .with(owner)

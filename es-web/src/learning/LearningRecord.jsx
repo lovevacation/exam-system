@@ -4,7 +4,7 @@ import { id } from "../api";
 import { displayTime } from "../exam-organizer/model";
 import { Dialog, Notice } from "../ui";
 import { useResource } from "../useResource";
-import { hasWrongScore, MarkWrongButton } from "./WrongQuestions";
+import { hasWrongScore, MarkWrongButton } from "./MarkWrongButton";
 import { ActiveSession } from "./ActiveSession";
 import { LearningFeedback, SessionReview } from "./LearningFeedback";
 import { learningModes, learningStatus, scoreValid } from "./model";
@@ -54,7 +54,7 @@ function SelfScore({ call, route, record, close, saved }) {
   </Dialog>;
 }
 
-function RecordDetails({ record, call, org, route, sessionPath, updateRecord, reload, back }) {
+function RecordDetails({ record, call, org, route, sessionPath, updateRecord, reload, back, backLabel }) {
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -84,7 +84,7 @@ function RecordDetails({ record, call, org, route, sessionPath, updateRecord, re
   return <section className="platform-card question-fields">
     <div className="question-section-heading">
       <h2>{learningModes[record.mode]}记录</h2>
-      <button type="button" className="secondary" disabled={busy} onClick={() => back()}>返回学习记录</button>
+      <button type="button" className="secondary" disabled={busy} onClick={() => back()}>{backLabel}</button>
     </div>
     <Notice error>{error}</Notice>
     <p><strong>{learningStatus(record)}</strong> · {record.sources.length} 题 · 开始于 {displayTime(record.startedAt)}</p>
@@ -121,23 +121,23 @@ function RecordDetails({ record, call, org, route, sessionPath, updateRecord, re
   </section>;
 }
 
-function ResumeSession({ call, path, initial, updateRecord, reload, back, ...props }) {
+function ResumeSession({ call, path, initial, updateRecord, reload, back, backLabel, ...props }) {
   const resource = useResource(call, initial ? null : path);
   const session = initial || resource.data;
   useEffect(() => {
     if (session && session.record.state !== "ACTIVE") updateRecord(session.record);
   }, [session, updateRecord]);
 
-  if (session?.record.state === "ACTIVE") return <ActiveSession {...{ call, path, session, updateRecord, reload, back }} {...props} />;
+  if (session?.record.state === "ACTIVE") return <ActiveSession {...{ call, path, session, updateRecord, reload, back, backLabel }} {...props} />;
   return <section className="platform-card question-fields">
     <Notice error>{resource.error}</Notice>
     {resource.loading && <p role="status">正在读取作答…</p>}
     <button type="button" className="secondary" onClick={reload}>重新读取学习记录</button>
-    <button type="button" className="secondary" onClick={() => back()}>返回学习记录</button>
+    <button type="button" className="secondary" onClick={() => back()}>{backLabel}</button>
   </section>;
 }
 
-export function LearningRecord({ base, org, call, recordId, initial, reportUnsaved, back }) {
+export function LearningRecord({ base, org, call, recordId, initial, reportUnsaved, back, backLabel = "返回学习记录" }) {
   const route = base + "/records/" + id(recordId);
   const sessionPath = base + "/sessions/" + id(recordId);
   const [seed, setSeed] = useState(initial);
@@ -151,11 +151,11 @@ export function LearningRecord({ base, org, call, recordId, initial, reportUnsav
   }
 
   if (record?.state === "ACTIVE") return <ResumeSession path={sessionPath} initial={seed}
-    {...{ org, call, reportUnsaved, back, reload }} updateRecord={setUpdated} />;
-  if (record) return <RecordDetails {...{ record, call, org, route, sessionPath, back, reload }} updateRecord={setUpdated} />;
+    {...{ org, call, reportUnsaved, back, reload, backLabel }} updateRecord={setUpdated} />;
+  if (record) return <RecordDetails {...{ record, call, org, route, sessionPath, back, reload, backLabel }} updateRecord={setUpdated} />;
   return <section className="platform-card question-fields">
     <Notice error>{resource.error}</Notice>
     {resource.loading && <p role="status">正在读取学习记录…</p>}
-    <button type="button" className="secondary" onClick={() => back()}>返回学习记录</button>
+    <button type="button" className="secondary" onClick={() => back()}>{backLabel}</button>
   </section>;
 }

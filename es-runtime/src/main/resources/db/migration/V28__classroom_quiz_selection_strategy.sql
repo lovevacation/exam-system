@@ -1,0 +1,1 @@
+ALTER TABLE classroom_quiz ADD COLUMN selection_strategy VARCHAR(40) NOT NULL DEFAULT 'UNIFORM_RANDOM';

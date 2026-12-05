@@ -1,6 +1,7 @@
 package com.lazy.examsystem.exam.web;
 
 import com.lazy.examsystem.exam.model.AttemptModel.Answer;
+import com.lazy.examsystem.exam.selection.QuestionSelection;
 import com.lazy.examsystem.exam.service.LearningService;
 import com.lazy.examsystem.exam.service.LearningService.*;
 import com.lazy.examsystem.question.model.QuestionContent.Answers;
@@ -21,7 +22,10 @@ public class LearningController {
     this.service = service;
   }
 
-  public record Start(@NotEmpty List<Pick> items) {}
+  public record Start(@Size(max = 50) List<Pick> items,
+      @Size(max = 50) List<@NotBlank @Size(max = 36) String> wrongQuestionIds,
+      @Size(max = 40) String selectionStrategy, @Min(1) @Max(50) Integer questionCount,
+      @Min(0) @Max(100) Integer wrongPercent) {}
 
   public record Patch(@NotNull @Min(0) Long revision, @NotNull Map<String, Answer> answers) {}
 
@@ -29,9 +33,15 @@ public class LearningController {
 
   public record Self(@NotNull @Min(0) Long revision, @NotEmpty List<SelfScore> scores) {}
 
+  @GetMapping("/selection-strategies")
+  QuestionSelection.Options selectionStrategies(Principal p, @PathVariable String org) {
+    return service.selectionStrategies(org, p.getName());
+  }
+
   @PostMapping("/self-tests")
   Session start(Principal p, @PathVariable String org, @Valid @RequestBody Start in) {
-    return service.start(org, p.getName(), in.items());
+    return service.start(org, p.getName(), in.items(), in.wrongQuestionIds(), in.selectionStrategy(),
+        in.questionCount(), in.wrongPercent());
   }
 
   @PostMapping("/practice")

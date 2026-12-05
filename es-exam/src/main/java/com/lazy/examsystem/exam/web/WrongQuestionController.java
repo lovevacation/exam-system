@@ -2,6 +2,7 @@ package com.lazy.examsystem.exam.web;
 
 import com.lazy.examsystem.exam.model.ExamModel.Page;
 import com.lazy.examsystem.exam.model.WrongQuestion.*;
+import com.lazy.examsystem.exam.service.LearningService.Session;
 import com.lazy.examsystem.exam.service.WrongQuestionService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -29,6 +30,15 @@ public class WrongQuestionController {
   Summary mark(Principal principal, @PathVariable String org, @Valid @RequestBody Mark request) {
     return service.mark(org, principal.getName(), request.source(), request.activityId(),
         request.attemptId(), request.position());
+  }
+
+  public record Retry(@Size(max = 40) String selectionStrategy) {}
+
+  @PostMapping("/{record}/retry")
+  ResponseEntity<Session> retry(Principal principal, @PathVariable String org, @PathVariable String record,
+      @Valid @RequestBody Retry request) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .body(service.retry(org, principal.getName(), record, request.selectionStrategy()));
   }
 
   @GetMapping
