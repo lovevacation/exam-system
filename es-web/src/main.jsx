@@ -1,7 +1,7 @@
 /** 恢复会话并协调平台、机构和各业务工作区导航。 */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BookOpen, CalendarCheck, ClipboardCheck, ClipboardList, FilePenLine, FileStack, GraduationCap, Layers, Settings } from "lucide-react";
+import { BookOpen, CalendarCheck, ClipboardCheck, ClipboardList, FilePenLine, FileStack, GraduationCap, Layers, NotebookPen, Settings } from "lucide-react";
 import { Access } from "./Access";
 import { Bank } from "./Bank";
 import { BindingRecovery } from "./BindingRecovery";
@@ -18,6 +18,7 @@ import { ExamWorkspace } from "./exam-organizer/ExamWorkspace";
 import { GradingWorkspace } from "./grading/GradingWorkspace";
 import { LearningWorkspace } from "./learning/LearningWorkspace";
 import { ClassroomQuizOrganizer, MyClassroomQuizzes, quizBase } from "./layer-tasks/ClassroomQuizzes";
+import { WrongQuestions } from "./learning/WrongQuestions";
 import "./styles.css";
 import "./layer-tasks/tasks.css";
 
@@ -27,6 +28,7 @@ const workspaceGroups = [
     label: "个人学习",
     pages: [
       { key: "learning", label: "个人学习", icon: GraduationCap, component: LearningWorkspace, requiresOrganization: true },
+      { key: "wrong-questions", label: "错题本", icon: NotebookPen, component: WrongQuestions, requiresOrganization: true },
     ],
   },
   {

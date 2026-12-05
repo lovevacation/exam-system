@@ -2,10 +2,12 @@
 import React, { useEffect, useState } from "react";
 import { ArrowRight, ClipboardCheck, Plus, RefreshCw } from "lucide-react";
 import { id, instant } from "../api";
-import { Notice, PageControls } from "../ui";
+import { Dialog, Notice, PageControls } from "../ui";
 import { useCursorPage } from "../useCursorPage";
 import { useIdempotentPost } from "../useIdempotentPost";
 import { coordinateLabel, displayTime, utcField } from "../exam-organizer/model";
+import { MarkWrongButton } from "../learning/WrongQuestions";
+import { useResource } from "../useResource";
 import { TaskCard, TaskSchedule, useTaskClock } from "./TaskCard";
 
 export const quizBase = (org) => "/organizations/" + id(org.id) + "/layer-tasks/quizzes";
@@ -16,7 +18,7 @@ const states = {
   AUTO_SUBMITTED: "已自动交卷",
 };
 
-function Runs({ attempts, maximum, now = Date.now() }) {
+function Runs({ attempts, maximum, review, now = Date.now() }) {
   return attempts.length ? (
     <ul className="space-records">
       {attempts.map((attempt) => {
@@ -26,13 +28,33 @@ function Runs({ attempts, maximum, now = Date.now() }) {
           {attempt.score != null
             ? <strong>{attempt.score} / {maximum}</strong>
             : <small>截止 {displayTime(attempt.deadlineAt)}</small>}
+          {review && attempt.score != null && attempt.score < maximum &&
+            <button type="button" className="secondary" onClick={() => review(attempt)}>查看小测错题</button>}
         </li>;
       })}
     </ul>
   ) : <p>尚未开始作答。</p>;
 }
 
+function QuizMistakes({ org, call, quiz, attempt, close }) {
+  const path = quizBase(org) + "/" + id(quiz.id) + "/attempts/" + id(attempt.id) + "/wrong-items";
+  const resource = useResource(call, path);
+  return <Dialog title={quiz.title + " · 小测错题"} close={close}>
+    <div className="dialog-content question-fields">
+      <Notice error>{resource.error}</Notice>
+      {resource.loading && <p role="status">正在读取本次错题…</p>}
+      {resource.data?.length === 0 && <p>本次没有错题。</p>}
+      {resource.data?.length > 0 && <ul className="space-records">{resource.data.map(({ position, number }) =>
+        <li key={position}><span>第 {number} 题</span>
+          <MarkWrongButton call={call} org={org.id} source="QUIZ" activityId={quiz.id}
+            attemptId={attempt.id} position={position} />
+        </li>)}</ul>}
+    </div>
+  </Dialog>;
+}
+
 export function MyClassroomQuizzes({ org, call, open }) {
+  const [review, setReview] = useState(null);
   const page = useCursorPage(call, quizBase(org) + "/mine");
   const now = useTaskClock(page.rows.flatMap((quiz) => [
     instant(quiz.opensAt), instant(quiz.closesAt), instant(quiz.attempts[0]?.deadlineAt),
@@ -71,11 +93,13 @@ export function MyClassroomQuizzes({ org, call, open }) {
         <TaskSchedule start={quiz.opensAt} end={quiz.closesAt} />
         {quiz.attempts.length > 0 && <details className="task-history" open>
           <summary>作答记录（{quiz.attempts.length}）</summary>
-          <Runs attempts={quiz.attempts} maximum={quiz.questionCount} now={now} />
+          <Runs attempts={quiz.attempts} maximum={quiz.questionCount} now={now}
+            review={ended ? (attempt) => setReview({ quiz, attempt }) : null} />
         </details>}
       </TaskCard>;
     })}</div>
     <PageControls page={page} label="课堂小测" />
+    {review && <QuizMistakes {...{ org, call }} {...review} close={() => setReview(null)} />}
   </section>;
 }
 

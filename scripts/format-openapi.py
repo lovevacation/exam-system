@@ -21,6 +21,7 @@ MODULES = {
     'attempt': ('正式作答', 'es-exam', '仅冻结名单中的本人可作答。服务端计算截止时间，校验修订和题位。'),
     'grading': ('阅卷、成绩与归档', 'es-exam', '阅卷校验考试范围和任务分派。归档访问检查当前空间权限，个人成绩按开放档位返回。'),
     'learning': ('个人刷题与自测', 'es-exam', '开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。'),
+    'wrong-question': ('错题本', 'es-exam', '仅当前机构的本人账号可读取或修改错题。每次查看原题引用时重新检查题库权限。'),
     'classroom-quiz': ('课堂小测', 'es-exam', '组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。'),
 }
 
@@ -81,6 +82,10 @@ RULES = {
     ('grading', 'assign'): '每项提交真实阅卷人、成绩及两类修订号。纠错通过 CORRECTION 分派。',
     ('grading', 'policy'): '开放档位为 HIDDEN、SCORE、DETAILS。本人查分时按当前档位投影。',
     ('grading', 'archivedBody'): '按实际资源类型返回正式成绩、作答映射或整卷题面。',
+    ('wrong-question', 'mark'): '从已判分的本人记录标记题位。activityId 是学习记录、课堂小测或正式考试编号，课堂小测另需 attemptId。同一份作答的同一题位重复提交返回已有记录。',
+    ('wrong-question', 'note'): '使用当前 revision 修改不超过 2000 字符的备注。并发更新返回 409。',
+    ('wrong-question', 'detail'): 'answerAvailable 表明是否可以读取原作答。为 true 且 answer 为空表示原题未作答。题库引用不可用时 reference 为空。正式考试的作答按当前开放档位读取。',
+    ('classroom-quiz', 'wrongItems'): '仅在本场所有学生作答期限结束后返回本人该次小测的失分题位。截止前返回 409。',
     ('learning', 'start'): '一次 1–50 道有效题目，按题目去重。分别指定可读空间引用、不可变版本和分值。',
     ('learning', 'practice'): '固定一道有效来源题的版本及分值，作答提交后可查看反馈。',
     ('learning', 'submit'): '提交当前作答修订，客观题自动评分。源资格撤销后未判题标记 UNAVAILABLE。',
@@ -128,6 +133,7 @@ SUMMARIES = {
 }
 
 QUIZ_SUMMARIES = {
+    'wrongItems': '查看本人小测失分题位',
     'contexts': '列出可布置小测的层级', 'coordinates': '列出可分派的身份坐标',
     'snapshots': '列出可用于小测的快照', 'publish': '发布课堂小测并冻结名单',
     'assigned': '列出本人布置的小测', 'myClassroomQuizzes': '列出分派给本人的小测',
@@ -231,6 +237,7 @@ SCHEMA_ALIASES = {
     'exam.model.AttemptModel': 'exam.AttemptModel',
     'exam.model.ExamModel': 'exam.ExamModel',
     'exam.model.GradingModel': 'exam.GradingModel',
+    'exam.model.WrongQuestion': 'exam.WrongQuestion',
     'identity.service.PlatformEntitlements': 'identity.PlatformEntitlements',
     'paper.model.PaperModel': 'paper.PaperModel',
     'paper.model.PaperSnapshotModel': 'paper.PaperSnapshotModel',
@@ -371,6 +378,9 @@ def export(doc):
             op['tags'] = [label]
             op['x-module'] = module
             summaries = QUIZ_SUMMARIES if group == 'classroom-quiz' else SUMMARIES
+            if group == 'wrong-question':
+                summaries = {'mark': '标记本人错题', 'list': '查询本人错题列表', 'detail': '读取错题详情',
+                             'note': '保存错题备注', 'delete': '移除错题'}
             op['summary'] = summaries.get(action, f'{method.upper()} {path}')
             op['description'] = rule + op.get('description', '') + RULES.get((group, action), '')
             # Only the platform library is anonymous. External organization resources require login.
@@ -517,6 +527,8 @@ def export(doc):
                         'Set-Cookie': {'description': '浏览器登录时写入会话，退出或改密时清除浏览器会话。',
                                        'schema': {'type': 'string'}}}
             if method != 'get' and group != 'session':
+                codes.append('409')
+            if group == 'classroom-quiz' and action == 'wrongItems':
                 codes.append('409')
             if group == 'learning':
                 codes.extend(['410', '413', '429'])

@@ -5,6 +5,7 @@ import static com.lazy.examsystem.common.DomainException.require;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.lazy.examsystem.common.DomainException;
 import com.lazy.examsystem.common.permission.Capability;
 import com.lazy.examsystem.common.permission.PeopleSelector;
 import com.lazy.examsystem.common.permission.PeopleSelector.Coordinate;
@@ -15,6 +16,7 @@ import com.lazy.examsystem.exam.model.ExamModel.ContextChoice;
 import com.lazy.examsystem.exam.model.ExamModel.CoordinateChoice;
 import com.lazy.examsystem.exam.model.ExamModel.Page;
 import com.lazy.examsystem.exam.model.ExamModel.SnapshotChoice;
+import com.lazy.examsystem.exam.model.WrongQuestion;
 import com.lazy.examsystem.exam.persistence.ClassroomQuizMapper;
 import com.lazy.examsystem.exam.persistence.ClassroomQuizMapper.*;
 import com.lazy.examsystem.identity.service.OrganizationAccess;
@@ -482,6 +484,47 @@ public class ClassroomQuizService {
     if (!run.state().equals("IN_PROGRESS") || time.isBefore(run.deadlineAt())) return run;
     return seal(
         s, run, selected(s.quiz(), run), answers(run), "AUTO_SUBMITTED", run.deadlineAt(), null);
+  }
+
+  public record QuizMistake(String position, int number) {}
+
+  private record WrongItem(QuizMistake item, WrongQuestion.Captured captured) {}
+
+  public List<QuizMistake> wrongItems(String org, String actor, String quiz, String attempt) {
+    return quizWrongItems(org, actor, quiz, attempt).stream().map(WrongItem::item).toList();
+  }
+
+  WrongQuestion.Captured wrongQuestion(String org, String actor, String quiz, String attempt, String position) {
+    return quizWrongItems(org, actor, quiz, attempt).stream()
+        .filter(item -> item.item().position().equals(position)).findFirst()
+        .orElseThrow(() -> new DomainException(409, "此题尚无已确认的失分")).captured();
+  }
+
+  private List<WrongItem> quizWrongItems(String org, String actor, String quiz, String attempt) {
+    // 等待全部个人期限关闭，确保逐题结果不会成为正在进行的小测的答案提示。
+    require(orgs.lock(org) != null, 404, "机构不存在");
+    var student = assignedStudent(org, quiz, access.member(org, actor).id());
+    var run = run(student, attempt);
+    var now = now();
+    require(!now.isBefore(db.lastClose(org, quiz)), 409, "本场小测结束后可查看错题");
+    run = settle(student, run, now);
+    var selected = selected(student.quiz(), run);
+    var answers = answers(run);
+    var keys = snapshots.answerKey(org, selected.snapshot().id());
+    var mistakes = new ArrayList<WrongItem>();
+    int number = 0;
+    for (var item : selected.items().values()) {
+      number++;
+      var key = keys.get(item.position());
+      require(key != null, 409, "小测评分标准不可用");
+      var answer = answers.get(item.position());
+      if (!AutoScorer.isCorrectChoice(QuestionContent.combine(item.content(), key), answer)) {
+        var captured = new WrongQuestion.Captured(attempt,
+            new WrongQuestion.Score(BigDecimal.ZERO, BigDecimal.ONE), true, answer, WrongQuestion.QuestionRef.from(item));
+        mistakes.add(new WrongItem(new QuizMistake(item.position(), number), captured));
+      }
+    }
+    return mistakes;
   }
 
   public Session current(String org, String actor, String quiz, String attempt) {

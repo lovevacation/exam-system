@@ -14,6 +14,7 @@ import com.lazy.examsystem.exam.model.AttemptModel;
 import com.lazy.examsystem.exam.model.ExamModel;
 import com.lazy.examsystem.exam.model.ExamModel.Page;
 import com.lazy.examsystem.exam.model.GradingModel.Record;
+import com.lazy.examsystem.exam.model.WrongQuestion;
 import com.lazy.examsystem.exam.persistence.AttemptMapper;
 import com.lazy.examsystem.exam.persistence.ExamMapper;
 import com.lazy.examsystem.exam.persistence.GradingMapper;
@@ -772,6 +773,32 @@ public class GradingService {
     public ResultNotOpen(int status, String message) {
       super(status, message);
     }
+  }
+
+  WrongQuestion.Captured wrongQuestion(String org, String actor, String exam, String position) {
+    var personal = personal(org, actor, exam);
+    require(personal.result().outcome().equals("NORMAL"), 409, "没有可标记的本人答卷");
+    var parts = personal.result().items().stream().filter(item -> item.position().equals(position)).toList();
+    var score = WrongQuestion.scoredWrong(parts.stream()
+        .map(item -> new WrongQuestion.Score(item.earnedScore(), item.maxScore())).toList());
+    boolean available = "DETAILS".equals(personal.access());
+    var source = parts.getFirst();
+    var reference = new WrongQuestion.QuestionRef(source.sourceQuestionId(), source.sourceVersionId(),
+        source.sourceSpaceId(), source.sourceRefId(), false);
+    if (available) {
+      var row = examResultRow(org, exam, personal.result().id());
+      var frozen = snapshot(row).body().items().stream().filter(item -> item.position().equals(position)).findFirst();
+      if (frozen.isPresent()) reference = WrongQuestion.QuestionRef.from(frozen.get());
+    }
+    return new WrongQuestion.Captured(personal.result().id(), score, available,
+        available ? personal.answers().get(position) : null, reference);
+  }
+
+  boolean notebookExamDetailsOpen(String org, String exam) {
+    var activity = exams.exam(org, exam);
+    var policy = db.policy(org, exam);
+    return activity != null && policy != null && "DETAILS".equals(policy.mode())
+        && activity.personalResultsOpenAt(now(), policy.mode());
   }
 
   @Transactional(noRollbackFor = ResultNotOpen.class)

@@ -12,6 +12,7 @@ import java.security.Principal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -123,6 +124,13 @@ public class ClassroomQuizController {
       @PathVariable String quiz,
       @PathVariable String attempt) {
     return service.current(org, p.getName(), quiz, attempt);
+  }
+
+  @GetMapping("/{quiz}/attempts/{attempt}/wrong-items")
+  ResponseEntity<List<QuizMistake>> wrongItems(
+      Principal p, @PathVariable String org, @PathVariable String quiz, @PathVariable String attempt) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .body(service.wrongItems(org, p.getName(), quiz, attempt));
   }
 
   @GetMapping("/{quiz}/attempts/{attempt}/paper")

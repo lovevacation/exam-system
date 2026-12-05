@@ -9,6 +9,7 @@ import com.lazy.examsystem.common.permission.Capability;
 import com.lazy.examsystem.exam.domain.AnswerValidator;
 import com.lazy.examsystem.exam.domain.AutoScorer;
 import com.lazy.examsystem.exam.model.AttemptModel.Answer;
+import com.lazy.examsystem.exam.model.WrongQuestion;
 import com.lazy.examsystem.exam.persistence.LearningMapper;
 import com.lazy.examsystem.exam.persistence.LearningMapper.Run;
 import com.lazy.examsystem.identity.service.OrganizationAccess;
@@ -440,6 +441,20 @@ public class LearningService {
     var attachment = catalog.attachment(org, file);
     require(attachment != null && attachment.fileData() != null, 404, "附件已过期");
     return attachment;
+  }
+
+  WrongQuestion.Captured wrongQuestion(String org, String actor, String id, String position) {
+    var run = own(org, actor, id);
+    require(run.submittedRevision() != null, 409, "须先提交练习");
+    var source = source(run, position);
+    var score = WrongQuestion.scoredWrong(view(run).marks().stream()
+        .filter(mark -> mark.position().equals(position))
+        .map(mark -> new WrongQuestion.Score(mark.earnedScore(), mark.maxScore()))
+        .toList());
+    var temporary = memory.get(id);
+    var answers = temporary != null && now().isBefore(run.sessionEnd()) ? temporary.answers(run) : null;
+    return new WrongQuestion.Captured(id, score, answers != null, answers == null ? null : answers.get(position),
+        new WrongQuestion.QuestionRef(source.questionId(), source.versionId(), source.spaceId(), source.refId(), true));
   }
 
   private Source source(Run r, String pos) {

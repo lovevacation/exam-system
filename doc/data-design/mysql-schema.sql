@@ -1,4 +1,4 @@
--- Exam System · MySQL 8.4 · Flyway V26 schema snapshot
+-- Exam System · MySQL 8.4 · Flyway V27 schema snapshot
 -- Import only into an empty database for schema inspection or integration tooling.
 -- Normal application startup uses Flyway migrations.
 
@@ -1027,6 +1027,33 @@ CREATE TABLE `version_attachment` (
   CONSTRAINT `version_attachment_ibfk_1` FOREIGN KEY (`org_id`, `version_id`) REFERENCES `question_version` (`org_id`, `id`),
   CONSTRAINT `version_attachment_ibfk_2` FOREIGN KEY (`org_id`, `attachment_id`) REFERENCES `question_attachment` (`org_id`, `id`),
   CONSTRAINT `version_attachment_chk_1` CHECK ((`purpose` in (_utf8mb4'BODY',_utf8mb4'ANSWER')))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `wrong_question`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `wrong_question` (
+  `id` varchar(36) NOT NULL,
+  `org_id` varchar(36) NOT NULL,
+  `account_id` varchar(36) NOT NULL,
+  `source_type` varchar(12) NOT NULL,
+  `activity_id` varchar(36) NOT NULL,
+  `attempt_id` varchar(36) NOT NULL,
+  `position` varchar(200) NOT NULL,
+  `earned_score` decimal(16,2) NOT NULL,
+  `max_score` decimal(16,2) NOT NULL,
+  `answer_json` longtext,
+  `question_ref_json` text,
+  `note` varchar(2000) NOT NULL DEFAULT '',
+  `revision` bigint NOT NULL DEFAULT '0',
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `wrong_question_source` (`org_id`,`account_id`,`source_type`,`attempt_id`,`position`),
+  KEY `wrong_question_account` (`account_id`),
+  KEY `wrong_question_owner` (`org_id`,`account_id`,`id`),
+  CONSTRAINT `wrong_question_account` FOREIGN KEY (`account_id`) REFERENCES `account` (`id`),
+  CONSTRAINT `wrong_question_org` FOREIGN KEY (`org_id`) REFERENCES `organization` (`id`),
+  CONSTRAINT `wrong_question_kind` CHECK ((`source_type` in (_utf8mb4'LEARNING',_utf8mb4'QUIZ',_utf8mb4'EXAM')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;

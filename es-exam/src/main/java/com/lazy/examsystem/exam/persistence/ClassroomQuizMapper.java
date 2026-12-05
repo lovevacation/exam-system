@@ -111,6 +111,9 @@ SELECT * FROM classroom_quiz_assignment WHERE org_id=#{org} AND quiz_id=#{quiz} 
 """)
   List<Assignment> roster(String org, String quiz, String after, int limit);
 
+  @Select("SELECT MAX(closes_at) FROM classroom_quiz_assignment WHERE org_id=#{org} AND quiz_id=#{quiz}")
+  LocalDateTime lastClose(String org, String quiz);
+
   @Update(
       "UPDATE classroom_quiz_assignment SET closes_at=#{closes},revision=revision+1 WHERE id=#{id}"
           + " AND revision=#{revision}")

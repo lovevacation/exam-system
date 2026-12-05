@@ -19,6 +19,7 @@ import com.lazy.examsystem.exam.model.ExamModel;
 import com.lazy.examsystem.exam.model.GradingModel;
 import com.lazy.examsystem.exam.model.GradingModel.*;
 import com.lazy.examsystem.exam.model.GradingModel.View;
+import com.lazy.examsystem.exam.model.WrongQuestion.Source;
 import com.lazy.examsystem.exam.persistence.AttemptMapper;
 import com.lazy.examsystem.exam.persistence.ExamMapper;
 import com.lazy.examsystem.exam.persistence.GradingMapper;
@@ -26,6 +27,7 @@ import com.lazy.examsystem.exam.persistence.SubmissionJobMapper;
 import com.lazy.examsystem.exam.service.AttemptService;
 import com.lazy.examsystem.exam.service.ExamService;
 import com.lazy.examsystem.exam.service.GradingService;
+import com.lazy.examsystem.exam.service.WrongQuestionService;
 import com.lazy.examsystem.organization.service.OrganizationService;
 import com.lazy.examsystem.paper.model.PaperModel.*;
 import com.lazy.examsystem.paper.model.PaperSnapshotModel.*;
@@ -68,6 +70,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class GradingIntegrationTest {
   @Autowired com.lazy.examsystem.exam.service.ClassroomQuizService quizzes;
   @Autowired GradingService grades;
+  @Autowired WrongQuestionService notebook;
   @Autowired GradingMapper gdb;
   @Autowired AttemptService attempts;
   @Autowired AttemptMapper adb;
@@ -301,6 +304,82 @@ class GradingIntegrationTest {
     assertNull(learning.record(org, studentAccount, id).total());
     learning.purge();
     assertEquals(1, learning.record(org, studentAccount, id).sources().size());
+  }
+
+  @Test
+  void notebookKeepsOriginalAnswersButRechecksReferenceRightsAndAccountOwnership() throws Exception {
+    var source = papers.snapshot(org, admin, paper, snapshot).body().items().getFirst().source();
+    orgs.learningPolicy(org, admin, new OrganizationService.ManagementContext(root, null),
+        db.lock(org).policyRevision(), 60, 120);
+    orgs.configure(org, admin, manager, studentRole, Capability.SELF_LEARN, true);
+    orgs.configureSpace(org, admin, manager, studentRole, space, 1);
+    var pick = new com.lazy.examsystem.exam.service.LearningService.Pick(space, source.refId(), source.versionId(), n("2"));
+    String first = learning.practice(org, studentAccount, pick).record().id();
+    String second = learning.start(org, studentAccount, List.of(pick)).record().id();
+    error(409, () -> notebook.mark(org, studentAccount, Source.LEARNING, first, null, "1"));
+    var wrong = new Answer("b", null, null, null, null, null, null, null);
+    learning.save(org, studentAccount, first, 0, Map.of("1", wrong));
+    learning.submit(org, studentAccount, first, 1);
+    learning.submit(org, studentAccount, second, 0);
+
+    String path = "/api/organizations/" + org + "/learning/wrong-questions";
+    var pupil = httpBasic(db.account(studentAccount).loginKey(), "test-password-123");
+    var other = httpBasic(db.account(graderAccount).loginKey(), "test-password-123");
+    var request = json.writeValueAsString(Map.of("source", "LEARNING", "activityId", first, "position", "1"));
+    var response = mvc.perform(post(path).with(pupil).contentType("application/json").content(request))
+        .andExpect(status().isOk()).andReturn().getResponse();
+    String record = json.readTree(response.getContentAsByteArray()).get("id").asText();
+    String detail = path + "/" + record;
+    mvc.perform(get(detail).with(pupil)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.answer.optionId").value("b"))
+        .andExpect(jsonPath("$.reference.versionId").value(source.versionId()))
+        .andExpect(jsonPath("$.reference.refId").value(source.refId()))
+        .andExpect(jsonPath("$.reference.content").doesNotExist());
+    mvc.perform(patch(detail + "/note").with(pupil).contentType("application/json")
+            .content("{\"revision\":0,\"note\":\"订正记录\"}"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
+    mvc.perform(patch(detail + "/note").with(pupil).contentType("application/json")
+            .content("{\"revision\":0,\"note\":\"旧表单\"}"))
+        .andExpect(status().isConflict());
+    mvc.perform(post(path).with(pupil).contentType("application/json").content(request))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(record))
+        .andExpect(jsonPath("$.note").value("订正记录"));
+    var another = notebook.mark(org, studentAccount, Source.LEARNING, second, null, "1");
+    assertNotEquals(record, another.id());
+    var blank = notebook.detail(org, studentAccount, another.id());
+    assertTrue(blank.answerAvailable());
+    assertNull(blank.answer());
+    assertEquals(1, notebook.list(org, studentAccount, "", 1).items().size());
+    assertNotNull(notebook.list(org, studentAccount, "", 1).nextCursor());
+
+    orgs.configureSpace(org, admin, manager, studentRole, space, null);
+    time.set(base.plusSeconds(121));
+    learning.purge();
+    mvc.perform(get(detail).with(pupil)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.reference").doesNotExist())
+        .andExpect(jsonPath("$.answer.optionId").value("b"))
+        .andExpect(jsonPath("$.record.note").value("订正记录"));
+    mvc.perform(get(detail).with(other)).andExpect(status().isNotFound());
+    mvc.perform(delete(detail).with(other)).andExpect(status().isNotFound());
+    mvc.perform(delete(detail).with(pupil)).andExpect(status().isNoContent());
+    mvc.perform(get(detail).with(pupil)).andExpect(status().isNotFound());
+  }
+
+  @Test
+  void notebookExamCapturesOnlyOpenOwnerResultsAndHonorsDetailPolicyChanges() {
+    finish();
+    error(403, () -> notebook.mark(org, studentAccount, Source.EXAM, exam, null, "t:1"));
+    time.set(end);
+    grades.policy(org, admin, exam, 0, "SCORE");
+    error(404, () -> notebook.mark(org, graderAccount, Source.EXAM, exam, null, "t:1"));
+    var scoreOnly = notebook.mark(org, studentAccount, Source.EXAM, exam, null, "t:1");
+    assertFalse(notebook.detail(org, studentAccount, scoreOnly.id()).answerAvailable());
+    grades.policy(org, admin, exam, 1, "DETAILS");
+    var detailed = notebook.mark(org, studentAccount, Source.EXAM, exam, null, "t:1");
+    assertEquals(scoreOnly.id(), detailed.id());
+    assertEquals("回答一", notebook.detail(org, studentAccount, detailed.id()).answer().text());
+    grades.policy(org, admin, exam, 2, "SCORE");
+    assertNull(notebook.detail(org, studentAccount, detailed.id()).answer());
   }
 
   LocalDateTime local(Instant t) {
@@ -649,6 +728,17 @@ class GradingIntegrationTest {
     var participant = quizzes.roster(org, admin, quiz, "", 20).items().getFirst();
     assertEquals(2, participant.attempts().size());
     assertEquals(0, BigDecimal.ONE.compareTo(participant.attempts().getLast().score()));
+    String review = path + "/" + quiz + "/attempts/" + second.id() + "/wrong-items";
+    mvc.perform(get(review).with(pupil)).andExpect(status().isConflict());
+    time.set(end);
+    mvc.perform(get(review).with(pupil)).andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].position").value("s:1"));
+    error(409, () -> notebook.mark(org, studentAccount, Source.QUIZ, quiz, first.id(), "s:1"));
+    error(404, () -> notebook.mark(org, graderAccount, Source.QUIZ, quiz, second.id(), "s:1"));
+    var saved = notebook.mark(org, studentAccount, Source.QUIZ, quiz, second.id(), "s:1");
+    var detail = notebook.detail(org, studentAccount, saved.id());
+    assertTrue(detail.answerAvailable());
+    assertNull(detail.answer());
   }
 
   @Test

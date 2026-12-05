@@ -4,6 +4,7 @@ import { id } from "../api";
 import { displayTime } from "../exam-organizer/model";
 import { Dialog, Notice } from "../ui";
 import { useResource } from "../useResource";
+import { hasWrongScore, MarkWrongButton } from "./WrongQuestions";
 import { ActiveSession } from "./ActiveSession";
 import { LearningFeedback, SessionReview } from "./LearningFeedback";
 import { learningModes, learningStatus, scoreValid } from "./model";
@@ -107,6 +108,8 @@ function RecordDetails({ record, call, org, route, sessionPath, updateRecord, re
       <div className="platform-actions">
         <button type="button" className="secondary" onClick={() => setOpen({ kind: "source", source })}>查看来源</button>
         {canReview && <button type="button" className="secondary" onClick={() => setOpen({ kind: "feedback", source })}>查看反馈</button>}
+        {hasWrongScore(marksByPosition.get(source.position)) && <MarkWrongButton call={call} org={org.id}
+          source="LEARNING" activityId={record.id} position={source.position} />}
       </div>
     </li>)}</ul>
     {open?.kind === "self" && <SelfScore {...{ call, route, record }} close={() => setOpen(null)} saved={(updated) => {

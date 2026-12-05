@@ -929,6 +929,20 @@
         },
         "type": "object"
       },
+      "com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.WrongQuestion.Summary": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.exam.WrongQuestion.Summary"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.persistence.ClassroomQuizMapper.Quiz": {
         "properties": {
           "items": {
@@ -1531,6 +1545,82 @@
         },
         "type": "object"
       },
+      "com.lazy.examsystem.exam.WrongQuestion.Detail": {
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/com.lazy.examsystem.exam.AttemptModel.Answer"
+          },
+          "answerAvailable": {
+            "type": "boolean"
+          },
+          "record": {
+            "$ref": "#/components/schemas/com.lazy.examsystem.exam.WrongQuestion.Summary"
+          },
+          "reference": {
+            "$ref": "#/components/schemas/com.lazy.examsystem.exam.WrongQuestion.QuestionRef"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.WrongQuestion.QuestionRef": {
+        "properties": {
+          "matchesAttempt": {
+            "type": "boolean"
+          },
+          "questionId": {
+            "type": "string"
+          },
+          "refId": {
+            "type": "string"
+          },
+          "spaceId": {
+            "type": "string"
+          },
+          "versionId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.WrongQuestion.Summary": {
+        "properties": {
+          "createdAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "earnedScore": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "maxScore": {
+            "type": "number"
+          },
+          "note": {
+            "type": "string"
+          },
+          "position": {
+            "description": "试卷题位键，例如 single:1。",
+            "type": "string"
+          },
+          "revision": {
+            "description": "当前业务对象修订号，过期修订按接口规则返回 409。",
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "LEARNING",
+              "QUIZ",
+              "EXAM"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "com.lazy.examsystem.exam.persistence.ClassroomQuizMapper.Quiz": {
         "properties": {
           "closesAt": {
@@ -1725,6 +1815,19 @@
           "snapshotId",
           "title"
         ],
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.service.ClassroomQuizService.QuizMistake": {
+        "properties": {
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "position": {
+            "description": "试卷题位键，例如 single:1。",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "com.lazy.examsystem.exam.service.ClassroomQuizService.RunSummary": {
@@ -2280,6 +2383,60 @@
           }
         },
         "required": [
+          "revision"
+        ],
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.web.WrongQuestionController.Mark": {
+        "properties": {
+          "activityId": {
+            "maxLength": 36,
+            "minLength": 0,
+            "type": "string"
+          },
+          "attemptId": {
+            "maxLength": 36,
+            "minLength": 0,
+            "type": "string"
+          },
+          "position": {
+            "description": "试卷题位键，例如 single:1。",
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "LEARNING",
+              "QUIZ",
+              "EXAM"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "activityId",
+          "position",
+          "source"
+        ],
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.web.WrongQuestionController.Note": {
+        "properties": {
+          "note": {
+            "maxLength": 2000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "revision": {
+            "description": "当前业务对象修订号，过期修订按接口规则返回 409。",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "note",
           "revision"
         ],
         "type": "object"
@@ -11297,6 +11454,84 @@
         "x-module": "es-exam"
       }
     },
+    "/api/organizations/{org}/layer-tasks/quizzes/{quiz}/attempts/{attempt}/wrong-items": {
+      "get": {
+        "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。仅在本场所有学生作答期限结束后返回本人该次小测的失分题位。截止前返回 409。",
+        "operationId": "classroom_quiz_wrongItems_get_api_organizations_org_layer_tasks_quizzes_quiz_attempts_attempt_wrong_items",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "quiz 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "quiz",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "attempt 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "attempt",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/com.lazy.examsystem.exam.service.ClassroomQuizService.QuizMistake"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "查看本人小测失分题位",
+        "tags": [
+          "课堂小测"
+        ],
+        "x-module": "es-exam"
+      }
+    },
     "/api/organizations/{org}/layer-tasks/quizzes/{quiz}/participants": {
       "get": {
         "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。",
@@ -12597,6 +12832,358 @@
         "summary": "POST /api/organizations/{org}/learning/sessions/{id}/submit",
         "tags": [
           "个人刷题与自测"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/learning/wrong-questions": {
+      "get": {
+        "description": "仅当前机构的本人账号可读取或修改错题。每次查看原题引用时重新检查题库权限。",
+        "operationId": "wrong_question_list_get_api_organizations_org_learning_wrong_questions",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "字符串游标从上一页末项取得。整数游标按版本或快照序号继续。",
+            "example": "",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 36,
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数，1–100。",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.WrongQuestion.Summary"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "查询本人错题列表",
+        "tags": [
+          "错题本"
+        ],
+        "x-module": "es-exam"
+      },
+      "post": {
+        "description": "仅当前机构的本人账号可读取或修改错题。每次查看原题引用时重新检查题库权限。从已判分的本人记录标记题位。activityId 是学习记录、课堂小测或正式考试编号，课堂小测另需 attemptId。同一份作答的同一题位重复提交返回已有记录。",
+        "operationId": "wrong_question_mark_post_api_organizations_org_learning_wrong_questions",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "activityId": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+                "position": "single:1",
+                "source": "LEARNING"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.exam.web.WrongQuestionController.Mark"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.WrongQuestion.Summary"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "标记本人错题",
+        "tags": [
+          "错题本"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/learning/wrong-questions/{record}": {
+      "delete": {
+        "description": "仅当前机构的本人账号可读取或修改错题。每次查看原题引用时重新检查题库权限。",
+        "operationId": "wrong_question_delete_delete_api_organizations_org_learning_wrong_questions_record_",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "record 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "record",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "移除错题",
+        "tags": [
+          "错题本"
+        ],
+        "x-module": "es-exam"
+      },
+      "get": {
+        "description": "仅当前机构的本人账号可读取或修改错题。每次查看原题引用时重新检查题库权限。answerAvailable 表明是否可以读取原作答。为 true 且 answer 为空表示原题未作答。题库引用不可用时 reference 为空。正式考试的作答按当前开放档位读取。",
+        "operationId": "wrong_question_detail_get_api_organizations_org_learning_wrong_questions_record_",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "record 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "record",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.WrongQuestion.Detail"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          }
+        },
+        "summary": "读取错题详情",
+        "tags": [
+          "错题本"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/learning/wrong-questions/{record}/note": {
+      "patch": {
+        "description": "仅当前机构的本人账号可读取或修改错题。每次查看原题引用时重新检查题库权限。使用当前 revision 修改不超过 2000 字符的备注。并发更新返回 409。",
+        "operationId": "wrong_question_note_patch_api_organizations_org_learning_wrong_questions_record_note",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "record 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "record",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "note": "示例",
+                "revision": 0
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.exam.web.WrongQuestionController.Note"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.WrongQuestion.Summary"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "summary": "保存错题备注",
+        "tags": [
+          "错题本"
         ],
         "x-module": "es-exam"
       }
@@ -21323,6 +21910,10 @@
     {
       "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。",
       "name": "个人刷题与自测"
+    },
+    {
+      "description": "仅当前机构的本人账号可读取或修改错题。每次查看原题引用时重新检查题库权限。",
+      "name": "错题本"
     },
     {
       "description": "组织操作检查本层 QUIZ_ASSIGN 和负责人关系。作答限当前机构的冻结分派成员本人。",
