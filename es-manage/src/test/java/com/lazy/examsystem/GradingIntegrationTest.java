@@ -13,6 +13,7 @@ import com.lazy.examsystem.common.logging.RequestTrace;
 import com.lazy.examsystem.common.permission.Capability;
 import com.lazy.examsystem.common.permission.PeopleSelector;
 import com.lazy.examsystem.common.permission.PeopleSelector.Coordinate;
+import com.lazy.examsystem.exam.jobs.LearningTestSweep;
 import com.lazy.examsystem.exam.jobs.SubmissionProcessor;
 import com.lazy.examsystem.exam.jobs.SubmissionWorker;
 import com.lazy.examsystem.exam.model.AttemptModel;
@@ -21,6 +22,7 @@ import com.lazy.examsystem.exam.model.ExamModel;
 import com.lazy.examsystem.exam.model.GradingModel;
 import com.lazy.examsystem.exam.model.GradingModel.*;
 import com.lazy.examsystem.exam.model.GradingModel.View;
+import com.lazy.examsystem.exam.model.LearningTest;
 import com.lazy.examsystem.exam.model.WrongQuestion.Source;
 import com.lazy.examsystem.exam.persistence.AttemptMapper;
 import com.lazy.examsystem.exam.persistence.ExamMapper;
@@ -72,6 +74,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class GradingIntegrationTest {
   @Autowired com.lazy.examsystem.exam.service.ClassroomQuizService quizzes;
   @Autowired GradingService grades;
+  @Autowired LearningTestSweep learningSweep;
   @Autowired WrongQuestionService notebook;
   @Autowired GradingMapper gdb;
   @Autowired AttemptService attempts;
@@ -253,6 +256,97 @@ class GradingIntegrationTest {
 
   @Autowired com.lazy.examsystem.exam.service.LearningService learning;
   @Autowired TransactionTemplate transaction;
+
+  @Test
+  void personalTestTimeModesCalculateDistinctDeadlines() {
+    var opened = local(start);
+    var closes = opened.plusMinutes(12);
+    var attempt = opened.plusMinutes(5);
+    var free = new LearningTest.Settings(LearningTest.Timing.FREE, null, null, null, 2, false, null);
+    var scheduled = new LearningTest.Settings(LearningTest.Timing.WINDOW, opened, closes, null, 2, false, null);
+    var timed = new LearningTest.Settings(LearningTest.Timing.FROM_START, null, null, 600, 2, false, null);
+    var combined = new LearningTest.Settings(LearningTest.Timing.WINDOW_AND_LIMIT, opened, closes, 600, 2, false, null);
+    for (var rule : List.of(free, scheduled, timed, combined)) rule.validate();
+    assertEquals(attempt.plusMinutes(3), free.deadline(attempt, 180));
+    assertEquals(closes, scheduled.deadline(attempt, 180));
+    assertEquals(attempt.plusMinutes(10), timed.deadline(attempt, 180));
+    assertEquals(closes, combined.deadline(attempt, 180));
+    assertEquals(opened.plusMinutes(10), combined.deadline(opened, 180));
+    error(400, () -> new LearningTest.Settings(LearningTest.Timing.FROM_START,
+        opened, closes, 600, 2, false, null).validate());
+    error(400, () -> new LearningTest.Settings(LearningTest.Timing.FREE,
+        null, null, null, 1, false, LearningTest.Feedback.AFTER_WINDOW).validate());
+  }
+
+  @Test
+  void plannedSelfTestResumesCountsAttemptsAndAutomaticallySubmitsSavedAnswers() throws Exception {
+    var source = papers.snapshot(org, admin, paper, snapshot).body().items().getFirst().source();
+    orgs.learningPolicy(org, admin, new OrganizationService.ManagementContext(root, null),
+        db.lock(org).policyRevision(), 60, 120);
+    orgs.configure(org, admin, manager, studentRole, Capability.SELF_LEARN, true);
+    orgs.configureSpace(org, admin, manager, studentRole, space, 1);
+    var pick = new com.lazy.examsystem.exam.service.LearningService.Pick(space, source.refId(), source.versionId(), n("2"));
+    var planStart = Instant.parse("2031-06-01T01:00:00Z");
+    time.set(planStart.minusSeconds(1));
+    String path = "/api/organizations/" + org + "/learning/test-plans";
+    var timing = new LearningTest.Settings(LearningTest.Timing.WINDOW_AND_LIMIT, local(planStart),
+        local(planStart.plusSeconds(40)), 30, 2, false, LearningTest.Feedback.AFTER_WINDOW);
+    var selection = new LearningTest.Selection(List.of(pick), null, "MANUAL", null, null);
+    var pupil = httpBasic(db.account(studentAccount).loginKey(), "test-password-123");
+    var response = mvc.perform(post(path).with(pupil).contentType("application/json")
+            .content(json.writeValueAsString(Map.of("title", "限时测试", "settings", timing, "selection", selection))))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.attemptsStarted").value(0))
+        .andReturn().getResponse();
+    var test = json.readTree(response.getContentAsByteArray()).path("id").asText();
+    error(409, () -> learning.openTest(org, studentAccount, test, null));
+    error(404, () -> learning.openTest(org, graderAccount, test, null));
+
+    time.set(planStart);
+    var combined = new CountDownLatch(1);
+    try (var runner = Executors.newVirtualThreadPerTaskExecutor()) {
+      var firstRequest = runner.submit(() -> {
+        combined.await();
+        return learning.openTest(org, studentAccount, test, null);
+      });
+      var replay = runner.submit(() -> {
+        combined.await();
+        return learning.openTest(org, studentAccount, test, null);
+      });
+      combined.countDown();
+      var first = firstRequest.get(10, TimeUnit.SECONDS);
+      assertEquals(first.id(), replay.get(10, TimeUnit.SECONDS).id());
+      assertEquals(local(planStart.plusSeconds(30)), first.answerDeadline());
+      assertEquals(1, learning.tests(org, studentAccount, "", 20).items().getFirst().attemptsStarted());
+      learning.submit(org, studentAccount, first.id(), 0);
+      assertFalse(learning.record(org, studentAccount, first.id()).feedbackAvailable());
+      error(409, () -> learning.feedback(org, studentAccount, first.id(), "1"));
+      time.set(planStart.plusSeconds(20));
+
+      var second = learning.openTest(org, studentAccount, test, first.id());
+      assertNotEquals(first.id(), second.id());
+      assertEquals(first.sources(), second.sources());
+      assertEquals(local(planStart.plusSeconds(40)), second.answerDeadline());
+      var answer = new Answer("a", null, null, null, null, null, null, null);
+      learning.save(org, studentAccount, second.id(), 0, Map.of("1", answer));
+      assertEquals(answer, learning.session(org, studentAccount, second.id()).answers().get("1"));
+      assertNotNull(sql.queryForObject("SELECT saved_answers_json FROM learning_run WHERE id=?", String.class, second.id()));
+      assertEquals(second.id(), learning.openTest(org, studentAccount, test, first.id()).id());
+
+      time.set(planStart.plusSeconds(40));
+      error(409, () -> learning.save(org, studentAccount, second.id(), 1, Map.of()));
+      learningSweep.closeDue();
+      assertNotNull(sql.queryForObject("SELECT finished_at FROM learning_run WHERE id=?", LocalDateTime.class, second.id()));
+      var closed = learning.record(org, studentAccount, second.id());
+      assertTrue(closed.autoSubmitted());
+      assertEquals(second.answerDeadline(), closed.finishedAt());
+      assertEquals(0, n("2").compareTo(closed.total()));
+      assertEquals("a", learning.feedback(org, studentAccount, first.id(), "1").solution().optionId());
+      assertTrue(learning.session(org, studentAccount, second.id()).record().feedbackAvailable());
+      error(409, () -> learning.openTest(org, studentAccount, test, second.id()));
+      learning.delete(org, studentAccount, second.id());
+      error(409, () -> learning.openTest(org, studentAccount, test, second.id()));
+    }
+  }
 
   @Test
   void selfTestChecksSourceAndCreationPermissionAndExpiresScoreIndependently() {

@@ -1,4 +1,4 @@
--- Exam System · MySQL 8.4 · Flyway V28 schema snapshot
+-- Exam System · MySQL 8.4 · Flyway V29 schema snapshot
 -- Import only into an empty database for schema inspection or integration tooling.
 -- Normal application startup uses Flyway migrations.
 
@@ -508,9 +508,17 @@ CREATE TABLE `learning_run` (
   `revision` bigint NOT NULL DEFAULT '0',
   `mode` varchar(16) NOT NULL DEFAULT 'SELF_TEST',
   `finished_at` timestamp NULL DEFAULT NULL,
+  `test_id` varchar(36) DEFAULT NULL,
+  `answer_deadline` timestamp NULL DEFAULT NULL,
+  `frozen_items_json` longtext,
+  `saved_answers_json` longtext,
+  `feedback_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `learning_owner` (`org_id`,`owner_id`,`id`),
-  CONSTRAINT `learning_run_ibfk_1` FOREIGN KEY (`org_id`, `owner_id`) REFERENCES `org_member` (`org_id`, `id`)
+  KEY `learning_run_test` (`test_id`),
+  KEY `learning_run_due` (`answer_deadline`,`submitted_revision`,`id`),
+  CONSTRAINT `learning_run_ibfk_1` FOREIGN KEY (`org_id`, `owner_id`) REFERENCES `org_member` (`org_id`, `id`),
+  CONSTRAINT `learning_run_test` FOREIGN KEY (`test_id`) REFERENCES `learning_test` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `learning_score`;
@@ -523,6 +531,28 @@ CREATE TABLE `learning_score` (
   PRIMARY KEY (`run_id`),
   KEY `learning_score_expiry` (`expires_at`),
   CONSTRAINT `learning_score_ibfk_1` FOREIGN KEY (`run_id`) REFERENCES `learning_run` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `learning_test`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `learning_test` (
+  `id` varchar(36) NOT NULL,
+  `org_id` varchar(36) NOT NULL,
+  `owner_id` varchar(36) NOT NULL,
+  `account_id` varchar(36) NOT NULL,
+  `title` varchar(200) NOT NULL,
+  `settings_json` text NOT NULL,
+  `selection_json` longtext NOT NULL,
+  `first_picks_json` longtext,
+  `attempts_started` int NOT NULL DEFAULT '0',
+  `latest_run_id` varchar(36) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `learning_test_owner` (`org_id`,`owner_id`),
+  KEY `learning_test_account` (`account_id`),
+  KEY `learning_test_directory` (`org_id`,`account_id`,`owner_id`,`id`),
+  CONSTRAINT `learning_test_account` FOREIGN KEY (`account_id`) REFERENCES `account` (`id`),
+  CONSTRAINT `learning_test_owner` FOREIGN KEY (`org_id`, `owner_id`) REFERENCES `org_member` (`org_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `membership_category`;

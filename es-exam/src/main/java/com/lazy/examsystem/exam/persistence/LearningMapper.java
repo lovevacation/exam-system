@@ -18,7 +18,14 @@ public interface LearningMapper {
       Long submittedRevision,
       long revision,
       String mode,
-      LocalDateTime finishedAt) {}
+      LocalDateTime finishedAt,
+      String testId,
+      LocalDateTime answerDeadline,
+      String frozenItemsJson,
+      String savedAnswersJson,
+      LocalDateTime feedbackAt) {}
+
+  record Due(String orgId, String id, String accountId) {}
 
   record Policy(int sessionSeconds, int scoreSeconds) {}
 
@@ -27,8 +34,10 @@ public interface LearningMapper {
 
   @Insert(
       "INSERT INTO"
-          + " learning_run(id,org_id,owner_id,started_at,session_end,score_end,sources_json,mode)"
-          + " VALUES(#{id},#{orgId},#{ownerId},#{startedAt},#{sessionEnd},#{scoreEnd},#{sourcesJson},#{mode})")
+          + " learning_run(id,org_id,owner_id,started_at,session_end,score_end,sources_json,mode,"
+          + " test_id,answer_deadline,frozen_items_json,saved_answers_json,feedback_at)"
+          + " VALUES(#{id},#{orgId},#{ownerId},#{startedAt},#{sessionEnd},#{scoreEnd},#{sourcesJson},#{mode},"
+          + " #{testId},#{answerDeadline},#{frozenItemsJson},#{savedAnswersJson},#{feedbackAt})")
   void insert(Run run);
 
   @Insert(
@@ -43,9 +52,10 @@ public interface LearningMapper {
   Run own(String org, String owner, String id);
 
   @Select(
-      "SELECT * FROM learning_run WHERE org_id=#{org} AND owner_id=#{owner} AND id>#{after} ORDER"
-          + " BY id LIMIT #{limit}")
-  List<Run> page(String org, String owner, String after, int limit);
+      "SELECT r.* FROM learning_run r LEFT JOIN learning_test t ON t.id=r.test_id"
+          + " WHERE r.org_id=#{org} AND r.owner_id=#{owner} AND (t.id IS NULL OR t.account_id=#{actor})"
+          + " AND r.id>#{after} ORDER BY r.id LIMIT #{limit}")
+  List<Run> page(String org, String owner, String actor, String after, int limit);
 
   @Select(
       "SELECT COUNT(*) FROM learning_creation WHERE org_id=#{org} AND owner_id=#{owner} AND"
@@ -59,6 +69,28 @@ public interface LearningMapper {
 
   @Update("UPDATE learning_run SET revision=revision+1 WHERE id=#{id} AND revision=#{revision}")
   int advance(String id, long revision);
+
+  @Update("""
+      UPDATE learning_run SET revision=revision+1,saved_answers_json=#{answers}
+      WHERE id=#{id} AND revision=#{revision} AND submitted_revision IS NULL AND answer_deadline>#{now}
+      """)
+  int savePlanned(String id, long revision, String answers, LocalDateTime now);
+
+  @Select("SELECT * FROM learning_run WHERE org_id=#{org} AND id=#{id} AND test_id IS NOT NULL")
+  Run planned(String org, String id);
+
+  @Select("""
+      SELECT r.org_id,r.id,t.account_id FROM learning_run r JOIN learning_test t ON t.id=r.test_id
+      WHERE r.answer_deadline<=#{now} AND r.submitted_revision IS NULL
+      ORDER BY r.answer_deadline,r.id LIMIT 40
+      """)
+  List<Due> due(LocalDateTime now);
+
+  @Update("""
+      UPDATE learning_run SET frozen_items_json=NULL,saved_answers_json=NULL
+      WHERE session_end<=#{now} AND submitted_revision IS NOT NULL AND frozen_items_json IS NOT NULL
+      """)
+  int purgePlannedMaterials(LocalDateTime now);
 
   @Insert("INSERT INTO learning_score(run_id,expires_at,items_json) VALUES(#{id},#{end},#{items})")
   void score(String id, LocalDateTime end, String items);

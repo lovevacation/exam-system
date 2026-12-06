@@ -5,6 +5,7 @@ export function learningStatus(record) {
   if (record.state === "EXPIRED") return record.finishedAt ? "成绩已到期" : "作答已到期";
   if (record.state === "INTERRUPTED") return "会话已中断";
   if (record.state === "ACTIVE") return "作答中";
+  if (record.state === "SETTLING") return "等待自动交卷";
   if (record.total != null) return "已评分";
   if (record.marks.some((item) => item.method === "PENDING")) return "待自评";
   return "已提交";

@@ -8,10 +8,14 @@ import com.lazy.examsystem.common.*;
 import com.lazy.examsystem.common.permission.Capability;
 import com.lazy.examsystem.exam.domain.AnswerValidator;
 import com.lazy.examsystem.exam.domain.AutoScorer;
+import com.lazy.examsystem.exam.domain.AttemptTiming;
 import com.lazy.examsystem.exam.model.AttemptModel.Answer;
+import com.lazy.examsystem.exam.model.ExamModel.Page;
+import com.lazy.examsystem.exam.model.LearningTest;
 import com.lazy.examsystem.exam.model.WrongQuestion;
 import com.lazy.examsystem.exam.persistence.LearningMapper;
 import com.lazy.examsystem.exam.persistence.LearningMapper.Run;
+import com.lazy.examsystem.exam.persistence.LearningTestMapper;
 import com.lazy.examsystem.exam.selection.QuestionSelection;
 import com.lazy.examsystem.exam.selection.QuestionSelection.Candidate;
 import com.lazy.examsystem.exam.selection.QuestionSelection.LearningInput;
@@ -64,12 +68,17 @@ public class LearningService {
       BigDecimal maximum,
       BigDecimal partial,
       BigDecimal total,
-      boolean detailsAvailable) {}
+      boolean detailsAvailable,
+      LocalDateTime answerDeadline,
+      boolean autoSubmitted,
+      LocalDateTime feedbackAt,
+      boolean feedbackAvailable) {}
 
   public record Session(
       View record,
       Map<String, QuestionContent.PublicContent> questions,
-      Map<String, Answer> answers) {}
+      Map<String, Answer> answers,
+      LocalDateTime serverNow) {}
 
   private static final class Temporary {
     final String owner;
@@ -113,6 +122,7 @@ public class LearningService {
   private final OrganizationAccess access;
   private final OrgMapper orgs;
   private final LearningMapper db;
+  private final LearningTestMapper tests;
   private final QuestionService questions;
   private final QuestionCatalog catalog;
   private final ObjectMapper json;
@@ -123,7 +133,7 @@ public class LearningService {
   public LearningService(
       OrganizationAccess access,
       OrgMapper orgs,
-      LearningMapper db,
+      LearningMapper db, LearningTestMapper tests,
       QuestionService questions,
       QuestionCatalog catalog,
       ObjectMapper json,
@@ -131,6 +141,7 @@ public class LearningService {
     this.access = access;
     this.orgs = orgs;
     this.db = db;
+    this.tests = tests;
     this.questions = questions;
     this.catalog = catalog;
     this.json = json;
@@ -163,6 +174,10 @@ public class LearningService {
     require(orgs.lock(org) != null, 404, "机构不存在");
     var r = db.own(org, access.member(org, actor).id(), id);
     require(r != null, 404, "没有此学习记录");
+    if (r.testId() != null) {
+      var test = tests.byId(org, r.testId());
+      require(test != null && test.accountId().equals(actor), 404, "没有此学习记录");
+    }
     return r;
   }
 
@@ -239,8 +254,81 @@ public class LearningService {
     return create(org, actor, () -> Collections.singletonList(pick), "PRACTICE");
   }
 
+  public LearningTest.Entry createTest(String org, String actor, String title,
+      LearningTest.Settings settings, LearningTest.Selection input) {
+    require(orgs.lock(org) != null, 404, "机构不存在");
+    var member = access.requireCapability(org, actor, null, Capability.SELF_LEARN);
+    settings.validate();
+    require(settings.closesAt() == null || now().isBefore(settings.closesAt()), 400, "开放时间已经结束");
+    require(db.policy(org) != null, 409, "机构尚未配置自测期限");
+    testPicks(org, actor, input);
+    var test = new LearningTestMapper.Row(UUID.randomUUID().toString(), org, member.id(), actor,
+        title.strip(), encode(settings), encode(input), null, 0, null);
+    tests.insert(test);
+    return testEntry(test);
+  }
+
+  public Page<LearningTest.Entry> tests(String org, String actor, String after, int limit) {
+    require(limit >= 1 && limit <= 100 && after.length() <= 36, 400, "分页参数无效");
+    var owner = access.member(org, actor);
+    var rows = tests.list(org, actor, owner.id(), after, limit);
+    return new Page<>(rows.stream().map(this::testEntry).toList(),
+        rows.size() == limit ? rows.getLast().id() : null);
+  }
+
+  public View openTest(String org, String actor, String id, String previous) {
+    require(orgs.lock(org) != null, 404, "机构不存在");
+    var owner = access.member(org, actor);
+    var test = tests.byId(org, id);
+    require(test != null && test.ownerId().equals(owner.id()) && test.accountId().equals(actor),
+        404, "没有此自测计划");
+    var latest = test.latestRunId() == null ? null : db.own(org, owner.id(), test.latestRunId());
+    if (latest != null) latest = settle(latest, actor);
+    // 旧请求只恢复当前答卷。以当前答卷编号发起的新请求才能占下一次机会。
+    if (latest != null && (latest.submittedRevision() == null || !Objects.equals(previous, latest.id())))
+      return view(latest);
+    require(Objects.equals(previous, test.latestRunId()), 409, "自测作答已变化，请刷新计划");
+    var settings = testSettings(test);
+    require(test.attemptsStarted() < settings.maxAttempts(), 409, "自测次数已用完");
+    require(AttemptTiming.canStart(now(), settings.opensAt(), settings.closesAt()), 409, "当前不在自测开放时段");
+    var input = decode(test.selectionJson(), new TypeReference<LearningTest.Selection>() {});
+    var picks = !settings.redraw() && test.firstPicksJson() != null
+        ? decode(test.firstPicksJson(), new TypeReference<List<Pick>>() {}) : testPicks(org, actor, input);
+    var session = create(org, actor, () -> picks, "SELF_TEST", test.id(), settings);
+    require(tests.recordStart(test.id(), test.attemptsStarted(), session.record().id(), encode(picks)) == 1,
+        409, "自测作答已变化");
+    return session.record();
+  }
+
+  private List<Pick> testPicks(String org, String actor, LearningTest.Selection input) {
+    var picks = select(org, actor, input.items(), input.wrongQuestionIds(), input.selectionStrategy(),
+        input.questionCount(), input.wrongPercent(), false);
+    require(picks != null && !picks.isEmpty() && picks.size() <= 50, 400, "每次自测须选择1至50题");
+    return picks;
+  }
+
+  private LearningTest.Settings testSettings(LearningTestMapper.Row test) {
+    return decode(test.settingsJson(), new TypeReference<>() {});
+  }
+
+  private LearningTest.Entry testEntry(LearningTestMapper.Row test) {
+    var settings = testSettings(test);
+    var run = test.latestRunId() == null ? null : db.own(test.orgId(), test.ownerId(), test.latestRunId());
+    var latest = run == null ? null : view(run);
+    boolean canStart = (latest != null && "ACTIVE".equals(latest.state()))
+        || test.attemptsStarted() < settings.maxAttempts()
+            && AttemptTiming.canStart(now(), settings.opensAt(), settings.closesAt());
+    return new LearningTest.Entry(test.id(), test.title(), settings, test.attemptsStarted(),
+        test.latestRunId(), latest, canStart);
+  }
+
   /** 冻结源题版本与分值，完整作答保留在有界的临时会话中。 */
   private Session create(String org, String actor, Supplier<List<Pick>> choose, String mode) {
+    return create(org, actor, choose, mode, null, null);
+  }
+
+  private Session create(String org, String actor, Supplier<List<Pick>> choose, String mode,
+      String testId, LearningTest.Settings settings) {
     require(orgs.lock(org) != null, 404, "机构不存在");
     var member = access.requireCapability(org, actor, null, Capability.SELF_LEARN);
     var policy = db.policy(org);
@@ -283,28 +371,33 @@ public class LearningService {
       sources.add(
           new Source(pos, view.questionId(), view.versionId(), pick.spaceId(), pick.refId()));
     }
-    require(
-        encode(items).getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 262144,
-        413,
-        "自测卷面过大");
+    String itemsJson = encode(items);
+    require(itemsJson.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 262144,
+        413, "自测卷面过大");
+    LocalDateTime deadline = null;
+    LocalDateTime feedbackAt = null;
+    LocalDateTime scoreEnd = start.plusSeconds(policy.scoreSeconds());
+    if (settings != null) {
+      // TIMESTAMP 列按秒保存。确认抽题和核对权限后才记个人开始时刻。
+      start = now().withNano(0);
+      require(AttemptTiming.canStart(start, settings.opensAt(), settings.closesAt()), 409, "当前不在自测开放时段");
+      deadline = settings.deadline(start, policy.sessionSeconds());
+      feedbackAt = settings.feedback() == LearningTest.Feedback.AFTER_WINDOW ? settings.closesAt() : null;
+      var retentionStart = feedbackAt != null && feedbackAt.isAfter(deadline) ? feedbackAt : deadline;
+      end = retentionStart.plusSeconds(policy.sessionSeconds());
+      scoreEnd = retentionStart.plusSeconds(policy.scoreSeconds());
+      require(scoreEnd.isBefore(LocalDateTime.of(2038, 1, 19, 3, 14, 7)), 400, "作答和保留期限超出数据库可保存范围");
+    }
     String id = UUID.randomUUID().toString();
-    var run =
-        new Run(
-            id,
-            org,
-            member.id(),
-            start,
-            end,
-            start.plusSeconds(policy.scoreSeconds()),
-            encode(sources),
-            null,
-            0,
-            mode,
-            null);
+    var run = new Run(id, org, member.id(), start, end, scoreEnd, encode(sources),
+        null, 0, mode, null, testId, deadline,
+        testId == null ? null : itemsJson, testId == null ? null : "{}", feedbackAt);
     db.insert(run);
     db.countCreation(run);
+    if (testId != null) return session(run, actor);
+    LocalDateTime startedAt = start;
     synchronized (memory) {
-      memory.values().removeIf(t -> !start.isBefore(t.end));
+      memory.values().removeIf(t -> !startedAt.isBefore(t.end));
       require(
           memory.size() < 256
               && memory.values().stream().filter(t -> t.owner.equals(member.id())).count() < 4,
@@ -323,8 +416,8 @@ public class LearningService {
 
   private View view(Run r) {
     var now = now();
-    var temp = memory.get(r.id());
-    boolean live = temp != null && now.isBefore(r.sessionEnd());
+    boolean live = now.isBefore(r.sessionEnd()) &&
+        (r.testId() == null ? memory.containsKey(r.id()) : r.frozenItemsJson() != null);
     String score = now.isBefore(r.scoreEnd()) ? db.items(r.id(), now) : null;
     List<Mark> marks = score == null ? List.of() : decode(score, new TypeReference<>() {});
     var max = marks.stream().map(Mark::maxScore).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -339,6 +432,7 @@ public class LearningService {
             ? "EXPIRED"
             : r.submittedRevision() != null
                 ? "SUBMITTED"
+                : r.answerDeadline() != null && !now.isBefore(r.answerDeadline()) ? "SETTLING"
                 : !now.isBefore(r.sessionEnd()) ? "EXPIRED" : live ? "ACTIVE" : "INTERRUPTED";
     return new View(
         r.id(),
@@ -354,31 +448,53 @@ public class LearningService {
         score == null ? null : max,
         score == null ? null : partial,
         complete ? partial : null,
-        live);
+        live,
+        r.answerDeadline(),
+        r.answerDeadline() != null && r.answerDeadline().equals(r.finishedAt()),
+        r.feedbackAt(), r.submittedRevision() != null && live && feedbackOpen(r, now));
+  }
+
+  private void requireMaterials(Run r) {
+    if (r.testId() == null) {
+      live(r);
+    } else {
+      require(now().isBefore(r.sessionEnd()) && r.frozenItemsJson() != null, 410, "自测临时材料已到期");
+    }
+  }
+
+  private List<PaperSnapshotModel.Item> items(Run r) {
+    return r.testId() == null ? live(r).items : decode(r.frozenItemsJson(), new TypeReference<>() {});
+  }
+
+  private Map<String, Answer> answers(Run r) {
+    return r.testId() == null ? live(r).answers(r) : decode(r.savedAnswersJson(), new TypeReference<>() {});
   }
 
   private Session session(Run r, String actor) {
-    var temp = live(r);
+    if (r.testId() != null && !now().isBefore(r.sessionEnd()))
+      return new Session(view(r), Map.of(), Map.of(), now());
+    requireMaterials(r);
     Map<String, QuestionContent.PublicContent> visible = new LinkedHashMap<>();
     for (var source : sources(r)) checkSource(r.orgId(), actor, source);
-    temp.items.forEach(i -> visible.put(i.position(), i.content()));
-    return new Session(view(r), visible, temp.answers(r));
+    items(r).forEach(i -> visible.put(i.position(), i.content()));
+    return new Session(view(r), visible, answers(r), now());
   }
 
   public Session session(String org, String actor, String id) {
-    return session(own(org, actor, id), actor);
+    return session(settle(own(org, actor, id), actor), actor);
   }
 
   public View save(
       String org, String actor, String id, long revision, Map<String, Answer> changes) {
     var r = own(org, actor, id);
-    var temp = live(r);
+    requireMaterials(r);
     require(r.submittedRevision() == null && revision == r.revision(), 409, "会话状态或修订已变化");
-    require(changes != null && changes.size() <= temp.items.size(), 400, "作答题位无效");
-    var next = new HashMap<>(temp.answers(r));
+    var items = items(r);
+    require(changes != null && changes.size() <= items.size(), 400, "作答题位无效");
+    var next = new HashMap<>(answers(r));
     for (var entry : changes.entrySet()) {
       var item =
-          temp.items.stream()
+          items.stream()
               .filter(i -> i.position().equals(entry.getKey()))
               .findFirst()
               .orElseThrow(() -> new DomainException(400, "题位无效"));
@@ -386,26 +502,46 @@ public class LearningService {
       if (entry.getValue() == null) next.remove(entry.getKey());
       else next.put(entry.getKey(), entry.getValue());
     }
-    require(
-        encode(next).getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 65536,
-        413,
-        "作答超限");
-    require(db.advance(id, revision) == 1, 409, "作答修订已变化");
-    temp.save(revision, next);
+    String nextJson = encode(next);
+    require(nextJson.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 65536, 413, "作答超限");
+    if (r.testId() == null) {
+      require(db.advance(id, revision) == 1, 409, "作答修订已变化");
+      live(r).save(revision, next);
+    } else {
+      require(db.savePlanned(id, revision, nextJson, now()) == 1, 409, "答卷已截止或修订已变化");
+    }
     return view(db.own(org, r.ownerId(), id));
   }
 
   /** 按作答修订幂等提交，重新核验来源并持久化基础成绩。 */
   public View submit(String org, String actor, String id, long revision) {
-    var r = own(org, actor, id);
+    var r = settle(own(org, actor, id), actor);
     if (r.submittedRevision() != null) {
-      require(revision == r.submittedRevision(), 409, "提交版本不一致");
+      require(revision == r.submittedRevision()
+          || r.answerDeadline() != null && r.answerDeadline().equals(r.finishedAt()), 409, "提交版本不一致");
       return view(r);
     }
-    var temp = live(r);
+    requireMaterials(r);
     require(revision == r.revision(), 409, "作答修订已变化");
+    return view(finish(r, actor));
+  }
+
+  private Run settle(Run r, String actor) {
+    return r.answerDeadline() != null && r.submittedRevision() == null && !now().isBefore(r.answerDeadline())
+        ? finish(r, actor) : r;
+  }
+
+  public void closeDue(LearningMapper.Due due) {
+    if (orgs.lock(due.orgId()) == null) return;
+    var r = db.planned(due.orgId(), due.id());
+    if (r != null) settle(r, due.accountId());
+  }
+
+  private Run finish(Run r, String actor) {
+    String org = r.orgId();
+    var submittedAnswers = answers(r);
     List<Mark> marks = new ArrayList<>();
-    for (var item : temp.items) {
+    for (var item : items(r)) {
       var s = item.source();
       if (!questions.canReadVersion(org, actor, s.spaceId(), s.refId(), s.versionId())) {
         s.gradingPoints()
@@ -417,7 +553,7 @@ public class LearningService {
       var version = catalog.version(org, s.questionId(), s.versionId());
       QuestionContent.Answers answers = decode(version.answersJson(), new TypeReference<>() {});
       var full = QuestionContent.combine(item.content(), answers);
-      for (var mark : AutoScorer.score(item, full, temp.answers(r).get(item.position()), false)) {
+      for (var mark : AutoScorer.score(item, full, submittedAnswers.get(item.position()), false)) {
         marks.add(
             new Mark(
                 item.position(),
@@ -427,14 +563,25 @@ public class LearningService {
                 mark.earnedScore() == null ? "PENDING" : "AUTO"));
       }
     }
-    require(now().isBefore(r.sessionEnd()) && db.submit(id, revision, now()) == 1, 409, "会话已结束");
-    db.score(id, r.scoreEnd(), encode(marks));
-    return view(db.own(org, r.ownerId(), id));
+    var finished = now();
+    if (r.answerDeadline() != null && !finished.isBefore(r.answerDeadline())) {
+      finished = r.answerDeadline();
+    } else {
+      require(finished.isBefore(r.sessionEnd()), 409, "会话已结束");
+    }
+    require(db.submit(r.id(), r.revision(), finished) == 1, 409, "会话已结束");
+    db.score(r.id(), r.scoreEnd(), encode(marks));
+    return db.own(org, r.ownerId(), r.id());
+  }
+
+  private static boolean feedbackOpen(Run r, LocalDateTime now) {
+    return r.feedbackAt() == null || !now.isBefore(r.feedbackAt());
   }
 
   public View selfScore(String org, String actor, String id, long revision, List<SelfScore> input) {
     var r = own(org, actor, id);
-    live(r);
+    requireMaterials(r);
+    require(feedbackOpen(r, now()), 409, "本次参考反馈尚未开放");
     require(r.submittedRevision() != null && r.revision() == revision, 409, "成绩修订已变化");
     var marks = new ArrayList<>(view(r).marks());
     require(input != null && !input.isEmpty() && input.size() <= marks.size(), 400, "自评项无效");
@@ -472,7 +619,8 @@ public class LearningService {
   // 反馈须在有效会话内访问，且当前成员仍可读取原题来源。
   public QuestionContent.Answers feedback(String org, String actor, String id, String position) {
     var r = own(org, actor, id);
-    live(r);
+    requireMaterials(r);
+    require(feedbackOpen(r, now()), 409, "本次参考反馈尚未开放");
     require(r.submittedRevision() != null, 409, "须先提交");
     var s = source(r, position);
     checkSource(org, actor, s);
@@ -483,7 +631,8 @@ public class LearningService {
   public QuestionRows.Attachment feedbackFile(
       String org, String actor, String id, String position, String file) {
     var r = own(org, actor, id);
-    live(r);
+    requireMaterials(r);
+    require(feedbackOpen(r, now()), 409, "本次参考反馈尚未开放");
     require(r.submittedRevision() != null, 409, "须先提交");
     var s = source(r, position);
     checkSource(org, actor, s);
@@ -498,15 +647,14 @@ public class LearningService {
   }
 
   WrongQuestion.Captured wrongQuestion(String org, String actor, String id, String position) {
-    var run = own(org, actor, id);
+    var run = settle(own(org, actor, id), actor);
     require(run.submittedRevision() != null, 409, "须先提交练习");
     var source = source(run, position);
     var score = WrongQuestion.scoredWrong(view(run).marks().stream()
         .filter(mark -> mark.position().equals(position))
         .map(mark -> new WrongQuestion.Score(mark.earnedScore(), mark.maxScore()))
         .toList());
-    var temporary = memory.get(id);
-    var answers = temporary != null && now().isBefore(run.sessionEnd()) ? temporary.answers(run) : null;
+    var answers = view(run).detailsAvailable() ? answers(run) : null;
     return new WrongQuestion.Captured(id, score, answers != null, answers == null ? null : answers.get(position),
         new WrongQuestion.QuestionRef(source.questionId(), source.versionId(), source.spaceId(), source.refId(), true));
   }
@@ -535,12 +683,12 @@ public class LearningService {
   }
 
   public View record(String org, String actor, String id) {
-    return view(own(org, actor, id));
+    return view(settle(own(org, actor, id), actor));
   }
 
   public List<View> list(String org, String actor, String after, int limit) {
     require(limit > 0 && limit <= 100 && after.length() <= 36, 400, "分页参数无效");
-    return db.page(org, access.member(org, actor).id(), after, limit).stream()
+    return db.page(org, access.member(org, actor).id(), actor, after, limit).stream()
         .map(this::view)
         .toList();
   }
@@ -560,6 +708,7 @@ public class LearningService {
   public void purge() {
     var now = now();
     memory.values().removeIf(t -> !now.isBefore(t.end));
+    db.purgePlannedMaterials(now);
     db.purge(now);
     db.purgeCreations(now.minusMinutes(1));
   }

@@ -356,6 +356,23 @@ def run(browser, url, secret, request):
     button(student_page, "开始自测").click()
     expect(student_page.get_by_role("heading", name="自测作答", exact=True)).to_be_visible()
     expect(student_page.get_by_role("button", name="B 错误")).to_have_attribute("aria-pressed", "false")
+    button(student_page, "返回学习记录").click()
+    student_page.get_by_label("选题策略").select_option("ORIGINAL_VERSION")
+    student_page.get_by_role("group", name="错题候选", exact=False).get_by_role("checkbox").check()
+    student_page.get_by_label("保存为可重复启动的自测计划").check()
+    student_page.get_by_label("计划名称").fill("限时错题计划")
+    student_page.get_by_label("作答时间").select_option("FROM_START")
+    student_page.get_by_label("每次限时（分钟）").fill("1")
+    student_page.get_by_label("作答次数上限").fill("2")
+    button(student_page, "保存自测计划").click()
+    plan_row = student_page.get_by_role("listitem").filter(has_text="限时错题计划")
+    expect(plan_row.get_by_text("已用 0 / 2 次", exact=False)).to_be_visible()
+    button(plan_row, "开始计划自测").click()
+    expect(student_page.get_by_text("作答截止", exact=False)).to_be_visible()
+    button(student_page, "返回学习记录").click()
+    expect(plan_row.get_by_text("已用 1 / 2 次", exact=False)).to_be_visible()
+    button(plan_row, "继续自测").click()
+    expect(student_page.get_by_text("作答截止", exact=False)).to_be_visible()
     bank_details = api("GET", base + "/spaces/" + bank, root_auth)["space"]
     api("PUT", base + "/spaces/" + bank, root_auth, {
         "revision": bank_details["revision"], "name": bank_details["name"],

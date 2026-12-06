@@ -59,7 +59,8 @@ function RecordDetails({ record, call, org, route, sessionPath, updateRecord, re
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const canReview = record.state === "SUBMITTED" && record.detailsAvailable;
-  const canSelf = canReview && record.marks.some((mark) => mark.method === "PENDING");
+  const canFeedback = canReview && record.feedbackAvailable;
+  const canSelf = canFeedback && record.marks.some((mark) => mark.method === "PENDING");
 
   async function remove() {
     if (!window.confirm("确定删除本条个人学习记录？")) return;
@@ -91,7 +92,10 @@ function RecordDetails({ record, call, org, route, sessionPath, updateRecord, re
     {record.total != null ? <p>总分 {record.total} / {record.maximum}</p> :
       record.maximum != null && <p>已评 {record.partial} / {record.maximum} 分</p>}
     {record.finishedAt && <small>提交于 {displayTime(record.finishedAt)} · 成绩有效至 {displayTime(record.scoreEnd)}</small>}
-    {canReview ? <small>作答详情、反馈与自评有效至 {displayTime(record.sessionEnd)}</small>
+    {record.autoSubmitted && <Notice>已到截止时间，系统提交了最后一次保存的作答。</Notice>}
+    {canReview && !canFeedback && record.feedbackAt &&
+      <p>参考反馈开放于 {displayTime(record.feedbackAt)}。</p>}
+    {canReview ? <small>作答详情有效至 {displayTime(record.sessionEnd)}</small>
       : record.finishedAt && <small>作答详情与反馈已到期或会话已中断。</small>}
     <div className="platform-actions">
       {canReview && <button type="button" className="secondary" onClick={() => setOpen({ kind: "review" })}>查看本次作答</button>}
@@ -107,7 +111,7 @@ function RecordDetails({ record, call, org, route, sessionPath, updateRecord, re
         </small>)}</div>
       <div className="platform-actions">
         <button type="button" className="secondary" onClick={() => setOpen({ kind: "source", source })}>查看来源</button>
-        {canReview && <button type="button" className="secondary" onClick={() => setOpen({ kind: "feedback", source })}>查看反馈</button>}
+        {canFeedback && <button type="button" className="secondary" onClick={() => setOpen({ kind: "feedback", source })}>查看反馈</button>}
         {hasWrongScore(marksByPosition.get(source.position)) && <MarkWrongButton call={call} org={org.id}
           source="LEARNING" activityId={record.id} position={source.position} />}
       </div>

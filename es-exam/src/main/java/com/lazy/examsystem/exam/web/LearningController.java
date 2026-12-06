@@ -1,6 +1,8 @@
 package com.lazy.examsystem.exam.web;
 
 import com.lazy.examsystem.exam.model.AttemptModel.Answer;
+import com.lazy.examsystem.exam.model.ExamModel.Page;
+import com.lazy.examsystem.exam.model.LearningTest;
 import com.lazy.examsystem.exam.selection.QuestionSelection;
 import com.lazy.examsystem.exam.service.LearningService;
 import com.lazy.examsystem.exam.service.LearningService.*;
@@ -42,6 +44,28 @@ public class LearningController {
   Session start(Principal p, @PathVariable String org, @Valid @RequestBody Start in) {
     return service.start(org, p.getName(), in.items(), in.wrongQuestionIds(), in.selectionStrategy(),
         in.questionCount(), in.wrongPercent());
+  }
+
+  public record CreateTest(@NotBlank @Size(max = 200) String title,
+      @NotNull @Valid LearningTest.Settings settings, @NotNull @Valid LearningTest.Selection selection) {}
+
+  public record BeginTest(@Size(max = 36) String previousAttemptId) {}
+
+  @PostMapping("/test-plans")
+  LearningTest.Entry createTest(Principal p, @PathVariable String org, @Valid @RequestBody CreateTest in) {
+    return service.createTest(org, p.getName(), in.title(), in.settings(), in.selection());
+  }
+
+  @GetMapping("/test-plans")
+  Page<LearningTest.Entry> testPlans(Principal p, @PathVariable String org,
+      @RequestParam(defaultValue = "") String after, @RequestParam(defaultValue = "20") int limit) {
+    return service.tests(org, p.getName(), after, limit);
+  }
+
+  @PostMapping("/test-plans/{test}/attempts")
+  View beginTest(Principal p, @PathVariable String org, @PathVariable String test,
+      @Valid @RequestBody BeginTest in) {
+    return service.openTest(org, p.getName(), test, in.previousAttemptId());
   }
 
   @PostMapping("/practice")

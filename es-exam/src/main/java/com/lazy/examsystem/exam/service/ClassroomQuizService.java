@@ -11,6 +11,7 @@ import com.lazy.examsystem.common.permission.Capability;
 import com.lazy.examsystem.common.permission.PeopleSelector;
 import com.lazy.examsystem.common.permission.PeopleSelector.Coordinate;
 import com.lazy.examsystem.exam.domain.AnswerValidator;
+import com.lazy.examsystem.exam.domain.AttemptTiming;
 import com.lazy.examsystem.exam.domain.AutoScorer;
 import com.lazy.examsystem.exam.model.AttemptModel.*;
 import com.lazy.examsystem.exam.model.ExamModel.ContextChoice;
@@ -136,10 +137,6 @@ public class ClassroomQuizService {
 
   private LocalDateTime now() {
     return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-  }
-
-  private static LocalDateTime earlier(LocalDateTime a, LocalDateTime b) {
-    return a.isBefore(b) ? a : b;
   }
 
   private static void page(String after, int limit) {
@@ -344,7 +341,7 @@ public class ClassroomQuizService {
       // 按原答卷时限结算。已经超时的尝试保持封卷，延期可用于后续尝试。
       var run = settle(new Student(q, a), runs.getFirst(), now);
       if (run.state().equals("IN_PROGRESS"))
-        db.extendRun(run.id(), earlier(run.startedAt().plusMinutes(q.durationMinutes()), closes));
+        db.extendRun(run.id(), AttemptTiming.deadline(run.startedAt(), closes, q.durationMinutes() * 60));
     }
     orgs.audit(
         id(), org, actor, "EXTEND_CLASSROOM_QUIZ", quiz, member + " " + closes + " " + reason);
@@ -417,7 +414,7 @@ public class ClassroomQuizService {
     if (latest != null && (latest.state().equals("IN_PROGRESS") || !latest.id().equals(previous)))
       return session(s, latest);
     require(latest != null || previous == null, 409, "小测作答已变化");
-    require(!now.isBefore(q.opensAt()) && now.isBefore(a.closesAt()), 409, "小测当前不开放");
+    require(AttemptTiming.canStart(now, q.opensAt(), a.closesAt()), 409, "小测当前不开放");
     require(runs.size() < q.maxAttempts(), 409, "小测机会已用完");
     String positions;
     if (latest != null && !q.redraw()) positions = latest.positionsJson();
@@ -434,7 +431,7 @@ public class ClassroomQuizService {
     now = now();
     require(now.isBefore(a.closesAt()), 409, "小测当前不开放");
     var start = now.withNano(0);
-    var deadline = earlier(start.plusMinutes(q.durationMinutes()), a.closesAt());
+    var deadline = AttemptTiming.deadline(start, a.closesAt(), q.durationMinutes() * 60);
     var run =
         new Run(
             id(),

@@ -1,6 +1,6 @@
 /** 管理当前自测的作答、提交和截止状态。 */
 import React, { useEffect, useState } from "react";
-import { id } from "../api";
+import { id, instant } from "../api";
 import { displayTime } from "../exam-organizer/model";
 import { downloadFile, Notice, QuestionBody, questionPath } from "../ui";
 import { learningModes } from "./model";
@@ -15,15 +15,32 @@ export function ActiveSession({ org, call, path, session, reportUnsaved, updateR
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
   const [pendingSubmit, setPendingSubmit] = useState(null);
+  const [remaining, setRemaining] = useState(() => session.record.answerDeadline
+    ? Math.max(0, Math.ceil((instant(session.record.answerDeadline) - instant(session.serverNow)) / 1000)) : null);
+  const expired = remaining === 0;
   const unsaved = Object.keys(dirty).length > 0;
   const sources = session.record.sources;
   const source = sources[position];
   const item = session.questions[source.position];
 
   useEffect(() => {
-    reportUnsaved(unsaved || busy || pendingSubmit != null);
+    if (!session.record.answerDeadline) return;
+    const cutoff = Date.now() + instant(session.record.answerDeadline) - instant(session.serverNow);
+    const timer = setInterval(() => {
+      const seconds = Math.max(0, Math.ceil((cutoff - Date.now()) / 1000));
+      setRemaining(seconds);
+      if (!seconds) {
+        clearInterval(timer);
+        reload();
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [session, reload]);
+
+  useEffect(() => {
+    reportUnsaved(!expired && (unsaved || busy || pendingSubmit != null));
     return () => reportUnsaved(false);
-  }, [reportUnsaved, unsaved, busy, pendingSubmit]);
+  }, [reportUnsaved, unsaved, busy, pendingSubmit, expired]);
 
   function leave(action) {
     if ((!unsaved && pendingSubmit == null) || window.confirm("有尚未确认保存的答卷变更。确定离开？")) action();
@@ -72,10 +89,12 @@ export function ActiveSession({ org, call, path, session, reportUnsaved, updateR
       .catch((failure) => setError(failure.message));
   }
 
-  const editable = !busy && pendingSubmit == null && !conflict;
+  const editable = !expired && !busy && pendingSubmit == null && !conflict;
   return <section className="platform-card question-fields">
     <div className="question-section-heading">
-      <div><h2>{learningModes[session.record.mode]}作答</h2><small>作答及详情有效至 {displayTime(session.record.sessionEnd)}</small></div>
+      <div><h2>{learningModes[session.record.mode]}作答</h2><small>{remaining == null ? "作答及详情有效至 " + displayTime(session.record.sessionEnd)
+        : "作答截止 " + displayTime(session.record.answerDeadline) + " · 剩余 " + Math.floor(remaining / 60)
+          + " 分 " + (remaining % 60) + " 秒"}</small></div>
       <button type="button" disabled={busy} className="secondary" onClick={() => leave(back)}>{backLabel}</button>
     </div>
     <Notice error>{error}</Notice><Notice>{notice}</Notice>
@@ -90,7 +109,7 @@ export function ActiveSession({ org, call, path, session, reportUnsaved, updateR
     </section>
     <div className="platform-actions">
       <button type="button" className="secondary" disabled={!editable || !unsaved} onClick={() => write(false)}>保存作答</button>
-      <button type="button" className="primary" disabled={busy || conflict} onClick={() => write(true)}>
+      <button type="button" className="primary" disabled={expired || busy || conflict} onClick={() => write(true)}>
         {pendingSubmit != null ? "重试确认提交" : "提交作答"}
       </button>
     </div>

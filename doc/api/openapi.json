@@ -943,6 +943,20 @@
         },
         "type": "object"
       },
+      "com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.model.LearningTest.Entry": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.exam.model.LearningTest.Entry"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.persistence.ClassroomQuizMapper.Quiz": {
         "properties": {
           "items": {
@@ -1621,6 +1635,124 @@
         },
         "type": "object"
       },
+      "com.lazy.examsystem.exam.model.LearningTest.Entry": {
+        "properties": {
+          "attemptsStarted": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "canStart": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "latest": {
+            "$ref": "#/components/schemas/com.lazy.examsystem.exam.service.LearningService.View"
+          },
+          "latestAttemptId": {
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/com.lazy.examsystem.exam.model.LearningTest.Settings"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.model.LearningTest.Selection": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/com.lazy.examsystem.exam.service.LearningService.Pick"
+            },
+            "maxItems": 50,
+            "minItems": 0,
+            "type": "array"
+          },
+          "questionCount": {
+            "format": "int32",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "selectionStrategy": {
+            "description": "选题策略编号。可从策略目录读取，省略时使用本业务的默认策略。",
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
+          },
+          "wrongPercent": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "wrongQuestionIds": {
+            "items": {
+              "maxLength": 36,
+              "minLength": 0,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.model.LearningTest.Settings": {
+        "properties": {
+          "closesAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "durationSeconds": {
+            "format": "int32",
+            "maximum": 86400,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "feedback": {
+            "enum": [
+              "IMMEDIATE",
+              "AFTER_WINDOW"
+            ],
+            "type": "string"
+          },
+          "maxAttempts": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "opensAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "redraw": {
+            "type": "boolean"
+          },
+          "timing": {
+            "enum": [
+              "FREE",
+              "WINDOW",
+              "FROM_START",
+              "WINDOW_AND_LIMIT"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "maxAttempts",
+          "timing"
+        ],
+        "type": "object"
+      },
       "com.lazy.examsystem.exam.persistence.ClassroomQuizMapper.Quiz": {
         "properties": {
           "closesAt": {
@@ -2035,6 +2167,11 @@
           },
           "record": {
             "$ref": "#/components/schemas/com.lazy.examsystem.exam.service.LearningService.View"
+          },
+          "serverNow": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
           }
         },
         "type": "object"
@@ -2062,7 +2199,23 @@
       },
       "com.lazy.examsystem.exam.service.LearningService.View": {
         "properties": {
+          "answerDeadline": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "autoSubmitted": {
+            "type": "boolean"
+          },
           "detailsAvailable": {
+            "type": "boolean"
+          },
+          "feedbackAt": {
+            "description": "ISO 8601 本地日期时间，不带偏移。考试时间按 UTC 解释。",
+            "example": "2030-06-01T01:00:00",
+            "type": "string"
+          },
+          "feedbackAvailable": {
             "type": "boolean"
           },
           "finishedAt": {
@@ -2374,6 +2527,37 @@
         },
         "required": [
           "recoveryRevision"
+        ],
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.web.LearningController.BeginTest": {
+        "properties": {
+          "previousAttemptId": {
+            "maxLength": 36,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "com.lazy.examsystem.exam.web.LearningController.CreateTest": {
+        "properties": {
+          "selection": {
+            "$ref": "#/components/schemas/com.lazy.examsystem.exam.model.LearningTest.Selection"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/com.lazy.examsystem.exam.model.LearningTest.Settings"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "selection",
+          "settings",
+          "title"
         ],
         "type": "object"
       },
@@ -12752,7 +12936,7 @@
     },
     "/api/organizations/{org}/learning/sessions/{id}": {
       "get": {
-        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。有效会话内可读取本人题面及已保存作答。题目来源须仍可读。会话到期或内存材料丢失返回 410。",
+        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。有效会话内可读取本人题面及已保存作答。题目来源须仍可读。临时自测材料过期或进程内材料丢失时返回 410。计划自测材料按独立期限保存。",
         "operationId": "learning_session_get_api_organizations_org_learning_sessions_id_",
         "parameters": [
           {
@@ -13000,6 +13184,264 @@
           }
         },
         "summary": "POST /api/organizations/{org}/learning/sessions/{id}/submit",
+        "tags": [
+          "个人刷题与自测"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/learning/test-plans": {
+      "get": {
+        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。按 ID 游标分页读取本人自测计划、已用次数和最近一次答卷。",
+        "operationId": "learning_testPlans_get_api_organizations_org_learning_test_plans",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "字符串游标从上一页末项取得。整数游标按版本或快照序号继续。",
+            "example": "",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 36,
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数，1–100。",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.ExamModel.PageCom.lazy.examsystem.exam.model.LearningTest.Entry"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "410": {
+            "$ref": "#/components/responses/410"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        },
+        "summary": "查询个人自测计划",
+        "tags": [
+          "个人刷题与自测"
+        ],
+        "x-module": "es-exam"
+      },
+      "post": {
+        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。保存本人可重做自测。配置时间模式、每次时限、次数上限、重抽及参考反馈开放规则。",
+        "operationId": "learning_createTest_post_api_organizations_org_learning_test_plans",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "selection": {},
+                "settings": {
+                  "maxAttempts": 1,
+                  "timing": "FREE"
+                },
+                "title": "示例"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.exam.web.LearningController.CreateTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.model.LearningTest.Entry"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "410": {
+            "$ref": "#/components/responses/410"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        },
+        "summary": "保存个人自测计划",
+        "tags": [
+          "个人刷题与自测"
+        ],
+        "x-module": "es-exam"
+      }
+    },
+    "/api/organizations/{org}/learning/test-plans/{test}/attempts": {
+      "post": {
+        "description": "开始需 SELF_LEARN 和源空间 READ。记录限有效机构成员本人，反馈重新校验源引用及期限。传入计划最近一次答卷编号，首次可省略。重试恢复已有答卷。截止后自动提交最后保存的作答。",
+        "operationId": "learning_beginTest_post_api_organizations_org_learning_test_plans_test_attempts",
+        "parameters": [
+          {
+            "description": "机构 ID。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "test 请求参数。",
+            "example": "018f6c01-1242-7c6b-8cf4-7e98be182a01",
+            "in": "path",
+            "name": "test",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/BrowserWrite"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {},
+              "schema": {
+                "$ref": "#/components/schemas/com.lazy.examsystem.exam.web.LearningController.BeginTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.lazy.examsystem.exam.service.LearningService.View"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "410": {
+            "$ref": "#/components/responses/410"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        },
+        "summary": "开始或恢复计划自测",
         "tags": [
           "个人刷题与自测"
         ],

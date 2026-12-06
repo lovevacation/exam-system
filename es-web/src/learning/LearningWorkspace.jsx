@@ -2,10 +2,11 @@
 import React, { useState } from "react";
 import { GraduationCap } from "lucide-react";
 import { id } from "../api";
-import { displayTime } from "../exam-organizer/model";
+import { displayTime, utcField } from "../exam-organizer/model";
 import { Notice, PageControls } from "../ui";
 import { useCursorPage } from "../useCursorPage";
 import { QuestionStrategyPicker, useQuestionStrategies } from "../useQuestionStrategies";
+import { initialTestSettings, LearningTests, TestSettings } from "./LearningTests";
 import { LearningRecord } from "./LearningRecord";
 import { notebookPath } from "./MarkWrongButton";
 import { learningModes, learningStatus, scoreValid } from "./model";
@@ -48,13 +49,15 @@ function NotebookCandidates({ org, call, selected, setSelected }) {
   </fieldset>;
 }
 
-function StartLearning({ org, base, call, go, canLearn, cart, setCart, practice, setPractice, open }) {
+function StartLearning({ org, base, call, go, canLearn, cart, setCart, practice, setPractice, open, savedPlan }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const picks = practice ? [practice] : cart;
   const kind = practice ? "单题练习" : "自测";
   const strategies = useQuestionStrategies(call, canLearn && !practice ? org.id : null, "learning");
   const [wrongIds, setWrongIds] = useState([]);
+  const [planning, setPlanning] = useState(false);
+  const [settings, setSettings] = useState(initialTestSettings);
   const [questionCount, setQuestionCount] = useState("10");
   const [wrongPercent, setWrongPercent] = useState("50");
   const pool = practice ? "MANUAL" : strategies.option?.pool || "MANUAL";
@@ -76,13 +79,33 @@ function StartLearning({ org, base, call, go, canLearn, cart, setCart, practice,
     setBusy(true);
     setError("");
     try {
+      const selection = {
+        items, selectionStrategy: strategies.selected,
+        wrongQuestionIds: useWrong ? wrongIds : undefined,
+        questionCount: mixed ? Number(questionCount) : undefined,
+        wrongPercent: mixed ? Number(wrongPercent) : undefined,
+      };
+      if (!practice && planning) {
+        const window = settings.timing === "WINDOW" || settings.timing === "WINDOW_AND_LIMIT";
+        const timed = settings.timing === "FROM_START" || settings.timing === "WINDOW_AND_LIMIT";
+        const plan = await call(base + "/test-plans", { method: "POST", body: {
+          title: settings.title.trim(), selection,
+          settings: {
+            timing: settings.timing,
+            opensAt: window ? utcField(settings.opensAt) : undefined,
+            closesAt: window ? utcField(settings.closesAt) : undefined,
+            durationSeconds: timed ? Number(settings.minutes) * 60 : undefined,
+            maxAttempts: Number(settings.attempts), redraw: settings.redraw,
+            feedback: window ? settings.feedback : "IMMEDIATE",
+          },
+        } });
+        setPlanning(false);
+        setSettings(initialTestSettings);
+        savedPlan(plan.title);
+        return;
+      }
       const session = await call(base + (practice ? "/practice" : "/self-tests"), {
-        method: "POST", body: practice ? items[0] : {
-          items, selectionStrategy: strategies.selected,
-          wrongQuestionIds: useWrong ? wrongIds : undefined,
-          questionCount: mixed ? Number(questionCount) : undefined,
-          wrongPercent: mixed ? Number(wrongPercent) : undefined,
-        },
+        method: "POST", body: practice ? items[0] : selection,
       });
       if (practice) setPractice(null);
       else if (useManual) setCart([]);
@@ -126,13 +149,16 @@ function StartLearning({ org, base, call, go, canLearn, cart, setCart, practice,
       }>移除</button>}
     </li>)}</ul>
     </fieldset>}
+    {!practice && <label><input type="checkbox" checked={planning} disabled={busy}
+      onChange={(e) => setPlanning(e.target.checked)} /> 保存为可重复启动的自测计划</label>}
+    {!practice && planning && <TestSettings value={settings} onChange={setSettings} busy={busy} />}
     <div className="platform-actions">
       {practice && <button type="button" className="secondary" disabled={busy} onClick={() => {
         setPractice(null);
         setError("");
       }}>取消练习选题</button>}
       {useManual && <button type="button" className="secondary" disabled={busy} onClick={() => go("bank")}>去题库选题</button>}
-      {mayStart && <button className="primary" disabled={busy}>开始{kind}</button>}
+      {mayStart && <button className="primary" disabled={busy}>{!practice && planning ? "保存自测计划" : "开始" + kind}</button>}
     </div>
   </form>;
 }
@@ -141,14 +167,23 @@ export function LearningWorkspace({ org, call, go, canLearn, cart, setCart, prac
   const base = "/organizations/" + id(org.id) + "/learning";
   const [opened, setOpened] = useState(null);
   const [notice, setNotice] = useState("");
+  const [planCreated, setPlanCreated] = useState("");
+  const [planRefresh, setPlanRefresh] = useState(0);
+  const open = (record) => { setNotice(""); setOpened(record); };
   return <div className="content management-content">
     <header className="page-heading"><div><h1><GraduationCap size={25} /> 个人学习</h1><p>{org.name}</p></div></header>
     <Notice>{notice}</Notice>
     {opened ? <LearningRecord key={opened.id} recordId={opened.id} initial={opened.session} {...{ base, org, call, reportUnsaved }}
       back={(message) => { setOpened(null); setNotice(message || ""); }} /> : <div className="learning-layout">
-      <StartLearning {...{ org, base, call, go, canLearn, cart, setCart, practice, setPractice }}
-        open={(record) => { setNotice(""); setOpened(record); }} />
-      <Records {...{ base, call }} open={(record) => { setNotice(""); setOpened(record); }} />
+      <StartLearning {...{ org, base, call, go, canLearn, cart, setCart, practice, setPractice, open }}
+        savedPlan={(title) => {
+          setPlanCreated("已保存「" + title + "」。");
+          setPlanRefresh((value) => value + 1);
+        }} />
+      <div className="question-fields">
+        <LearningTests {...{ base, call, canLearn, open, planCreated }} refresh={planRefresh} />
+        <Records {...{ base, call, open }} />
+      </div>
     </div>}
   </div>;
 }

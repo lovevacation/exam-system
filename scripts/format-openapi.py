@@ -84,6 +84,9 @@ RULES = {
     ('grading', 'archivedBody'): '按实际资源类型返回正式成绩、作答映射或整卷题面。',
     ('wrong-question', 'mark'): '从已判分的本人记录标记题位。activityId 是学习记录、课堂小测或正式考试编号，课堂小测另需 attemptId。同一份作答的同一题位重复提交返回已有记录。',
     ('wrong-question', 'retry'): '从本人错题按指定选题策略创建新练习。默认使用题库原版本。检查当前题库引用、所选版本和个人学习资格。',
+    ('learning', 'createTest'): '保存本人可重做自测。配置时间模式、每次时限、次数上限、重抽及参考反馈开放规则。',
+    ('learning', 'testPlans'): '按 ID 游标分页读取本人自测计划、已用次数和最近一次答卷。',
+    ('learning', 'beginTest'): '传入计划最近一次答卷编号，首次可省略。重试恢复已有答卷。截止后自动提交最后保存的作答。',
     ('learning', 'selectionStrategies'): '返回当前已注册的组卷、小测和自测策略。自测包含错题策略及其候选来源。每组首项为默认策略。',
     ('wrong-question', 'note'): '使用当前 revision 修改不超过 2000 字符的备注。并发更新返回 409。',
     ('wrong-question', 'detail'): 'answerAvailable 表明是否可以读取原作答。为 true 且 answer 为空表示原题未作答。题库引用不可用时 reference 为空。正式考试的作答按当前开放档位读取。',
@@ -93,7 +96,7 @@ RULES = {
     ('learning', 'submit'): '提交当前作答修订，客观题自动评分。源资格撤销后未判题标记 UNAVAILABLE。',
     ('learning', 'self'): '自评限有效会话内的未评分主观题，得分不得超过题项满分。',
     ('learning', 'records'): '按 ID 游标分页返回本人记录数组。满页时可用最后一条记录的 id 作为下一页 after。会话与成绩分别到期。',
-    ('learning', 'session'): '有效会话内可读取本人题面及已保存作答。题目来源须仍可读。会话到期或内存材料丢失返回 410。',
+    ('learning', 'session'): '有效会话内可读取本人题面及已保存作答。题目来源须仍可读。临时自测材料过期或进程内材料丢失时返回 410。计划自测材料按独立期限保存。',
     ('learning', 'source'): '按记录定位原版本，仅返回当前有权读取的题面。记录到期后仍可尝试读取来源。',
     ('learning', 'feedback'): '限提交后、会话到期前访问。每次校验当前源空间和版本权限。',
     ('classroom-quiz', 'coordinates'): '仅列出操作层级及子层级的可选身份坐标。',
@@ -108,6 +111,9 @@ RULES = {
 }
 
 SUMMARIES = {
+    'createTest': '保存个人自测计划',
+    'testPlans': '查询个人自测计划',
+    'beginTest': '开始或恢复计划自测',
     'selectionStrategies': '读取各业务的选题策略',
     'events': '分页查看平台操作审计',
     'myEntitlements': '查看本人平台权益', 'organizationAi': '查看本机构的 AI 使用资格',
