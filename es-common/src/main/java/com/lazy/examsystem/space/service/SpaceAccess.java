@@ -23,11 +23,15 @@ public class SpaceAccess {
     var member = organization.activeMember(org, actor);
     if (member.isEmpty()) return ignored -> 0;
     var g = organization.graph(org, member.get().id());
+    g.indexSpaces();
     return space -> g.memberLevel(member.get().id(), space);
   }
 
   public int configuredLevel(String org, String actor, String space) {
-    return configuredLevels(org, actor).applyAsInt(space);
+    var member = organization.activeMember(org, actor);
+    if (member.isEmpty()) return 0;
+    String id = member.get().id();
+    return organization.graph(org, id).memberLevel(id, space);
   }
 
   public int effectiveLevel(Space s, String actor) {

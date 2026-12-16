@@ -64,9 +64,9 @@ public interface OrgMapper {
   List<NodeMembership> memberMemberships(String org, String member);
 
   @Select(
-      "SELECT id,org_id,node_id,parent_role_id,name,enabled FROM org_role WHERE org_id=#{org} AND"
+      "SELECT id,org_id,node_id,parent_role_id,name,enabled,effective_mask FROM org_role WHERE org_id=#{org} AND"
           + " node_id=#{node} AND deleted=FALSE")
-  List<Role> nodeRoles(String org, String node);
+  List<RoleRule> nodeRoles(String org, String node);
 
   @Select(
       "SELECT p.role_id,p.code,p.allowed FROM role_capability p JOIN org_role r ON"
@@ -100,10 +100,28 @@ public interface OrgMapper {
           + " deleted=FALSE")
   List<Role> roles(String org);
 
+  @Select(
+      "SELECT id,org_id,node_id,parent_role_id,name,enabled,effective_mask FROM org_role"
+          + " WHERE org_id=#{org} AND deleted=FALSE")
+  List<RoleRule> roleRules(String org);
+
   @Insert(
-      "INSERT INTO org_role(id,org_id,node_id,parent_role_id,name,enabled)"
-          + " VALUES(#{id},#{orgId},#{nodeId},#{parentRoleId},#{name},#{enabled})")
-  void insertRole(Role r);
+      """
+      INSERT INTO org_role(id,org_id,node_id,parent_role_id,name,enabled,effective_mask)
+      VALUES(#{r.id},#{r.orgId},#{r.nodeId},#{r.parentRoleId},#{r.name},#{r.enabled},#{mask})
+      """)
+  void insertRole(@Param("r") Role role, @Param("mask") int mask);
+
+  @Update(
+      """
+      <script>
+        UPDATE org_role SET effective_mask=#{mask} WHERE org_id=#{org} AND deleted=FALSE
+        AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+      </script>
+      """)
+  int updateEffectiveMask(@Param("org") String org, @Param("mask") int mask,
+      @Param("ids") List<String> ids);
 
   @Select("SELECT node_id,member_id FROM node_membership WHERE org_id=#{org}")
   List<NodeMembership> memberships(String org);

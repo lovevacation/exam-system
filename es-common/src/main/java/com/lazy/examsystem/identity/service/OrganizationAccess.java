@@ -68,7 +68,7 @@ public class OrganizationAccess {
   /** 给批量选人和权限写入提供包含全部人员关系的权限图。 */
   public PermissionGraph graph(String org) {
     return new PermissionGraph(
-        orgs.roles(org),
+        orgs.roleRules(org),
         orgs.nodes(org),
         orgs.assignments(org),
         orgs.grants(org),

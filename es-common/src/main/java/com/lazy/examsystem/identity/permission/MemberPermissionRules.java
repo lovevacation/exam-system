@@ -14,7 +14,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class MemberPermissionRules {
   public record Topology(List<Node> nodes) {}
 
-  public record NodeRules(List<Role> roles, List<Grant> grants, List<Access> accesses) {}
+  public record NodeRules(List<RoleRule> roles, List<Grant> grants, List<Access> accesses) {}
 
   private final OrgMapper db;
   private final RedisReadCache cache;
@@ -53,7 +53,7 @@ public class MemberPermissionRules {
           n != null && relevant.add(n.id());
           n = nodes.get(n.parentId())) {}
     }
-    List<Role> roles = new ArrayList<>();
+    List<RoleRule> roles = new ArrayList<>();
     List<Grant> grants = new ArrayList<>();
     List<Access> accesses = new ArrayList<>();
     for (String node : relevant) {
@@ -70,7 +70,7 @@ public class MemberPermissionRules {
     }
     // 规则和人员数据可能由多次读取组成。发现版本变化时放弃组合结果。
     if (!revision.equals(db.policyRevision(org))) return null;
-    var ids = new HashSet<>(roles.stream().map(Role::id).toList());
+    var ids = new HashSet<>(roles.stream().map(RoleRule::id).toList());
     if (assignments.stream().anyMatch(a -> !ids.contains(a.roleId()))
         || roles.stream()
             .anyMatch(r -> r.parentRoleId() != null && !ids.contains(r.parentRoleId())))

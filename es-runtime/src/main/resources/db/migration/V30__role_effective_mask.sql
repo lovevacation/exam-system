@@ -1,0 +1,1 @@
+ALTER TABLE org_role ADD COLUMN effective_mask INTEGER NOT NULL DEFAULT 0;

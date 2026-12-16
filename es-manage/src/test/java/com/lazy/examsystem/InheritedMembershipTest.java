@@ -2,8 +2,10 @@ package com.lazy.examsystem;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lazy.examsystem.common.*;
 import com.lazy.examsystem.common.permission.Capability;
+import com.lazy.examsystem.identity.permission.MemberPermissionRules.NodeRules;
 import com.lazy.examsystem.organization.service.OrganizationService;
 import com.lazy.examsystem.persistence.*;
 import com.lazy.examsystem.persistence.Rows.*;
@@ -199,5 +201,121 @@ class InheritedMembershipTest {
     service.appointment(org, admin, manager, teacher, member, false);
     service.appointment(org, admin, manager, oneTeacher, member, true);
     assertFalse(service.graph(org).held(member).stream().anyMatch(r -> r.id().equals(teacher)));
+  }
+
+  private int stored(String id) {
+    return sql.queryForObject(
+        "SELECT effective_mask FROM org_role WHERE org_id=? AND id=?", Integer.class, org, id);
+  }
+
+  @Test
+  void changesPropagateUntilAnExplicitValueAndRemovingItResumesFollowing() {
+    String leaf = service.addRole(org, admin, manager, classOne, oneTeacher, "授课教师").id();
+    assertEquals(Capability.GRADE.bit, stored(leaf));
+    // 明确开启与父级同值也要保留独立性。
+    service.configure(org, admin, manager, oneTeacher, Capability.GRADE, true);
+    service.configure(org, admin, manager, teacher, Capability.GRADE, false);
+    assertEquals(0, stored(twoTeacher));
+    assertEquals(Capability.GRADE.bit, stored(leaf));
+    service.configure(org, admin, manager, oneTeacher, Capability.GRADE, null);
+    assertEquals(0, stored(leaf));
+    service.configure(org, admin, manager, oneTeacher, Capability.PAPER_ASSEMBLE, false);
+    service.configure(org, admin, manager, teacher, Capability.PAPER_ASSEMBLE, true);
+    service.configure(org, admin, manager, teacher, Capability.GRADE, true);
+    assertEquals(Capability.GRADE.bit, stored(leaf));
+    assertEquals(Capability.GRADE.bit | Capability.PAPER_ASSEMBLE.bit, stored(twoTeacher));
+    service.configure(org, admin, manager, oneTeacher, Capability.PAPER_ASSEMBLE, null);
+    assertEquals(stored(twoTeacher), stored(leaf));
+    assertTrue(db.grants(org).stream().noneMatch(g -> g.roleId().equals(leaf)));
+    assertEquals(stored(leaf), db.nodeRoles(org, classOne).stream()
+        .filter(r -> r.id().equals(leaf)).findFirst().orElseThrow().effectiveMask());
+  }
+
+  @Test
+  void parentContextStillRequiresLocalGrantEvenWhenChildOverridesParentFunction() {
+    service.nodeMembership(org, admin, manager, classOne, member, true);
+    service.configure(org, admin, manager, teacher, Capability.EXAM_ORGANIZE, true);
+    service.configure(org, admin, manager, oneTeacher, Capability.GRADE, false);
+    var g = service.graph(org);
+    assertTrue(g.allowed(member, root, Capability.EXAM_ORGANIZE));
+    assertFalse(g.allowed(member, classOne, Capability.EXAM_ORGANIZE));
+    assertFalse(g.allowed(member, root, Capability.GRADE));
+    assertEquals(0, stored(oneTeacher));
+    assertEquals(Capability.GRADE.bit, stored(teacher));
+    assertEquals(1, g.memberLevel(member, space));
+    g.indexSpaces();
+    assertEquals(1, g.memberLevel(member, space));
+    assertEquals(Set.of(space), g.spaceIds());
+  }
+
+  @Test
+  void reparentingRecomputesAllFieldsThroughInactiveDefinitions() {
+    String leaf = service.addRole(org, admin, manager, classOne, oneTeacher, "授课教师").id();
+    String next = service.addRole(org, admin, manager, root, null, "新定义").id();
+    service.configure(org, admin, manager, next, Capability.AI_USE, true);
+    service.configure(org, admin, manager, oneTeacher, Capability.SELF_LEARN, true);
+    var context = new OrganizationService.ManagementContext(root, null);
+    service.roleState(org, admin, context, oneTeacher, next, false, false, db.policyRevision(org));
+    assertEquals(Capability.AI_USE.bit | Capability.SELF_LEARN.bit, stored(leaf));
+    service.configure(org, admin, manager, next, Capability.QUESTION_MAINTAIN, true);
+    assertEquals(25, stored(leaf));
+    service.roleState(org, admin, context, oneTeacher, null, true, false, db.policyRevision(org));
+    assertEquals(Capability.SELF_LEARN.bit, stored(leaf));
+  }
+
+  @Test
+  void rejectedReparentingRollsBackSourceAndMaterializedDescendants() {
+    String limited = service.addRole(org, admin, manager, root, null, "有限管理").id();
+    service.configure(org, admin, manager, limited, Capability.LEVEL_MANAGE, true);
+    service.appointment(org, admin, manager, limited, member, true);
+    String parent = service.addRole(org, admin, manager, root, null, "带额外授权").id();
+    service.configure(org, admin, manager, parent, Capability.AI_USE, true);
+    String leaf = service.addRole(org, admin, manager, classOne, oneTeacher, "授课教师").id();
+    long revision = db.policyRevision(org);
+    var context = new OrganizationService.ManagementContext(root, null);
+    var error = assertThrows(DomainException.class, () ->
+        service.roleState(org, person, context, oneTeacher, parent, true, false, revision));
+    assertTrue(error.getMessage().contains("身份变化"));
+    assertEquals(revision, db.policyRevision(org));
+    assertEquals(teacher, service.graph(org).role(oneTeacher).parentRoleId());
+    assertEquals(Capability.GRADE.bit, stored(oneTeacher));
+    assertEquals(Capability.GRADE.bit, stored(leaf));
+  }
+
+  @Test
+  void oneChangeUpdatesMoreThanOneBatchWithoutAddingGrantRows() {
+    var ids = java.util.stream.IntStream.range(0, 501)
+        .mapToObj(i -> UUID.randomUUID().toString()).toList();
+    sql.batchUpdate(
+        """
+        INSERT INTO org_role(id,org_id,node_id,parent_role_id,name,enabled,effective_mask)
+        VALUES (?,?,?,?,?,TRUE,?)
+        """,
+        ids, 100, (statement, id) -> {
+          statement.setString(1, id);
+          statement.setString(2, org);
+          statement.setString(3, root);
+          statement.setString(4, teacher);
+          statement.setString(5, id);
+          statement.setInt(6, Capability.GRADE.bit);
+        });
+    long revision = db.policyRevision(org);
+    service.configure(org, admin, manager, teacher, Capability.GRADE, false);
+    assertEquals(revision + 1, db.policyRevision(org));
+    assertEquals(503, sql.queryForObject(
+        "SELECT COUNT(*) FROM org_role WHERE org_id=? AND parent_role_id=? AND effective_mask=0",
+        Integer.class, org, teacher));
+    assertTrue(db.grants(org).stream().noneMatch(g -> ids.contains(g.roleId())));
+  }
+
+  @Test
+  void cachedNodeCarriesInheritedMaskWithoutInventingLocalGrants() throws Exception {
+    var rules = new NodeRules(db.nodeRoles(org, classOne), db.nodeGrants(org, classOne),
+        db.nodeAccesses(org, classOne));
+    var mapper = new ObjectMapper();
+    var cached = mapper.readValue(mapper.writeValueAsBytes(rules), NodeRules.class);
+    assertEquals(rules, cached);
+    assertEquals(Capability.GRADE.bit, cached.roles().getFirst().effectiveMask());
+    assertTrue(cached.grants().isEmpty());
   }
 }

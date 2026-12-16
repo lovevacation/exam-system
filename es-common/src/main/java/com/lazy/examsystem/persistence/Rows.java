@@ -16,6 +16,15 @@ public final class Rows {
   public record Role(
       String id, String orgId, String nodeId, String parentRoleId, String name, boolean enabled) {}
 
+  /** 仅供鉴权和内部节点缓存使用，目录接口仍返回 Role。 */
+  public record RoleRule(
+      String id, String orgId, String nodeId, String parentRoleId, String name, boolean enabled,
+      int effectiveMask) {
+    public Role role() {
+      return new Role(id, orgId, nodeId, parentRoleId, name, enabled);
+    }
+  }
+
   public record NodeMembership(String nodeId, String memberId) {}
 
   public record Assignment(String roleId, String memberId) {}
