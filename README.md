@@ -56,7 +56,7 @@ java -jar es-manage/target/es-manage-0.0.1-SNAPSHOT.jar
 | POST /api/organizations/{org}/members | `{contextNodeId,accountId,name}` 纳入机构人员 |
 | POST /api/organizations/{org}/nodes | `{contextNodeId,parentId,name}` 创建下级 |
 | POST /api/organizations/{org}/roles | `{contextNodeId,nodeId,parentRoleId?,name}` 创建身份，父身份可空 |
-| PUT /api/organizations/{org}/roles/{role}/capabilities/{code} | `{contextNodeId,allowed}`；true/false明确配置，null恢复继承 |
+| PUT /api/organizations/{org}/roles/{role}/capabilities/{code} | `{contextNodeId,allowed}`；true/false 明确配置，null 删除本层条目（通用功能恢复继承，上下文权限关闭） |
 | PUT /api/organizations/{org}/roles/{role}/members/{member} | `{contextNodeId,assigned}` 任命或解除；同组接任后可自退 |
 | PUT /api/organizations/{org}/nodes/{node}/members/{member} | `{contextNodeId,assigned}` 调整目标层级的人员归属 |
 | POST /api/organizations/{org}/spaces | `{contextNodeId,name}` 根管理创建空间；有多个合格身份时按身份 ID 排序，第一个取得新空间 MANAGE |
@@ -64,7 +64,7 @@ java -jar es-manage/target/es-manage-0.0.1-SNAPSHOT.jar
 | GET /api/organizations/{org}/permissions?node={node}&space={space} | 当前人的能力；space可省略 |
 | GET /api/organizations/{org}/audit-events?contextNodeId={node} | 根范围管理分页读取配置日志，可选 limit（1–100，默认100）与 offset（非负，默认0） |
 
-机构初始化的首位管理显式授予当前全部六项功能包，后续管理身份不自动全权。上下文能力LEVEL_MANAGE、EXAM_ORGANIZE按本层持有身份的本地配置判定；QUESTION_MAINTAIN、PAPER_ASSEMBLE、GRADE、SELF_LEARN可以逻辑继承。同路径覆盖，独立分支合并；明确授权不按授予来源回收。
+机构初始化时，根管理身份明确获得全部八项能力。三项上下文权限只看本层开关，五项通用功能在配置时计算身份有效值。空间档位在使用时按空间解析。判定示例见[机构身份与权限判定规则](./doc/model/身份权限判定规则.md)，V30、V31 的升级要求见[总体权限系统优化](./doc/development/总体权限系统优化.md)。
 
 层级移动及删除、人员状态及绑定、身份状态及继承、审计筛选和自测策略见 OpenAPI。
 
