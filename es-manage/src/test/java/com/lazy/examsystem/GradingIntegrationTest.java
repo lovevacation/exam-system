@@ -13,6 +13,7 @@ import com.lazy.examsystem.common.logging.RequestTrace;
 import com.lazy.examsystem.common.permission.Capability;
 import com.lazy.examsystem.common.permission.PeopleSelector;
 import com.lazy.examsystem.common.permission.PeopleSelector.Coordinate;
+import com.lazy.examsystem.exam.jobs.AttemptSweep;
 import com.lazy.examsystem.exam.jobs.LearningTestSweep;
 import com.lazy.examsystem.exam.jobs.SubmissionProcessor;
 import com.lazy.examsystem.exam.jobs.SubmissionWorker;
@@ -644,7 +645,7 @@ class GradingIntegrationTest {
     assertTrue(queue.due(LocalDateTime.ofInstant(start, ZoneOffset.UTC), 32).isEmpty());
 
     time.set(end);
-    new com.lazy.examsystem.exam.jobs.AttemptSweep(adb, attempts, time).run();
+    new AttemptSweep(adb, attempts, time).run();
     assertEquals("SUBMITTED", attempts.current(org, studentAccount, exam).attempt().state());
     assertTrue(attempts.submit(org, studentAccount, exam, 0, finalAnswer).accepted());
     assertEquals(1, count("exam_submission_job"));
@@ -782,6 +783,8 @@ class GradingIntegrationTest {
   @Test
   void absentProducesSeparateOutcomeAndNoFakeAttempt() {
     time.set(end);
+    assertTrue(grades.results(org, admin, exam, "", 20).items().isEmpty());
+    new AttemptSweep(adb, attempts, time).run();
     var r = grades.results(org, admin, exam, "", 20).items().getFirst();
     assertEquals("ABSENT", r.outcome());
     assertNull(r.totalScore());
@@ -1360,11 +1363,75 @@ class GradingIntegrationTest {
   }
 
   @Test
+  void gradingReadsDoNotWaitForOrganizationWrites() {
+    var task = task();
+    try (var reader = Executors.newSingleThreadExecutor()) {
+      transaction.executeWithoutResult(status -> {
+        assertNotNull(db.lock(org));
+        var read = reader.submit(() -> {
+          assertEquals(2, grades.candidates(
+              org, admin, exam, List.of(new Coordinate(clazz, teachers)), task.resultId()).size());
+          assertNotNull(grades.work(org, graderAccount, task.id()));
+          assertNotNull(grades.file(org, graderAccount, task.id(), "s:1", answerFile, true));
+          assertNotNull(grades.ownerWork(org, admin, exam, task.resultId()));
+          return grades.changes(org, admin, exam, task.resultId(), "", 20);
+        });
+        assertNotNull(assertDoesNotThrow(() -> read.get(5, TimeUnit.SECONDS)));
+      });
+      var record = grades.complete(org, graderAccount, task.id(), update(task, 0, full(), ""));
+      transaction.executeWithoutResult(status -> {
+        assertNotNull(db.lock(org));
+        var read = reader.submit(() -> grades.recordResult(org, graderAccount, record.id()));
+        assertEquals(task.resultId(), assertDoesNotThrow(() -> read.get(5, TimeUnit.SECONDS)).id());
+      });
+    }
+  }
+
+  @Test
+  void disablingAnAccountAfterPreviewAlsoBlocksAssignment() {
+    var r = result();
+    var selected = List.of(new Coordinate(clazz, teachers));
+    assertEquals(2, grades.candidates(org, admin, exam, selected, r.id()).size());
+    sql.update("UPDATE account SET active=FALSE WHERE id=?", graderAccount);
+    assertEquals(List.of(second), grades.candidates(org, admin, exam, selected, r.id()).stream()
+        .map(PeopleSelector.Person::memberId).toList());
+    error(404, () -> grades.assign(org, admin, exam, List.of(
+        new Assign(r.id(), r.revision(), r.assignmentRevision(), grader, "GRADE", ""))));
+    assertTrue(grades.examTasks(org, admin, exam, "", 10).items().isEmpty());
+  }
+
+  @Test
+  void resultPageKeepsGraderNamesAndRejectsUnavailableResources() {
+    var assigned = task();
+    var expected = grades.result(org, admin, exam, assigned.resultId());
+    assertEquals("阅卷甲", expected.activeGraderName());
+    assertEquals(List.of(expected), grades.results(org, admin, exam, "", 20).items());
+    sql.update("UPDATE resource SET available=FALSE WHERE org_id=? AND id=?", org, assigned.resultId());
+    error(404, () -> grades.results(org, admin, exam, "", 20));
+  }
+
+  @Test
+  void resultReadsCompleteWhileTheOrganizationRowIsLocked() {
+    var expected = result();
+    try (var reader = Executors.newSingleThreadExecutor()) {
+      transaction.executeWithoutResult(status -> {
+        assertNotNull(db.lock(org));
+        var read = reader.submit(() -> {
+          assertEquals(List.of(expected), grades.results(org, admin, exam, "", 20).items());
+          return grades.result(org, admin, exam, expected.id());
+        });
+        assertEquals(expected, assertDoesNotThrow(() -> read.get(5, TimeUnit.SECONDS)));
+      });
+    }
+  }
+
+  @Test
   void sweepBackfillsPreviouslySubmittedAttemptWithoutResult() {
     var r = result();
     sql.update("DELETE FROM exam_result WHERE org_id=? AND id=?", org, r.id());
     sql.update("DELETE FROM resource WHERE org_id=? AND id=?", org, r.id());
-    new com.lazy.examsystem.exam.jobs.AttemptSweep(adb, attempts, time).run();
+    assertTrue(grades.results(org, admin, exam, "", 20).items().isEmpty());
+    new AttemptSweep(adb, attempts, time).run();
     assertEquals(1, count("exam_result"));
     assertEquals(
         "PARTIAL", grades.results(org, admin, exam, "", 20).items().getFirst().gradingState());

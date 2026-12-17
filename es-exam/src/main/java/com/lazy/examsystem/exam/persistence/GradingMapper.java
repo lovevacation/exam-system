@@ -5,23 +5,37 @@ import com.lazy.examsystem.exam.model.GradingModel.Record;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.apache.ibatis.annotations.*;
 import org.apache.ibatis.annotations.Update;
 
 /** 读写阅卷任务、分数修订及成绩发布策略。 */
 @Mapper
 public interface GradingMapper {
-  record Names(String candidateName, String graderName) {}
+  record Names(String resultId, String candidateName, String graderName) {}
 
   record PersonalStatus(String mode, String gradingState) {}
 
-  @Select(
-      "SELECT c.member_name AS candidate_name,m.name AS grader_name FROM exam_result r"
-          + " JOIN exam_candidate c ON c.org_id=r.org_id AND c.id=r.candidate_id"
-          + " LEFT JOIN grading_task t ON t.org_id=r.org_id AND t.id=r.active_task_id"
-          + " LEFT JOIN org_member m ON m.org_id=t.org_id AND m.id=t.grader_member_id"
-          + " WHERE r.org_id=#{org} AND r.id=#{result}")
+  String RESULT_NAMES = """
+      SELECT r.id AS result_id,c.member_name AS candidate_name,m.name AS grader_name
+      FROM exam_result r
+      JOIN exam_candidate c ON c.org_id=r.org_id AND c.id=r.candidate_id
+      LEFT JOIN grading_task t ON t.org_id=r.org_id AND t.id=r.active_task_id
+      LEFT JOIN org_member m ON m.org_id=t.org_id AND m.id=t.grader_member_id
+      """;
+
+  @Select(RESULT_NAMES + " WHERE r.org_id=#{org} AND r.id=#{result}")
   Names names(String org, String result);
+
+  @MapKey("resultId")
+  @Select("<script>" + RESULT_NAMES + """
+      JOIN resource s ON s.org_id=r.org_id AND s.id=r.id
+      WHERE r.org_id=#{org} AND s.available=TRUE AND s.type='RESULT' AND s.stage=#{stage}
+      AND r.id IN
+      <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+      </script>
+      """)
+  Map<String, Names> readableNames(String org, String stage, List<String> ids);
 
   @Select("SELECT * FROM exam_result WHERE org_id=#{org} AND id=#{id}")
   Row result(String org, String id);

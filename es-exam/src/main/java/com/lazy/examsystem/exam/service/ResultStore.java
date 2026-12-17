@@ -109,8 +109,19 @@ public class ResultStore {
     return r;
   }
 
+  /** 一页只补查一次姓名和资源状态。缺失或失效的记录仍拒绝，不静默跳过。 */
+  List<View> pageViews(String org, List<Row> rows, String stage) {
+    if (rows.isEmpty()) return List.of();
+    var names = db.readableNames(org, stage, rows.stream().map(Row::id).toList());
+    require(names.size() == rows.size(), 404, "成绩不存在或不可访问");
+    return rows.stream().map(r -> view(r, names.get(r.id()))).toList();
+  }
+
   public View view(Row r) {
-    var names = db.names(r.orgId(), r.id());
+    return view(r, db.names(r.orgId(), r.id()));
+  }
+
+  private View view(Row r, GradingMapper.Names names) {
     return new View(
         r.id(),
         r.examId(),

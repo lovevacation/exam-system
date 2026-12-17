@@ -178,10 +178,10 @@ public class ClassroomQuizService {
   }
 
   public Quiz publish(String org, String actor, Publish in, String key) {
-    require(orgs.lock(org) != null, 404, "机构不存在");
-    var owner = access.requireCapability(org, actor, in.contextId(), ASSIGN);
     require(key != null && !key.isBlank() && key.length() <= 100, 400, "请提供有效的发布请求键");
     String hash = QuestionService.hash(encode(in).getBytes(StandardCharsets.UTF_8));
+    require(orgs.lock(org) != null, 404, "机构不存在");
+    var owner = access.requireCapability(org, actor, in.contextId(), ASSIGN);
     // 发布回执与名单同事务保存，网络重试可找回原活动。
     var receipt = db.receipt(org, actor, key);
     if (receipt != null) {
@@ -204,7 +204,7 @@ public class ClassroomQuizService {
             access.graph(org),
             in.contextId(),
             in.selectors(),
-            orgs.members(org).stream().filter(m -> access.activeAccount(m.accountId())).toList(),
+            orgs.activeMembers(org),
             1000);
     require(!people.isEmpty(), 422, "小测名单不能为空");
     var quiz =

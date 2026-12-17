@@ -26,6 +26,7 @@ import java.time.*;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 管理场次配置、发布预览与冻结名单。 */
@@ -247,11 +248,11 @@ public class ExamService {
   }
 
   public View create(String org, String actor, String context, Config config, String key) {
+    require(key != null && !key.isBlank() && key.length() <= 100, 400, "请求键必填且不超过100字符");
+    String requestHash = hash(Arrays.asList(context, config));
     lock(org);
     Member owner = organizer(org, actor, context);
-    require(key != null && !key.isBlank() && key.length() <= 100, 400, "请求键必填且不超过100字符");
     // Retry authorizes the existing exam without reimporting a now-unavailable source.
-    String requestHash = hash(Arrays.asList(context, config));
     Receipt receipt = db.receipt(org, actor, key);
     if (receipt != null) {
       require(receipt.requestHash().equals(requestHash), 409, "相同请求键的内容不同");
@@ -298,31 +299,29 @@ public class ExamService {
 
   /** 预览摘要绑定考试修订、选择器和名单内容，供发布时重算并确认。 */
   private Preview resolve(Row e) {
-    var eligible =
-        orgs.members(e.orgId()).stream()
-            .filter(m -> organization.activeAccount(m.accountId()))
-            .toList();
+    var eligible = orgs.activeMembers(e.orgId());
+    var coordinates = selectors(e);
     var candidates =
         PeopleSelector.resolve(
-            graph(e.orgId()), e.contextId(), selectors(e), eligible, maxCandidates);
+            graph(e.orgId()), e.contextId(), coordinates, eligible, maxCandidates);
     String digest =
         hash(
             Arrays.asList(
-                e.orgId(), e.id(), e.contextId(), e.revision(), selectors(e), candidates));
+                e.orgId(), e.id(), e.contextId(), e.revision(), coordinates, candidates));
     return new Preview(e.revision(), digest, candidates.size(), candidates);
   }
 
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public Preview preview(String org, String actor, String exam, long revision) {
-    lock(org);
     Row e = owned(org, actor, exam);
     editable(e, revision);
     return resolve(e);
   }
 
   public View publish(String org, String actor, String exam, long revision, String expectedDigest) {
+    require(expectedDigest != null && expectedDigest.length() == 64, 400, "请先预览名单并提供摘要");
     lock(org);
     Row e = owned(org, actor, exam);
-    require(expectedDigest != null && expectedDigest.length() == 64, 400, "请先预览名单并提供摘要");
     if (e.state().equals("PUBLISHED") && e.revision() == revision + 1) {
       require(expectedDigest.equals(e.rosterDigest()), 409, "与已发布名单请求不同");
       return view(e);

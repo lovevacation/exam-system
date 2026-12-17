@@ -34,6 +34,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(
     properties = {
@@ -53,6 +54,7 @@ class ExamPublicationIntegrationTest {
   @Autowired PasswordEncoder encoder;
   @Autowired JdbcTemplate sql;
   @Autowired MockMvc mvc;
+  @Autowired TransactionTemplate transaction;
   String platform,
       admin,
       org,
@@ -177,6 +179,27 @@ class ExamPublicationIntegrationTest {
 
   void error(int status, org.junit.jupiter.api.function.Executable f) {
     assertEquals(status, assertThrows(DomainException.class, f).status());
+  }
+
+  @Test
+  void readsDoNotWaitForOrganizationWritesAndPublishStillRevalidates() {
+    var e = draft();
+    try (var pool = Executors.newSingleThreadExecutor()) {
+      var preview = transaction.execute(status -> {
+        var locked = db.lock(org);
+        db.bump(org);
+        var read = pool.submit(() -> {
+          assertEquals(locked.policyRevision(), orgs.view(org, admin).get("policyRevision"));
+          assertFalse(orgs.audits(org, admin, manager).isEmpty());
+          return exams.preview(org, admin, e.id(), e.revision());
+        });
+        return assertDoesNotThrow(() -> read.get(5, TimeUnit.SECONDS));
+      });
+      assertEquals(1, preview.count());
+      sql.update("UPDATE account SET active=FALSE WHERE id=?", studentAccount);
+      error(409, () -> exams.publish(org, admin, e.id(), e.revision(), preview.digest()));
+      assertEquals(0, candidates());
+    }
   }
 
   @Test

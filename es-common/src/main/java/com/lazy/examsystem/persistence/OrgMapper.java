@@ -46,6 +46,15 @@ public interface OrgMapper {
   @Select("SELECT policy_revision FROM organization WHERE id=#{org}")
   Long policyRevision(String org);
 
+  @Select("SELECT root_node_id FROM organization WHERE id=#{org}")
+  String rootNodeId(String org);
+
+  @Select("SELECT * FROM org_member WHERE org_id=#{org} AND id=#{member}")
+  Member memberById(String org, String member);
+
+  @Select("SELECT COUNT(*) FROM org_member WHERE org_id=#{org} AND account_id=#{actor}")
+  int boundAccounts(String org, String actor);
+
   @Select("SELECT * FROM org_member WHERE org_id=#{org} AND account_id=#{actor} AND active=TRUE")
   Member activeMember(String org, String actor);
 
@@ -82,6 +91,22 @@ public interface OrgMapper {
 
   @Select("SELECT * FROM org_member WHERE org_id=#{org}")
   List<Member> members(String org);
+
+  String ACTIVE_MEMBERS = """
+      SELECT m.id,m.org_id,m.account_id,m.name,m.active
+      FROM org_member m JOIN account a ON a.id=m.account_id
+      WHERE m.org_id=#{org} AND m.active=TRUE AND a.active=TRUE
+      """;
+
+  @Select(ACTIVE_MEMBERS)
+  List<Member> activeMembers(String org);
+
+  @Select("<script>" + ACTIVE_MEMBERS + """
+      AND m.id IN
+      <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+      </script>
+      """)
+  List<Member> activeMembersByIds(@Param("org") String org, @Param("ids") List<String> ids);
 
   @Insert(
       "INSERT INTO org_member(id,org_id,account_id,name,active)"

@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 import java.util.*;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 协调机构初始化、人员管理、权限变更和审计事务。 */
@@ -135,9 +136,10 @@ public class OrganizationService {
   }
 
   private Organization lock(String org, String actor) {
-    require(db.lock(org) != null, 404, "机构不存在");
+    var row = db.lock(org);
+    require(row != null, 404, "机构不存在");
     member(org, actor);
-    return db.lock(org);
+    return row;
   }
 
   private void audit(String org, String actor, String action, String target, String detail) {
@@ -177,7 +179,7 @@ public class OrganizationService {
   }
 
   private Member registerMember(String org, String actor, String accountId, String name) {
-    require(db.members(org).stream().noneMatch(m -> accountId.equals(m.accountId())), 409, "人员已存在");
+    require(db.boundAccounts(org, accountId) == 0, 409, "人员已存在");
     var m = new Member(id(), org, accountId, name, true);
     db.insertMember(m);
     audit(org, actor, "ADD_MEMBER", m.id(), name);
@@ -272,19 +274,23 @@ public class OrganizationService {
     return "effective:" + g.capability(target, code);
   }
 
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public List<Audit> audits(String org, String actor, String actorRole) {
     return audits(org, actor, actorRole, 100, 0);
   }
 
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public List<Audit> audits(String org, String actor, String actorRole, int limit, int offset) {
     return audits(org, actor, new ManagementContext(null, actorRole), limit, offset);
   }
 
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public List<Audit> audits(
       String org, String actor, ManagementContext context, int limit, int offset) {
     return audits(org, actor, context, limit, offset, null, null, null, null, null);
   }
 
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public List<Audit> audits(
       String org,
       String actor,
@@ -297,9 +303,9 @@ public class OrganizationService {
       LocalDateTime beforeAt,
       String beforeId) {
     var m = member(org, actor);
-    var o = db.lock(org);
-    require(o != null, 404, "机构不存在");
-    context.managers(graph(org), m.id(), o.rootNodeId());
+    String root = db.rootNodeId(org);
+    require(root != null, 404, "机构不存在");
+    context.managers(graph(org), m.id(), root);
     validateAuditPage(limit, offset, beforeAt, beforeId);
     return db.filteredAudit(org, action, target, by, limit, offset, beforeAt, beforeId);
   }
@@ -326,10 +332,9 @@ public class OrganizationService {
     var t = g.role(target);
     var own = member(org, actor);
     var managers = context.managers(g, own.id(), t.nodeId());
-    require(
-        db.members(org).stream().anyMatch(m -> m.id().equals(targetMember) && m.active()),
-        404,
-        "人员不存在");
+    var targetRow = db.memberById(org, targetMember);
+    require(targetRow != null && targetRow.id().equals(targetMember) && targetRow.active(),
+        404, "人员不存在");
     if (assign) {
       managers = managers.stream().filter(m -> canDelegate(g, m, target, true)).toList();
       require(!managers.isEmpty(), 403, "无权授出该身份能力或空间档位");
@@ -433,10 +438,9 @@ public class OrganizationService {
     var before = graph(org);
     var own = member(org, actor);
     var manager = context.managers(before, own.id(), node);
-    require(
-        db.members(org).stream().anyMatch(m -> m.active() && m.id().equals(targetMember)),
-        404,
-        "人员不存在");
+    var targetRow = db.memberById(org, targetMember);
+    require(targetRow != null && targetRow.id().equals(targetMember) && targetRow.active(),
+        404, "人员不存在");
     boolean exists =
         db.memberships(org).stream()
             .anyMatch(m -> m.nodeId().equals(node) && m.memberId().equals(targetMember));
@@ -477,11 +481,8 @@ public class OrganizationService {
     var g = graph(org);
     var own = member(org, actor);
     var managers = context.managers(g, own.id(), o.rootNodeId());
-    var m =
-        db.members(org).stream()
-            .filter(x -> x.id().equals(target))
-            .findFirst()
-            .orElseThrow(() -> new DomainException(404, "人员不存在"));
+    var m = db.memberById(org, target);
+    require(m != null && m.id().equals(target), 404, "人员不存在");
     boolean enabled = action == MemberAction.ENABLE;
     if (enabled) {
       require(m.accountId() != null && db.account(m.accountId()).active(), 409, "需要有效绑定账号");
@@ -509,7 +510,7 @@ public class OrganizationService {
     require(db.lock(org) != null, 404, "机构不存在");
     require(organization.authenticatedAccount(actor), 403, "账号无效");
     require(db.claimPreviousBinding(org, member, actor) == 1, 403, "需要原绑定账号本人验证");
-    require(db.members(org).stream().noneMatch(m -> actor.equals(m.accountId())), 409, "账号已绑定其他人员");
+    require(db.boundAccounts(org, actor) == 0, 409, "账号已绑定其他人员");
     require(db.restoreUnboundMember(org, member, actor) == 1, 409, "人员绑定状态已变化");
     audit(org, actor, "RECLAIM_BINDING", member, "原账号确认，等待恢复人员资格");
   }
@@ -703,25 +704,21 @@ public class OrganizationService {
   }
 
   private boolean hasManager(String org, String node, String excluded, PermissionGraph g) {
-    return db.members(org).stream()
-        .filter(m -> m.active() && !m.id().equals(excluded))
-        .filter(
-            m -> {
-              var a = db.account(m.accountId());
-              return a != null && a.active();
-            })
+    return db.activeMembers(org).stream()
+        .filter(m -> !m.id().equals(excluded))
         .anyMatch(m -> g.allowed(m.id(), node, Capability.LEVEL_MANAGE));
   }
 
   private void preserveManagers(String org, PermissionGraph g) {
-    require(hasManager(org, db.lock(org).rootNodeId(), "", g), 409, "机构必须保留有效根管理");
+    require(hasManager(org, db.rootNodeId(org), "", g), 409, "机构必须保留有效根管理");
   }
 
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public Map<String, Object> view(String org, String actor) {
     member(org, actor);
     return Map.of(
         "policyRevision",
-        db.lock(org).policyRevision(),
+        db.policyRevision(org),
         "learningPolicy",
         Optional.ofNullable(db.learningPolicy(org)),
         "members",
